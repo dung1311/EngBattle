@@ -35,6 +35,7 @@ Toàn bộ tài liệu thiết kế và quy chuẩn của dự án được lưu
 * 🗄️ [Thiết kế Cơ sở dữ liệu (Database Schema)](./docs/database_schema.md)
 * 🤖 [Đặc tả Kỹ thuật AI Chấm điểm](./docs/ai_grading_spec.md)
 * 🎨 [Hệ thống thiết kế giao diện (UI/UX Design System)](./docs/ui_ux_design_system.md)
+* 🛡️ [Tiêu chuẩn Kỹ thuật Production-Grade](./docs/production_standards.md)
 * ⏱️ [Kế hoạch Sprint 12 ngày (Sprint Plan)](./docs/sprint_plan.md)
 
 ---
