@@ -32,8 +32,8 @@
                                │ SQLAlchemy ORM / Async Engine
                                ▼
 +-----------------------------------------------------------------------+
-|                          DATABASE STORAGE                             |
-|          SQLite (Local Dev) / PostgreSQL (Production Docker)          |
+|                          DATABASE STORAGE & CACHE                     |
+|        PostgreSQL 16 (Async Engine) + Redis 7 (Pub/Sub & Ticket Cache) |
 +-----------------------------------------------------------------------+
 ```
 
@@ -47,18 +47,21 @@
 * **Styling:** Tailwind CSS kết hợp CSS Design Tokens trích xuất trực tiếp từ Figma.
 * **Icons:** `lucide-react` (Bộ icon đồng bộ với thiết kế: `zap`, `circle-help`, `trophy`, `copy`, `lock`, `coffee`, v.v.).
 * **State & Networking:**
-  * `Axios` cho REST API calls kèm Request/Response Interceptors (tự động đính kèm Bearer JWT Token).
-  * Native WebSockets API bọc trong Custom React Hook (`useRoomSocket`).
+  * `Axios` cho REST API calls kèm Request/Response Interceptors (tự động đính kèm Bearer JWT Token, xử lý 401 tập trung).
+  * Native WebSockets API bọc trong Custom React Hook (`useRoomSocket`) có Heartbeat (Ping/Pong) và Auto-Reconnect (Exponential Backoff).
+* **Resilience:** React Error Boundary bọc các route trọng yếu để ngăn sập giao diện.
 * **Router:** `react-router-dom` v6 (Client-side routing).
 
 ### 2.2. Backend
 * **Web Framework:** FastAPI (Hiệu năng cực cao nhờ Starlette & Pydantic, hỗ trợ bất đồng bộ `async/await` và tự động sinh tài liệu OpenAPI Swagger tại `/docs`).
-* **ASGI Server:** `uvicorn` với hot-reload.
-* **Database & ORM:** SQLAlchemy 2.0 (Async mode) hoặc SQLModel, kết hợp Alembic cho Database Migrations.
+* **ASGI Server:** `uvicorn` hỗ trợ đa workers (`--workers 2`).
+* **Database & ORM:** PostgreSQL 16 kết hợp SQLAlchemy 2.0 (Async Engine qua `asyncpg` + Connection Pool) và Alembic quản lý migrations có versioning.
+* **Cache & Message Broker:** Redis 7 (Quản lý vé Ticket Handshake 30s và phân phối tin nhắn WebSocket thời gian thực qua Redis Pub/Sub).
 * **Bảo mật:** 
-  * `passlib[bcrypt]` để băm mật khẩu người dùng và mật khẩu phòng.
+  * `passlib[bcrypt]` để băm mật khẩu người dùng và mật khẩu phòng (`rounds=12`).
   * `python-jose[cryptography]` để sinh và xác thực JSON Web Token (JWT).
-* **AI Integration:** Google Gemini API (`google-generativeai`) hoặc OpenAI API (`openai`), sử dụng kỹ thuật **Structured Outputs** (JSON Schema) để đảm bảo kết quả trả về đúng định dạng Pydantic models.
+  * `slowapi` rate limiting ngăn brute-force và DDoS.
+* **AI Integration & Resilience:** Google Gemini API (`google-generativeai`) hoặc OpenAI API (`openai`), sử dụng kỹ thuật **Structured Outputs** (Pydantic Models) kết hợp **Tenacity** (Retry with Exponential Backoff + Jitter).
 
 ---
 
