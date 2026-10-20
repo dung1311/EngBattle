@@ -1,0 +1,24 @@
+[tool.pylint.messages_control]
+disable = [
+    "C0114", # missing-module-docstring
+    "C0115", # missing-class-docstring
+    "C0116", # missing-function-docstring
+    "C0301", # line-too-long
+    "C0303", # trailing-whitespace
+    "C0304", # missing-final-newline
+    "R0903", # too-few-public-methods
+]
+
+[tool.pylint.format]
+max-line-length = 120
+
+[tool.ruff.lint]
+ignore = [
+    "D100",
+    "D101",
+    "D102",
+    "D103",
+    "E501",
+    "W291",
+    "W292",
+]

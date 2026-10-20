@@ -17,6 +17,7 @@ Thư mục `docs/` được cấu trúc theo đúng chuẩn các dự án phần
 | **5. Design System (UI/UX)** | Bảng màu chuẩn Hex, Typography Tokens (Inter), Bo góc (Radius), và đặc tả chi tiết 7 màn hình Figma (`kEjalSbJ4y5Xib02a8Gkzk`). | [ui_ux_design_system.md](./ui_ux_design_system.md) |
 | **6. Tiêu chuẩn Production** | Bộ nguyên tắc kỹ thuật Production-grade: PostgreSQL + Alembic, Redis Pub/Sub cho WebSocket, Ticket-based Auth, Retry Resilience và Error Boundaries. | [production_standards.md](./production_standards.md) |
 | **7. Kế hoạch Sprint 12 ngày** | Lộ trình phân bổ công việc theo từng ngày (2 tiếng/ngày = 24 giờ), mục tiêu, thời gian biểu chia nhỏ 30–45 phút và tiêu chí nghiệm thu (DoD). | [sprint_plan.md](./sprint_plan.md) |
+| **8. Kế hoạch Ngày 1** | Kế hoạch hành động chi tiết 120 phút Ngày 1: Docker Compose (Postgres + Redis), FastAPI backend, React frontend, từ khóa và tài liệu tra cứu. | [day1/plan.md](./day1/plan.md) |
 
 ---
 
