@@ -18,6 +18,7 @@ Thư mục `docs/` được cấu trúc theo đúng chuẩn các dự án phần
 | **6. Tiêu chuẩn Production** | Bộ nguyên tắc kỹ thuật Production-grade: PostgreSQL + Alembic, Redis Pub/Sub cho WebSocket, Ticket-based Auth, Retry Resilience và Error Boundaries. | [production_standards.md](./production_standards.md) |
 | **7. Kế hoạch Sprint 12 ngày** | Lộ trình phân bổ công việc theo từng ngày (2 tiếng/ngày = 24 giờ), mục tiêu, thời gian biểu chia nhỏ 30–45 phút và tiêu chí nghiệm thu (DoD). | [sprint_plan.md](./sprint_plan.md) |
 | **8. Kế hoạch Ngày 1** | Kế hoạch hành động chi tiết 120 phút Ngày 1: Docker Compose (Postgres + Redis), FastAPI backend, React frontend, từ khóa và tài liệu tra cứu. | [day1/plan.md](./day1/plan.md) |
+| **9. Kế hoạch Ngày 2** | Kế hoạch hành động chi tiết 120 phút Ngày 2: SQLAlchemy 2.0 Async, Alembic Migrations, Bcrypt, JWT Auth, WS Ticket và SlowAPI Rate Limiting. | [day2/plan.md](./day2/plan.md) |
 
 ---
 

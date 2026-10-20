@@ -1,6 +1,6 @@
 # KẾ HOẠCH CHI TIẾT NGÀY 1: KHỞI TẠO NỀN TẢNG CONTAINER HÓA (DOCKER & SCAFFOLDING)
 
-> **Thời lượng:** 2 tiếng (120 phút)  
+> **Thời lượng:** 2 tiếng (120 phút)
 > **Mục tiêu:** Xây dựng nền tảng hạ tầng phát triển chuẩn Monorepo gồm **PostgreSQL 16**, **Redis 7** qua Docker Compose; khởi tạo **FastAPI backend** với `pydantic-settings`, CORS, Structured Logging và Healthcheck; khởi tạo **React Vite TypeScript frontend** với TailwindCSS và Design Tokens từ Figma.
 
 ---
@@ -10,8 +10,8 @@
 | Chặng | Thời gian | Nội dung công việc chính | Kết quả đầu ra (Deliverables) |
 | :---: | :---: | :--- | :--- |
 | **Chặng 1** | 00 – 30m | Hạ tầng Docker (Postgres 16 + Redis 7) | `docker-compose.dev.yml`, `.env`, `.env.example` |
-| **Chặng 2** | 30 – 65m | Backend FastAPI (Pydantic Settings + Healthcheck) | `backend/`, `app/core/config.py`, `GET /api/health` |
-| **Chặng 3** | 65 – 100m | Frontend React Vite (Tailwind + Design Tokens Figma) | `frontend/`, `tailwind.config.js`, Theme Tokens |
+| **Chặng 2** | 30 – 65m | Backend FastAPI (Pydantic Settings + Healthcheck) | `backend/`, `app/core/config.py`, `GET /health` |
+| **Chặng 3** | 65 – 100m | Frontend React Vite (Tailwind v4 + Design Tokens Figma) | `frontend/`, `vite.config.ts`, Theme Tokens (`@theme`) |
 | **Chặng 4** | 100 – 120m | Ghép nối 2 chiều + Kiểm tra nghiệm thu (DoD) | Script `start-dev.sh`, UI chào mừng kết nối API |
 
 ---
@@ -201,69 +201,68 @@ Cấu hình CORS Middleware an toàn và gán router healthcheck.
 
 ---
 
-### CHẶNG 3: KHỞI TẠO FRONTEND REACT VITE TYPESCRIPT (65 – 100 PHÚT)
+### CHẶNG 3: KHỞI TẠO FRONTEND REACT VITE TYPESCRIPT VỚI TAILWIND CSS V4 (65 – 100 PHÚT)
 
-#### 3.1. Cài đặt React Vite
+#### 3.1. Cài đặt React Vite & Tailwind CSS v4
 ```bash
 npm create vite@latest frontend -- --template react-ts
 cd frontend
 npm install
-npm install -D tailwindcss postcss autoprefixer
-npx tailwindcss init -p
+npm install -D tailwindcss @tailwindcss/vite
 npm install lucide-react axios clsx tailwind-merge
 ```
 
-#### 3.2. Cấu hình Tailwind Design Tokens `frontend/tailwind.config.js`
-Đồng bộ trực tiếp các tokens trích xuất từ file Figma `#3:5252`:
-```javascript
-/** @type {import('tailwindcss').Config} */
-export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
+> [!NOTE]
+> **Tailwind CSS v4** đã loại bỏ hoàn toàn `tailwind.config.js` và `postcss.config.js`. Thay vào đó, Tailwind v4 tích hợp trực tiếp qua Vite plugin `@tailwindcss/vite` và cấu hình token ngay trong CSS thông qua directive `@theme`.
+
+#### 3.2. Cấu hình Vite Plugin `frontend/vite.config.ts`
+Thêm plugin `@tailwindcss/vite` vào file cấu hình của Vite:
+```typescript
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
   ],
-  theme: {
-    extend: {
-      colors: {
-        brand: {
-          blue: "#2563EB",
-          light: "#EFF5FF",
-          border: "#E5E7EB",
-          subtle: "#D1D5DB",
-          slate: "#111827",
-          muted: "#6B7280",
-          canvas: "#F9FAFB",
-          card: "#FFFFFF",
-          emerald: "#065F46",
-          amber: "#D97706"
-        }
-      },
-      fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-      },
-      borderRadius: {
-        'card': '18px',
-        'btn': '12px',
-        'input': '8px',
-      }
-    },
-  },
-  plugins: [],
-}
+})
 ```
 
-#### 3.3. Cấu hình Import Font Inter `frontend/src/index.css`
+#### 3.3. Cấu hình Design Tokens Figma với `@theme` trong `frontend/src/index.css`
+Đồng bộ trực tiếp các tokens trích xuất từ file Figma `#3:5252` bằng cú pháp CSS `@theme` hiện đại của Tailwind v4:
 ```css
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@theme {
+  /* Brand Colors trích xuất từ Figma #3:5252 */
+  --color-brand-blue: #2563EB;
+  --color-brand-light: #EFF5FF;
+  --color-brand-border: #E5E7EB;
+  --color-brand-subtle: #D1D5DB;
+  --color-brand-slate: #111827;
+  --color-brand-muted: #6B7280;
+  --color-brand-canvas: #F9FAFB;
+  --color-brand-card: #FFFFFF;
+  --color-brand-emerald: #065F46;
+  --color-brand-amber: #D97706;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Border Radius */
+  --radius-card: 18px;
+  --radius-btn: 12px;
+  --radius-input: 8px;
+}
 
 body {
-  font-family: 'Inter', sans-serif;
-  background-color: #F9FAFB;
-  color: #111827;
+  font-family: var(--font-sans);
+  background-color: var(--color-brand-canvas);
+  color: var(--color-brand-slate);
 }
 ```
 
@@ -276,7 +275,7 @@ body {
 import axios from 'axios';
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080',
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -293,12 +292,12 @@ Render giao diện chào mừng có logo EngBattle ⚡ và bảng trạng thái 
 echo "⚡ Starting EngBattle Development Environment..."
 
 # 1. Khởi động Docker containers
-docker compose -f docker-compose.dev.yml up -d
+docker compose --env-file backend/.env -f backend/docker/docker-compose.dev.yml up -d
 
 # 2. Khởi động Backend (Background)
 cd backend
 source venv/bin/activate
-uvicorn app.main:app --reload --port 8000 &
+uvicorn app.main:app --reload --port 8080 &
 BACKEND_PID=$!
 cd ..
 
@@ -309,7 +308,7 @@ FRONTEND_PID=$!
 cd ..
 
 echo "✅ Dev servers started!"
-echo "Backend: http://localhost:8000/docs"
+echo "Backend: http://localhost:8080/docs"
 echo "Frontend: http://localhost:5173"
 
 # Dừng toàn bộ tiến trình khi bấm Ctrl+C
@@ -325,24 +324,24 @@ wait
 2. **Persistent Volumes trong Docker:** Kỹ thuật gắn thư mục lưu trữ ngoài máy chủ thật (`pgdata_dev`) vào trong container để đảm bảo dữ liệu cơ sở dữ liệu không bị xóa khi tắt/bật container.
 3. **Pydantic BaseSettings & The 12-Factor App:** Phương pháp quản lý cấu hình chuẩn quốc tế. Mọi tham số bảo mật và chuỗi kết nối đều được đưa ra biến môi trường, không bao giờ được hardcode trong code.
 4. **Fail-Fast:** Triết lý phần mềm: nếu thiếu thông số kết nối hoặc database không chạy, server phải dừng ngay lập tức khi khởi động và in thông báo lỗi rõ ràng, thay vì chạy tiếp để sinh lỗi ngầm sau đó.
-5. **CORS (Cross-Origin Resource Sharing):** Cơ chế an ninh của trình duyệt kiểm soát việc trang web tại domain này (`localhost:5173`) gọi API sang domain khác (`localhost:8000`).
-6. **Healthcheck Probe:** Endpoint tiêu chuẩn công nghiệp (`/api/health`) cho phép kiểm tra thực tế tình trạng kết nối của database và cache service.
+5. **CORS (Cross-Origin Resource Sharing):** Cơ chế an ninh của trình duyệt kiểm soát việc trang web tại domain này (`localhost:5173`) gọi API sang domain khác (`localhost:8080`).
+6. **Healthcheck Probe:** Endpoint tiêu chuẩn công nghiệp (`/health`) cho phép kiểm tra thực tế tình trạng kết nối của database và cache service.
 
 ---
 
 ## 📚 NGUỒN TÀI LIỆU TRA CỨU CHÍNH THỐNG (OFFICIAL RESOURCES)
 
-* 📖 **FastAPI Settings & Environment:**  
+* 📖 **FastAPI Settings & Environment:**
   [https://fastapi.tiangolo.com/advanced/settings/](https://fastapi.tiangolo.com/advanced/settings/)
-* 📖 **Pydantic Settings Guide:**  
+* 📖 **Pydantic Settings Guide:**
   [https://docs.pydantic.dev/latest/concepts/pydantic_settings/](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)
-* 📖 **FastAPI CORSMiddleware:**  
+* 📖 **FastAPI CORSMiddleware:**
   [https://fastapi.tiangolo.com/tutorial/cors/](https://fastapi.tiangolo.com/tutorial/cors/)
-* 📖 **Vite Guide & Environment Variables:**  
+* 📖 **Vite Guide & Environment Variables:**
   [https://vite.dev/guide/env-and-mode.html](https://vite.dev/guide/env-and-mode.html)
-* 📖 **Tailwind CSS Configuration:**  
-  [https://tailwindcss.com/docs/configuration](https://tailwindcss.com/docs/configuration)
-* 📖 **Docker Compose Specification:**  
+* 📖 **Tailwind CSS v4 Documentation:**
+  [https://tailwindcss.com/docs/v4-beta](https://tailwindcss.com/docs/v4-beta)
+* 📖 **Docker Compose Specification:**
   [https://docs.docker.com/compose/compose-file/](https://docs.docker.com/compose/compose-file/)
 
 ---
@@ -350,9 +349,9 @@ wait
 ## ✅ TIÊU CHÍ NGHIỆM THU NGÀY 1 (DEFINITION OF DONE)
 
 Khi hết 2 tiếng, Ngày 1 chỉ được tính là hoàn thành khi:
-1. Lệnh `docker compose -f docker-compose.dev.yml ps` hiển thị 2 container `engbattle_postgres_dev` và `engbattle_redis_dev` đều đang chạy.
-2. Truy cập `http://localhost:8000/docs` mở được giao diện Swagger UI của FastAPI.
-3. Truy cập `http://localhost:8000/api/health` trả về JSON:
+1. Lệnh `docker compose --env-file backend/.env -f backend/docker/docker-compose.dev.yml ps` hiển thị 2 container `engbattle_postgres` và `engbattle_redis` đều đang chạy healthy.
+2. Truy cập `http://localhost:8080/docs` mở được giao diện Swagger UI của FastAPI.
+3. Truy cập `http://localhost:8080/health` trả về JSON:
    ```json
    {
      "status": "healthy",
@@ -363,3 +362,4 @@ Khi hết 2 tiếng, Ngày 1 chỉ được tính là hoàn thành khi:
    }
    ```
 4. Truy cập `http://localhost:5173` mở được trang web React hiển thị logo EngBattle ⚡ và huy hiệu xanh báo `Postgres: connected`, `Redis: connected`, không có lỗi console.
+

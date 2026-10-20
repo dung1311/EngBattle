@@ -1,0 +1,28 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-brand-blue: #2563EB;
+  --color-brand-light: #EFF5FF;
+  --color-brand-border: #E5E7EB;
+  --color-brand-subtle: #D1D5DB;
+  --color-brand-slate: #111827;
+  --color-brand-muted: #6B7280;
+  --color-brand-canvas: #F9FAFB;
+  --color-brand-card: #FFFFFF;
+  --color-brand-emerald: #065F46;
+  --color-brand-amber: #D97706;
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  --radius-card: 18px;
+  --radius-btn: 12px;
+  --radius-input: 8px;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-brand-canvas);
+  color: var(--color-brand-slate);
+  margin: 0;
+}

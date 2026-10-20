@@ -4,7 +4,8 @@ disable=
     missing-class-docstring,
     missing-function-docstring,
     line-too-long,
-    too-few-public-methods
+    too-few-public-methods,
+    not-callable
 
 [FORMAT]
 max-line-length=120

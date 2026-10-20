@@ -40,4 +40,9 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    # JWT
+    jwt_algorithm: str = "HS256"
+    jwt_secret_key: str
+    jwt_access_token_expired_minutes: int
+
 settings = Settings()

@@ -7,6 +7,7 @@ disable = [
     "C0303", # trailing-whitespace
     "C0304", # missing-final-newline
     "R0903", # too-few-public-methods
+    "E1102", # not-callable
 ]
 
 [tool.pylint.format]
