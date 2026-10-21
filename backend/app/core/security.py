@@ -1,5 +1,6 @@
-import bcrypt
 from datetime import datetime, timezone, timedelta
+
+import bcrypt
 import jwt
 
 from app.core import settings

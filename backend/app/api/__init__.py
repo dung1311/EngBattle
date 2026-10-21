@@ -1,5 +1,8 @@
-from .health import router as health_router
+from .health import health_router
+from .auth import auth_router
 
 __all__ = [
-    "health_router"
+    "health_router",
+    "auth_router",
 ]
+

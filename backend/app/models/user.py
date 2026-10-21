@@ -6,7 +6,7 @@ from sqlalchemy import String, Boolean
 
 from .base import Base, TimestampMixin
 
-class Users(Base, TimestampMixin):
+class User(Base, TimestampMixin):
     __tablename__ = "users"
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

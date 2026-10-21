@@ -14,9 +14,9 @@ class HealthResponse(BaseModel):
     status: str
     services: ServiceHealth
 
-router = APIRouter()
+health_router = APIRouter()
 
-@router.get("/health", tags=["System"], response_model=HealthResponse)
+@health_router.get("/health", tags=["System"], response_model=HealthResponse)
 async def healthcheck() -> dict[str, str]:
     """Check API Health"""
     health_status = {

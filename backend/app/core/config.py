@@ -1,6 +1,7 @@
+from urllib.parse import quote_plus
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import computed_field
-from urllib.parse import quote_plus
 
 class Settings(BaseSettings):
     app_name: str = "EngBattle"
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
 
     # JWT
     jwt_algorithm: str = "HS256"
-    jwt_secret_key: str
-    jwt_access_token_expired_minutes: int
+    jwt_secret_key: str = "Dungdepzai1!"
+    jwt_access_token_expired_minutes: int = 1440
 
 settings = Settings()

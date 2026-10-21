@@ -10,3 +10,4 @@ bcrypt==5.0.0
 pyjwt==2.15.1
 slowapi==0.1.10
 uuid6==2025.0.1
+pydantic[email]
