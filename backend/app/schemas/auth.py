@@ -11,7 +11,7 @@ class UserRegisterRequest(BaseModel):
 
 class UserLoginRequest(BaseModel):
     email: EmailStr
-    username: str = Field(min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
+    # username: str = Field(min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
     password: str = Field(min_length=6, max_length=100)
 
 class UserResponse(BaseModel):
@@ -24,3 +24,8 @@ class UserResponse(BaseModel):
     avatar_initials: str
     avatar_url: str | None = None
     created_at: datetime.datetime
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
