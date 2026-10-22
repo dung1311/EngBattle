@@ -21,10 +21,10 @@ class User(Base, TimestampMixin):
         index=True
     )
 
-    username: Mapped[str] = mapped_column(
+    username: Mapped[str | None] = mapped_column(
         String(50),
         unique=True,
-        nullable=False,
+        nullable=True,
         index=True
     )
 
@@ -33,9 +33,9 @@ class User(Base, TimestampMixin):
         nullable=True, # Google OAuth don't have password
     )
 
-    full_name: Mapped[str] = mapped_column(
+    full_name: Mapped[str | None] = mapped_column(
         String(100),
-        nullable=False
+        nullable=True
     )
 
     google_id: Mapped[str | None] = mapped_column(
@@ -58,6 +58,12 @@ class User(Base, TimestampMixin):
 
     @property
     def avatar_initials(self) -> str:
+        if not self.full_name:
+            if self.username:
+                return self.username[:2].upper()
+            if self.email:
+                return self.email[:2].upper()
+            return "U"
         parts = self.full_name.split()
         if not parts:
             return "U"

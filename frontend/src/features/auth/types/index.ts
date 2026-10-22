@@ -1,9 +1,8 @@
 export interface User {
   id: string;
   email: string;
-  username: string;
-  full_name: string;
-  avatar_initials: string;
+  username?: string | null;
+  full_name?: string | null;
   avatar_url?: string | null;
   created_at: string;
 }
@@ -21,9 +20,7 @@ export interface UserLoginRequest {
 
 export interface UserRegisterRequest {
   email: string;
-  username: string;
   password: string;
-  full_name: string;
 }
 
 

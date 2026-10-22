@@ -9,7 +9,7 @@ from alembic import context
 
 from app.core import settings
 from app.models.base import Base
-from app.models.user import Users
+from app.models.user import User
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

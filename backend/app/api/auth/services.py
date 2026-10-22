@@ -23,20 +23,12 @@ class AuthService:
         if await is_field_exists(self.db, User, "email", payload.email):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email is already registered.",
-            )
-
-        if await is_field_exists(self.db, User, "username", payload.username):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Username is already registered.",
+                detail="Tài khoản email đã được đăng ký.",
             )
 
         new_user = User(
             email=payload.email,
-            username=payload.username,
             hashed_password=hash_password(payload.password),
-            full_name=payload.full_name,
             is_active=True,
         )
 
@@ -54,7 +46,7 @@ class AuthService:
         if not user or not user.hashed_password or not verify_password(payload.password, user.hashed_password):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Incorrect email or password.",
+                detail="Email hoặc mật khẩu không đúng.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
