@@ -11,6 +11,8 @@ from app.schemas.room import (
     RoomSummaryResponse,
     RoomDetailResponse,
 )
+from app.schemas.exam import ExamTopicSummary
+from app.api.exams.services import ExamService
 from .services import RoomService
 
 room_router = APIRouter(prefix="/rooms", tags=["Rooms & Battles"])
@@ -51,6 +53,14 @@ async def join_room(
     """Join an open battle room using its 6-character code and optional password."""
     room = await RoomService.join_room(db, current_user, payload)
     return RoomService.build_room_detail_response(room)
+
+@room_router.get("/topics", response_model=list[ExamTopicSummary])
+async def list_room_topics(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[ExamTopicSummary]:
+    """Get all available topics with exam counts for room creation."""
+    return await ExamService.get_topics_summary(db)
 
 @room_router.get("/{room_code}", response_model=RoomDetailResponse)
 async def get_room_detail(

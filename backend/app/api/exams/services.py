@@ -102,18 +102,32 @@ class ExamService:
         )
         result = await db.execute(stmt)
         rows = result.all()
+        counts = {topic: count for topic, count in rows}
 
         summaries = []
-        for topic_key, count in rows:
-            name_vi, name_en = TOPIC_METADATA.get(topic_key, (topic_key.capitalize(), topic_key.capitalize()))
+        # Include all standard topics from metadata
+        for topic_key, (name_vi, name_en) in TOPIC_METADATA.items():
             summaries.append(
                 ExamTopicSummary(
                     topic=topic_key,
                     name_vi=name_vi,
                     name_en=name_en,
-                    exam_count=count,
+                    exam_count=counts.get(topic_key, 0),
                 )
             )
+
+        # Include custom topics from DB if not already in metadata
+        for topic_key, count in counts.items():
+            if topic_key not in TOPIC_METADATA:
+                summaries.append(
+                    ExamTopicSummary(
+                        topic=topic_key,
+                        name_vi=topic_key.capitalize(),
+                        name_en=topic_key.capitalize(),
+                        exam_count=count,
+                    )
+                )
+
         return summaries
 
     @staticmethod

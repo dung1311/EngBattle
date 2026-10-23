@@ -9,27 +9,82 @@ import {
     useLogin,
     useGoogleAuth,
     authApi,
-    DEFAULT_AVATARS,
 } from "./features/auth";
+import { DEFAULT_AVATARS } from "./constants/avatars";
 import {
     profileApi,
     ProfileDropdownModal,
     ProfileSettingsModal,
 } from "./features/profile";
-import type { User, UserQuotasResponse } from "./features/auth/types";
+import { RoomListPage, WaitingRoomPage, roomApi } from "./features/rooms";
+import { BattlePage } from "./features/battles";
+import type { RoomDetail } from "./features/rooms";
+import type { User } from "./types/user";
+import type { UserQuotasResponse } from "./features/profile/types";
+
 import { getErrorMessage } from "./lib/apiClient";
 import {
     Crown,
     Settings,
-    Swords,
-    Sparkles,
 } from "lucide-react";
+
+
+const getStoredUser = (): User | null => {
+    try {
+        const storedUser = localStorage.getItem("user") || sessionStorage.getItem("user");
+        const token = localStorage.getItem("access_token");
+        if (storedUser && token) {
+            return JSON.parse(storedUser);
+        }
+    } catch {
+        localStorage.removeItem("user");
+        sessionStorage.removeItem("user");
+    }
+    return null;
+};
 
 export default function App() {
     const [mode, setMode] = useState<"login" | "register" | "forgot-password">("login");
     const [pendingOtpEmail, setPendingOtpEmail] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
-    const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [currentUser, setCurrentUser] = useState<User | null>(() => getStoredUser());
+
+    // Active Room State
+    const [currentRoom, setCurrentRoom] = useState<RoomDetail | null>(null);
+    const [roomAlertMessage, setRoomAlertMessage] = useState<string | null>(null);
+
+    // Restore active room from session storage on mount or login
+    useEffect(() => {
+        const savedRoomCode = sessionStorage.getItem("active_room_code");
+        if (savedRoomCode && currentUser && !currentRoom) {
+            roomApi
+                .getRoomDetail(savedRoomCode)
+                .then((res) => {
+                    if (res.status === "waiting" || res.status === "in_progress") {
+                        setCurrentRoom(res);
+                    } else {
+                        sessionStorage.removeItem("active_room_code");
+                    }
+                })
+                .catch(() => {
+                    sessionStorage.removeItem("active_room_code");
+                });
+        }
+    }, [currentUser?.id]);
+
+    const handleEnterRoom = (room: RoomDetail) => {
+        sessionStorage.setItem("active_room_code", room.room_code);
+        setCurrentRoom(room);
+        setRoomAlertMessage(null);
+    };
+
+    const handleLeaveRoom = (message?: string) => {
+        sessionStorage.removeItem("active_room_code");
+        setCurrentRoom(null);
+        if (message) {
+            setRoomAlertMessage(message);
+        }
+    };
 
     // Profile modals
     const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
@@ -85,28 +140,20 @@ export default function App() {
     const [quotas, setQuotas] = useState<UserQuotasResponse | null>(null);
     const [isUpgrading, setIsUpgrading] = useState(false);
 
-    // Load initial user session from storage and fetch fresh profile from /profile/me
+    // Refresh user profile in background if token exists
     useEffect(() => {
-        const storedUser = localStorage.getItem("user") || sessionStorage.getItem("user");
         const token = localStorage.getItem("access_token");
-        if (storedUser && token) {
-            try {
-                const parsed = JSON.parse(storedUser);
-                setCurrentUser(parsed);
-                // Fetch fresh profile from /profile/me
-                profileApi
-                    .getMe()
-                    .then((freshUser) => {
-                        setCurrentUser(freshUser);
-                        if (localStorage.getItem("user"))
-                            localStorage.setItem("user", JSON.stringify(freshUser));
-                        else if (sessionStorage.getItem("user"))
-                            sessionStorage.setItem("user", JSON.stringify(freshUser));
-                    })
-                    .catch(() => { });
-            } catch {
-                localStorage.removeItem("user");
-            }
+        if (token) {
+            profileApi
+                .getMe()
+                .then((freshUser) => {
+                    setCurrentUser(freshUser);
+                    if (localStorage.getItem("user"))
+                        localStorage.setItem("user", JSON.stringify(freshUser));
+                    else if (sessionStorage.getItem("user"))
+                        sessionStorage.setItem("user", JSON.stringify(freshUser));
+                })
+                .catch(() => { });
         }
     }, []);
 
@@ -175,6 +222,8 @@ export default function App() {
             localStorage.removeItem("user");
             sessionStorage.clear();
             setCurrentUser(null);
+            setCurrentRoom(null);
+            setRoomAlertMessage(null);
             setIsProfileDropdownOpen(false);
             setIsProfileSettingsOpen(false);
             setQuotas(null);
@@ -269,47 +318,39 @@ export default function App() {
                 }
             />
 
-            <main className="flex-1 flex flex-col items-center justify-center p-4">
-                {currentUser ? (
-                    /* Clean Welcoming View when Logged In */
-                    <div className="w-full max-w-lg bg-white border border-brand-border rounded-card p-8 shadow-xs text-center animate-fadeIn">
-                        <div className="w-16 h-16 rounded-2xl bg-blue-50 text-brand-blue flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-2xs">
-                            <Swords className="w-8 h-8" />
-                        </div>
-
-                        <h1 className="text-2xl font-bold text-gray-900 mb-2">
-                            Xin chào, {currentUser.display_name || currentUser.username}!
-                        </h1>
-
-                        <p className="text-[14px] text-gray-500 leading-relaxed mb-6">
-                            Chào mừng bạn đến với đấu trường dịch thuật <strong className="text-gray-800">EngBattle</strong>.
-                            Bấm vào góc trên bên phải để kiểm tra thông tin hồ sơ và hạn mức sử dụng theo ngày.
-                        </p>
-
-                        <div className="flex flex-col sm:flex-row gap-3">
-                            <button
-                                type="button"
-                                onClick={() => setIsProfileDropdownOpen(true)}
-                                className="flex-1 h-11 bg-brand-blue hover:bg-blue-700 text-white font-semibold text-[13px] rounded-xl flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer"
-                            >
-                                <Sparkles className="w-4 h-4" />
-                                <span>Xem thông tin tài khoản</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setIsProfileSettingsOpen(true)}
-                                className="h-11 px-4 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 font-semibold text-[13px] rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                            >
-                                <Settings className="w-4 h-4 text-gray-500" />
-                                <span>Cài đặt hồ sơ</span>
-                            </button>
-                        </div>
-                    </div>
+            {currentUser ? (
+                currentRoom ? (
+                    currentRoom.status === "in_progress" ? (
+                        <BattlePage
+                            room={currentRoom}
+                            currentUser={currentUser}
+                            onLeaveBattle={(msg) => handleLeaveRoom(msg)}
+                            onBattleFinished={(_result) => {
+                                // Result transition
+                            }}
+                        />
+                    ) : (
+                        <WaitingRoomPage
+                            room={currentRoom}
+                            currentUser={currentUser}
+                            onLeaveRoom={handleLeaveRoom}
+                            onStartBattle={(startedRoom) => {
+                                setCurrentRoom(startedRoom);
+                            }}
+                        />
+                    )
                 ) : (
-                    /* Authentication Screens */
-                    <>
-                        {/* Global Success Notification banner if any */}
+                    <RoomListPage
+                        currentUser={currentUser}
+                        onEnterRoom={handleEnterRoom}
+                        roomAlertMessage={roomAlertMessage}
+                        onClearRoomAlert={() => setRoomAlertMessage(null)}
+                    />
+                )
+            ) : (
+                <main className="flex-1 flex flex-col items-center justify-center p-4">
+                    {/* Global Success Notification banner if any */}
+
                         {successMessage && mode === "login" && (
                             <div
                                 role="status"
@@ -356,7 +397,7 @@ export default function App() {
                                 }}
                             />
                         )}
-                    </>
+                    </main>
                 )}
 
                 {/* OTP Verification Modal */}
@@ -373,9 +414,7 @@ export default function App() {
                     />
                 )}
 
-
-
-                {/* Profile Settings Modal (Ấn vào settings thì mới hiện trang profile) */}
+                {/* Profile Settings Modal */}
                 {currentUser && (
                     <ProfileSettingsModal
                         isOpen={isProfileSettingsOpen}
@@ -386,7 +425,6 @@ export default function App() {
                         }}
                     />
                 )}
-            </main>
-        </div>
-    );
-}
+            </div>
+        );
+    }

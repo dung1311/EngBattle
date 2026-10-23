@@ -1,10 +1,11 @@
 import { apiClient } from "../../../lib/apiClient";
+import type { User } from "../../../types/user";
 import type {
-    User,
     UpdateProfileRequest,
     UserQuotasResponse,
     DemoFeatureResponse,
-} from "../../auth/types";
+} from "../types";
+
 
 export const profileApi = {
     getMe: async (): Promise<User> => {

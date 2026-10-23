@@ -8,20 +8,11 @@ import {
     LogOut,
     X,
 } from "lucide-react";
-import type { User, UserQuotasResponse } from "../../auth/types";
-import { DEFAULT_AVATARS } from "../../auth/constants/defaultAvatars";
+import type { User } from "../../../types/user";
+import type { UserQuotasResponse } from "../types";
+import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { formatToDdMmYyyy } from "../../../utils/date";
 
-const formatDateToDdMmYyyy = (dateStr?: string | null): string => {
-    if (!dateStr) return "";
-    const trimmed = dateStr.trim();
-    if (trimmed.includes("/")) return trimmed;
-    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
-        const [, y, m, d] = match;
-        return `${d}/${m}/${y}`;
-    }
-    return trimmed;
-};
 
 interface ProfileDropdownModalProps {
     isOpen: boolean;
@@ -129,7 +120,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                     <div className="text-[10px] text-gray-400">
                         {user.is_pro
                             ? user.tier_expires_at
-                                ? `Hạn: ${formatDateToDdMmYyyy(user.tier_expires_at)}`
+                                ? `Hạn: ${formatToDdMmYyyy(user.tier_expires_at)}`
                                 : "PRO Vĩnh viễn"
                             : "Tài khoản Free"}
                     </div>

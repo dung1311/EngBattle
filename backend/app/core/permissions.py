@@ -1,27 +1,16 @@
-from datetime import datetime, timezone, timedelta
 from typing import Callable
 from fastapi import Depends, HTTPException, status
 
 from app.core.deps import get_current_user
 from app.core.redis import redis_client
 from app.models.user import User
+from app.utils.date import (
+    VIETNAM_TZ,
+    get_vietnam_now,
+    get_vietnam_today_str,
+    get_seconds_until_midnight_vn,
+)
 
-VIETNAM_TZ = timezone(timedelta(hours=7))
-
-def get_vietnam_now() -> datetime:
-    """Get current datetime in Vietnam timezone (UTC+7)."""
-    return datetime.now(VIETNAM_TZ)
-
-def get_vietnam_today_str() -> str:
-    """Get current date string YYYY-MM-DD in Vietnam timezone."""
-    return get_vietnam_now().strftime("%Y-%m-%d")
-
-def get_seconds_until_midnight_vn() -> int:
-    """Calculate remaining seconds until 23:59:59 tonight in Vietnam timezone."""
-    now = get_vietnam_now()
-    midnight = now.replace(hour=23, minute=59, second=59, microsecond=999999)
-    diff = int((midnight - now).total_seconds())
-    return max(diff, 60)
 
 def require_tier(required_tier: str = "pro") -> Callable:
     """

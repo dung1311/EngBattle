@@ -6,8 +6,9 @@ from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
 from app.models.room import Room, RoomParticipant
-from app.models.exam import Exam, ExamSentence
+from app.models.exam import Exam
 from app.models.battle import BattleSubmission, BattleResult
+
 from app.models.user import User
 from app.schemas.battle import (
     BattleExamResponse,

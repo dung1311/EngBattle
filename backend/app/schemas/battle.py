@@ -1,7 +1,8 @@
 import uuid
 import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from app.schemas.exam import ExamSentencePublic
+
 
 class BattleExamResponse(BaseModel):
     room_code: str

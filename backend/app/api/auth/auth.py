@@ -12,7 +12,6 @@ from app.schemas.auth import (
     TokenResponse,
     UserLoginRequest,
     UserRegisterRequest,
-    UserResponse,
     VerifyOtpRequest,
     VerifyResetOtpRequest,
     VerifyResetOtpResponse,

@@ -1,6 +1,7 @@
 import { ProfileSetup } from "./ProfileSetup";
-import type { User } from "../../auth/types";
+import type { User } from "../../../types/user";
 import { X } from "lucide-react";
+
 
 interface ProfileSettingsModalProps {
     isOpen: boolean;

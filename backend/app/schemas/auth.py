@@ -1,8 +1,9 @@
 import re
 import uuid
 import datetime
-from typing import Any
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator, field_serializer
+from app.utils.date import format_dd_mm_yyyy
+
 
 class UserRegisterRequest(BaseModel):
     username: str
@@ -66,9 +67,8 @@ class UserResponse(BaseModel):
 
     @field_serializer("birth_date")
     def serialize_birth_date(self, v: datetime.date | None) -> str | None:
-        if v:
-            return v.strftime("%d/%m/%Y")
-        return None
+        return format_dd_mm_yyyy(v)
+
 
 class TokenResponse(BaseModel):
     access_token: str

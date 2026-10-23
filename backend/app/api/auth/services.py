@@ -33,7 +33,6 @@ from app.models.user import User
 from app.schemas.auth import (
     ForgotPasswordRequest,
     MessageResponse,
-    RefreshTokenRequest,
     ResetPasswordRequest,
     ResendOtpRequest,
     TokenResponse,

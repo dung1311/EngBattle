@@ -1,0 +1,78 @@
+export interface ExamSentence {
+    id: string;
+    order_index: number;
+    content_vi: string;
+    hint?: string | null;
+    key_vocabulary?: string[] | null;
+}
+
+export interface BattleExam {
+    room_code: string;
+    room_name: string;
+    context_text: string;
+    total_sentences: number;
+    time_per_sentence_sec: number;
+    sentences: ExamSentence[];
+}
+
+export interface SubmitSentencePayload {
+    sentence_index: number;
+    sentence_id: string;
+    translated_text: string;
+    time_spent_seconds: number;
+}
+
+export interface ParticipantProgress {
+    user_id: string;
+    display_name: string;
+    avatar_url?: string | null;
+    avatar_initials: string;
+    current_sentence_index: number;
+    total_sentences: number;
+    is_completed: boolean;
+    status: string;
+}
+
+export interface BattleProgress {
+    room_code: string;
+    status: string;
+    participants: ParticipantProgress[];
+}
+
+export interface SentenceEvaluationItem {
+    sentence_index: number;
+    content_vi: string;
+    user_translation: string;
+    reference_translation: string;
+    ai_suggestion: string;
+    score: number;
+    feedback: string;
+}
+
+export interface PlayerResultItem {
+    user_id: string;
+    display_name: string;
+    avatar_url?: string | null;
+    avatar_initials: string;
+    tier: string;
+    rank: number;
+    total_score: number;
+    accuracy_score: number;
+    grammar_score: number;
+    vocabulary_score: number;
+    naturalness_score: number;
+    ai_feedback_summary: string;
+    strengths: string[];
+    areas_for_improvement: string[];
+    sentence_evaluations: SentenceEvaluationItem[];
+}
+
+export interface BattleResult {
+    room_code: string;
+    room_name: string;
+    status: string;
+    winner_name?: string | null;
+    is_tie: boolean;
+    results: PlayerResultItem[];
+    evaluated_at?: string | null;
+}

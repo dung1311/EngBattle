@@ -1,0 +1,91 @@
+import { apiClient } from "../../../lib/apiClient";
+import type {
+    RoomSummary,
+    CreateRoomPayload,
+    JoinRoomPayload,
+    RoomDetail,
+    RoomTopic,
+} from "../types";
+
+export const roomApi = {
+    /**
+     * Fetch list of active public waiting rooms.
+     */
+    getWaitingRooms: async (limit: number = 50, offset: number = 0): Promise<RoomSummary[]> => {
+        const response = await apiClient.get<RoomSummary[]>("/rooms", {
+            params: { limit, offset },
+        });
+        return response.data;
+    },
+
+    /**
+     * Create a new battle room.
+     */
+    createRoom: async (payload: CreateRoomPayload): Promise<RoomDetail> => {
+        const response = await apiClient.post<RoomDetail>("/rooms", payload);
+        return response.data;
+    },
+
+    /**
+     * Join an existing battle room with room code and optional password.
+     */
+    joinRoom: async (payload: JoinRoomPayload): Promise<RoomDetail> => {
+        const response = await apiClient.post<RoomDetail>("/rooms/join", payload);
+        return response.data;
+    },
+
+    /**
+     * Fetch detailed room data by 6-character room code.
+     */
+    getRoomDetail: async (roomCode: string): Promise<RoomDetail> => {
+        const response = await apiClient.get<RoomDetail>(`/rooms/${roomCode.toUpperCase()}`);
+        return response.data;
+    },
+
+    /**
+     * Toggle player ready status in waiting room.
+     */
+    toggleReady: async (roomCode: string, isReady: boolean): Promise<RoomDetail> => {
+        const response = await apiClient.post<RoomDetail>(`/rooms/${roomCode.toUpperCase()}/ready`, {
+            is_ready: isReady,
+        });
+        return response.data;
+    },
+
+    /**
+     * Host triggers battle start.
+     */
+    startBattle: async (roomCode: string): Promise<RoomDetail> => {
+        const response = await apiClient.post<RoomDetail>(`/rooms/${roomCode.toUpperCase()}/start`);
+        return response.data;
+    },
+
+    /**
+     * Leave waiting room.
+     */
+    leaveRoom: async (roomCode: string): Promise<{ success: boolean; message: string }> => {
+        const response = await apiClient.post<{ success: boolean; message: string }>(
+            `/rooms/${roomCode.toUpperCase()}/leave`
+        );
+        return response.data;
+    },
+
+    /**
+     * Heartbeat pulse to prevent room from becoming stale.
+     */
+    heartbeat: async (roomCode: string): Promise<{ alive: boolean }> => {
+        const response = await apiClient.post<{ alive: boolean }>(
+            `/rooms/${roomCode.toUpperCase()}/heartbeat`
+        );
+        return response.data;
+    },
+
+    /**
+     * Fetch list of available exam topics.
+     */
+    getTopics: async (): Promise<RoomTopic[]> => {
+        const response = await apiClient.get<RoomTopic[]>("/rooms/topics");
+        return response.data;
+    },
+};
+

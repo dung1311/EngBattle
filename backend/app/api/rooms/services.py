@@ -1,8 +1,8 @@
-import uuid
 import secrets
 import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_
+from sqlalchemy import select, func, and_
+
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
@@ -164,8 +164,13 @@ class RoomService:
                 Room,
                 User.display_name,
                 User.username,
+                User.avatar_url,
+                User.tier,
+                User.tier_expires_at,
+                User.role,
                 Exam.topic,
                 Exam.difficulty,
+                Exam.title,
                 func.count(RoomParticipant.id).label("participant_count"),
             )
             .join(User, Room.host_id == User.id)
@@ -186,8 +191,10 @@ class RoomService:
         res = await db.execute(stmt)
         rows = res.all()
 
+        now_utc = datetime.datetime.now(datetime.timezone.utc)
         summaries = []
-        for room, d_name, u_name, topic, diff, p_count in rows:
+        for room, d_name, u_name, av_url, tier, t_exp, role, topic, diff, e_title, p_count in rows:
+            is_pro = (role == "admin") or (tier == "pro" and (t_exp is None or t_exp > now_utc))
             summaries.append(
                 RoomSummaryResponse(
                     id=room.id,
@@ -195,8 +202,11 @@ class RoomService:
                     name=room.name,
                     host_id=room.host_id,
                     host_name=d_name or u_name or "Chủ phòng",
+                    host_avatar_url=av_url,
+                    host_is_pro=bool(is_pro),
                     topic=topic,
                     difficulty=diff,
+                    exam_title=e_title,
                     sentence_count=room.sentence_count,
                     max_players=room.max_players,
                     current_players=p_count or 1,

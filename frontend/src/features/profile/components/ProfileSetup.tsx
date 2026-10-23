@@ -1,44 +1,17 @@
 import React, { useState } from "react";
 import { User, Calendar, Check } from "lucide-react";
 import { profileApi } from "../api/profileApi";
-import type { User as UserType } from "../../auth/types";
+import type { User as UserType } from "../../../types/user";
 import { getErrorMessage } from "../../../lib/apiClient";
-import { DEFAULT_AVATARS } from "../../auth/constants/defaultAvatars";
+import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { GENDER_OPTIONS, normalizeGender } from "../../../constants/profile";
+import { formatToDdMmYyyy, maskDateInput, validateDdMmYyyy } from "../../../utils/date";
 
 interface ProfileSetupProps {
     user: UserType;
     onComplete: (updatedUser: UserType) => void;
     onClose?: () => void;
 }
-
-const GENDER_OPTIONS = [
-    { value: "Nam", label: "Nam", aliases: ["male", "nam"] },
-    { value: "Nữ", label: "Nữ", aliases: ["female", "nữ", "nu"] },
-    { value: "Khác", label: "Khác", aliases: ["other", "khác", "khac"] },
-];
-
-const normalizeGender = (val?: string | null): string => {
-    if (!val) return "";
-    const lower = val.toLowerCase().trim();
-    for (const opt of GENDER_OPTIONS) {
-        if (opt.value === val || opt.aliases.includes(lower)) {
-            return opt.value;
-        }
-    }
-    return val;
-};
-
-const formatToDdMmYyyy = (dateStr?: string | null): string => {
-    if (!dateStr) return "";
-    const trimmed = dateStr.trim();
-    if (trimmed.includes("/")) return trimmed;
-    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
-        const [, y, m, d] = match;
-        return `${d}/${m}/${y}`;
-    }
-    return trimmed;
-};
 
 export const ProfileSetup: React.FC<ProfileSetupProps> = ({ user, onComplete, onClose }) => {
     const [displayName, setDisplayName] = useState(user.display_name || user.username || "");
@@ -52,14 +25,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ user, onComplete, on
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
     const handleBirthDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        let val = e.target.value.replace(/\D/g, ""); // Only digits
-        if (val.length > 8) val = val.slice(0, 8);
-        if (val.length >= 5) {
-            val = `${val.slice(0, 2)}/${val.slice(2, 4)}/${val.slice(4)}`;
-        } else if (val.length >= 3) {
-            val = `${val.slice(0, 2)}/${val.slice(2)}`;
-        }
-        setBirthDate(val);
+        setBirthDate(maskDateInput(e.target.value));
         setSuccessMessage(null);
     };
 
@@ -69,30 +35,12 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ user, onComplete, on
         setSuccessMessage(null);
 
         // Validate birth_date if entered
-        if (birthDate.trim()) {
-            const regex = /^(\d{2})\/(\d{2})\/(\d{4})$/;
-            const match = birthDate.trim().match(regex);
-            if (!match) {
-                setError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).");
-                return;
-            }
-            const [, dStr, mStr, yStr] = match;
-            const d = parseInt(dStr, 10);
-            const m = parseInt(mStr, 10);
-            const y = parseInt(yStr, 10);
-            const currentYear = new Date().getFullYear();
-
-            const testDate = new Date(y, m - 1, d);
-            const isCalendarValid =
-                testDate.getFullYear() === y &&
-                testDate.getMonth() === m - 1 &&
-                testDate.getDate() === d;
-
-            if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || y > currentYear || !isCalendarValid) {
-                setError("Ngày sinh không hợp lệ. Vui lòng kiểm tra lại ngày, tháng và năm.");
-                return;
-            }
+        const validation = validateDdMmYyyy(birthDate);
+        if (!validation.isValid) {
+            setError(validation.error || "Ngày sinh không hợp lệ.");
+            return;
         }
+
 
         setIsLoading(true);
 
@@ -225,9 +173,11 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({ user, onComplete, on
                             className="w-full h-full text-[14px] text-brand-slate outline-none bg-transparent cursor-pointer"
                         >
                             <option value="">Chọn giới tính</option>
-                            <option value="Nam">Nam</option>
-                            <option value="Nữ">Nữ</option>
-                            <option value="Khác">Khác</option>
+                            {GENDER_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
                         </select>
                     </div>
                 </div>
