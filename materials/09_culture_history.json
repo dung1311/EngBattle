@@ -1,0 +1,237 @@
+{
+  "topic_id": "culture_history",
+  "topic_name_vi": "Văn hóa & Lịch sử",
+  "topic_name_en": "Culture & History",
+  "passages": [
+    {
+      "id": "cul-01-band5",
+      "title": "Ý Nghĩa Phong Tục Ngày Tết Cổ Truyền",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Tết Nguyên Đán là ngày lễ truyền thống quan trọng và thiêng liêng nhất của người dân Việt Nam. Đây là dịp để những người con đi làm ăn xa trở về quê hương sum họp cùng gia đình. Vào những ngày đầu năm mới, mọi người thường cùng nhau đi chúc Tết họ hàng và đi lễ chùa cầu bình an. Trẻ em háo hức mặc quần áo mới và nhận những phong bao lì xì đỏ may mắn từ người lớn. Những món ăn truyền thống như bánh chưng và dưa hành luôn mang đậm phong vị ngày Tết quê hương.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Tết Nguyên Đán là ngày lễ truyền thống quan trọng và thiêng liêng nhất của người dân Việt Nam.",
+          "reference_translations": [
+            "Lunar New Year, or Tet, is the most important and sacred traditional holiday for Vietnamese people.",
+            "The Lunar New Year represents the most significant and revered cultural festival in Vietnam."
+          ],
+          "hint": "Cụm từ: most important and sacred traditional holiday, Lunar New Year",
+          "key_vocabulary": ["Lunar New Year", "sacred holiday", "traditional festival"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Đây là dịp để những người con đi làm ăn xa trở về quê hương sum họp cùng gia đình.",
+          "reference_translations": [
+            "This is an occasion for people working far away to return to their hometowns and reunite with family.",
+            "It serves as a cherished opportunity for expatriate workers to journey back to their ancestral homes for family reunions."
+          ],
+          "hint": "Collocation: family reunions, return to hometowns",
+          "key_vocabulary": ["occasion", "hometowns", "reunite with family"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Vào những ngày đầu năm mới, mọi người thường cùng nhau đi chúc Tết họ hàng và đi lễ chùa cầu bình an.",
+          "reference_translations": [
+            "During the first days of the new year, people often visit relatives to give New Year wishes and go to pagodas to pray for peace.",
+            "In early spring, families traditionally pay visits to relatives and attend Buddhist pagodas to seek blessings and tranquility."
+          ],
+          "hint": "Cụm từ: pay visits to relatives, pray for peace / seek blessings",
+          "key_vocabulary": ["visit relatives", "pagodas", "pray for peace"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Trẻ em háo hức mặc quần áo mới và nhận những phong bao lì xì đỏ may mắn từ người lớn.",
+          "reference_translations": [
+            "Children are excited to put on brand-new clothes and receive lucky red envelopes from elders.",
+            "Kids eagerly wear new festive attire and collect lucky money enclosed in vibrant red envelopes."
+          ],
+          "hint": "Thuật ngữ văn hóa: lucky red envelopes / lucky money",
+          "key_vocabulary": ["brand-new clothes", "lucky red envelopes", "elders"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Những món ăn truyền thống như bánh chưng và dưa hành luôn mang đậm phong vị ngày Tết quê hương.",
+          "reference_translations": [
+            "Traditional dishes like square sticky rice cake and pickled onions always carry the rich flavor of Tet in our homeland.",
+            "Iconic delicacies such as square sticky rice cakes and pickled scallions encapsulate the authentic festive spirit of Vietnamese Tet."
+          ],
+          "hint": "Thuật ngữ: square sticky rice cake (bánh chưng), pickled onions, rich flavor",
+          "key_vocabulary": ["traditional dishes", "square sticky rice cake", "rich flavor"]
+        }
+      ]
+    },
+    {
+      "id": "cul-02-band65",
+      "title": "Bảo Tồn Làng Nghề Thủ Công Truyền Thống Trong Kỷ Nguyên Mới",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Các làng nghề thủ công truyền thống của Việt Nam không chỉ là nơi tạo ra sản phẩm mà còn là không gian lưu giữ tinh hoa văn hóa dân tộc. Những sản phẩm gốm sứ tinh xảo hay lụa tơ tằm dệt tay phản ánh tài hoa và sự kiên nhẫn đáng khâm phục của các nghệ nhân xưa. Tuy nhiên, làn sóng sản xuất hàng loạt bằng máy móc hiện đại đang đe dọa trực tiếp đến sự sống còn của các làng nghề này. Các sản phẩm công nghiệp giá rẻ khiến đồ thủ công mỹ nghệ gặp nhiều khó khăn trong việc tìm kiếm thị trường tiêu thụ. Đáng lo ngại hơn, thế hệ trẻ ở các làng nghề có xu hướng rời bỏ quê hương để tìm kiếm công việc văn phòng tại các đô thị lớn. Để ngăn chặn nguy cơ mai một di sản, chính quyền cần kết hợp phát triển làng nghề gắn với du lịch trải nghiệm văn hóa. Việc đổi mới mẫu mã để phù hợp với thị hiếu đương đại cũng là hướng đi tất yếu để các sản phẩm truyền thống có thể vươn ra thị trường quốc tế.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Các làng nghề thủ công truyền thống của Việt Nam không chỉ là nơi tạo ra sản phẩm mà còn là không gian lưu giữ tinh hoa văn hóa dân tộc.",
+          "reference_translations": [
+            "Traditional craft villages in Vietnam are not merely manufacturing sites but also repositories preserving the national cultural quintessence.",
+            "Vietnam's traditional artisanal villages serve not just as production centers, but as living sanctuaries safeguarding ancestral heritage."
+          ],
+          "hint": "Collocation C1: repositories preserving cultural quintessence, traditional craft villages",
+          "key_vocabulary": ["traditional craft villages", "repositories", "cultural quintessence"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Những sản phẩm gốm sứ tinh xảo hay lụa tơ tằm dệt tay phản ánh tài hoa và sự kiên nhẫn đáng khâm phục của các nghệ nhân xưa.",
+          "reference_translations": [
+            "Exquisite ceramic artifacts and hand-woven natural silks mirror the admirable ingenuity and patience of ancient artisans.",
+            "Intricately crafted pottery and hand-loomed raw silks reflect the remarkable craftsmanship and enduring dedication of master craftspeople."
+          ],
+          "hint": "Collocation: exquisite ceramic artifacts, hand-woven silks, admirable ingenuity",
+          "key_vocabulary": ["exquisite ceramic", "hand-woven silks", "artisans", "ingenuity"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Tuy nhiên, làn sóng sản xuất hàng loạt bằng máy móc hiện đại đang đe dọa trực tiếp đến sự sống còn của các làng nghề này.",
+          "reference_translations": [
+            "However, the wave of mechanized mass production poses an immediate threat to the survival of these craft communities.",
+            "Nonetheless, automated mass manufacturing directly imperils the continued viability of traditional handicraft settlements."
+          ],
+          "hint": "Collocation: mechanized mass production, poses an immediate threat to",
+          "key_vocabulary": ["mechanized mass production", "immediate threat", "survival"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Các sản phẩm công nghiệp giá rẻ khiến đồ thủ công mỹ nghệ gặp nhiều khó khăn trong việc tìm kiếm thị trường tiêu thụ.",
+          "reference_translations": [
+            "Inexpensive factory-made substitutes cause handcrafted goods to struggle considerably in securing sustainable consumer markets.",
+            "Low-cost industrial commodities make it arduous for traditional handicrafts to compete effectively on retail shelves."
+          ],
+          "hint": "Collocation: factory-made substitutes, handcrafted goods, sustainable consumer markets",
+          "key_vocabulary": ["factory-made substitutes", "handcrafted goods", "consumer markets"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Đáng lo ngại hơn, thế hệ trẻ ở các làng nghề có xu hướng rời bỏ quê hương để tìm kiếm công việc văn phòng tại các đô thị lớn.",
+          "reference_translations": [
+            "More disquietingly, younger generations in craft villages tend to abandon their ancestral trades to pursue corporate jobs in major metropolitan areas.",
+            "Even more concerning, local youth increasingly migrate away to seek office employment across bustling urban centers."
+          ],
+          "hint": "Collocation: abandon ancestral trades, major metropolitan areas",
+          "key_vocabulary": ["younger generations", "ancestral trades", "metropolitan areas"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Để ngăn chặn nguy cơ mai một di sản, chính quyền cần kết hợp phát triển làng nghề gắn với du lịch trải nghiệm văn hóa.",
+          "reference_translations": [
+            "To prevent the erosion of heritage, authorities must link craft village revitalization with experiential cultural tourism.",
+            "In order to avert cultural obsolescence, municipal agencies should integrate traditional craft workshops into cultural ecotourism routes."
+          ],
+          "hint": "Collocation: prevent erosion of heritage, experiential cultural tourism",
+          "key_vocabulary": ["erosion of heritage", "revitalization", "cultural tourism"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Việc đổi mới mẫu mã để phù hợp với thị hiếu đương đại cũng là hướng đi tất yếu để các sản phẩm truyền thống có thể vươn ra thị trường quốc tế.",
+          "reference_translations": [
+            "Modernizing aesthetic designs to suit contemporary consumer tastes is also an imperative pathway for traditional crafts to penetrate international markets.",
+            "Innovating product aesthetics to cater to modern preferences represents an indispensable strategy for domestic crafts to reach global buyers."
+          ],
+          "hint": "Collocation: modernizing aesthetic designs, contemporary consumer tastes, penetrate international markets",
+          "key_vocabulary": ["aesthetic designs", "contemporary tastes", "penetrate international markets"]
+        }
+      ]
+    },
+    {
+      "id": "cul-03-band75",
+      "title": "Bá Quyền Văn Hóa Và Bài Toán Giữ Gìn Bản Sắc Dân Tộc",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Dòng chảy mạnh mẽ của toàn cầu hóa kinh tế và sự bành trướng của nền công nghiệp giải trí phương Tây đang đặt các nền văn hóa bản địa trước nguy cơ đồng hóa nghiệt ngã. Hiện tượng xâm lăng văn hóa thông qua phim ảnh, âm nhạc và thời trang đang dần làm xói mòn các hệ giá trị truyền thống và làm mai một ngôn ngữ mẹ đẻ ở nhiều quốc gia đang phát triển. Giới trẻ ngày nay thường sùng bái các trào lưu ngoại lai nhất thời trong khi lại thờ ơ với những di sản lịch sử ngàn năm của tổ tiên. Sự đồng nhất hóa văn hóa toàn cầu này có nguy cơ biến thế giới thành một bức tranh đơn sắc, nghèo nàn về tính đa dạng thẩm mỹ và triết lý sống. Đáng lưu ý, bảo tồn văn hóa không có nghĩa là sự co cụm bài ngoại hay duy trì một cách bảo thủ các hủ tục lạc hậu đã lỗi thời. Thay vào đó, nó đòi hỏi một tư duy tiếp biến văn hóa sáng suốt, biết gạn đục khơi trong để tiếp thu tinh hoa nhân loại nhưng vẫn giữ vững cội nguồn dân tộc. Việc số hóa các kho tàng di sản phi vật thể và quảng bá nghệ thuật truyền thống thông qua các công nghệ nghe nhìn đương đại là chiến lược sống còn. Một dân tộc chỉ có thể khẳng định vị thế kiêu hãnh trên trường quốc tế khi dân tộc đó biết trân trọng và tự hào về bản sắc văn hóa độc bản của chính mình.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Dòng chảy mạnh mẽ của toàn cầu hóa kinh tế và sự bành trướng của nền công nghiệp giải trí phương Tây đang đặt các nền văn hóa bản địa trước nguy cơ đồng hóa nghiệt ngã.",
+          "reference_translations": [
+            "The relentless tide of economic globalization and the hegemony of Western entertainment conglomerates are confronting indigenous cultures with the grave peril of cultural assimilation.",
+            "The overarching currents of global interconnectedness alongside media imperialism place localized cultural heritages at acute risk of homogenization."
+          ],
+          "hint": "Văn hóa học C1-C2: cultural assimilation, media imperialism, indigenous cultures",
+          "key_vocabulary": ["relentless tide", "hegemony", "indigenous cultures", "cultural assimilation"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Hiện tượng xâm lăng văn hóa thông qua phim ảnh, âm nhạc và thời trang đang dần làm xói mòn các hệ giá trị truyền thống và làm mai một ngôn ngữ mẹ đẻ ở nhiều quốc gia đang phát triển.",
+          "reference_translations": [
+            "The phenomenon of cultural encroachment channeled through cinematic media, popular music, and fashion trends is progressively eroding traditional value systems and linguistic integrity in numerous developing nations.",
+            "Subtle cultural imperialism via imported multimedia and lifestyle aesthetics gradually attenuates indigenous moral codes and vernacular dialects across developing societies."
+          ],
+          "hint": "Collocation C2: cultural encroachment, linguistic integrity, traditional value systems",
+          "key_vocabulary": ["cultural encroachment", "eroding value systems", "linguistic integrity"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Giới trẻ ngày nay thường sùng bái các trào lưu ngoại lai nhất thời trong khi lại thờ ơ với những di sản lịch sử ngàn năm của tổ tiên.",
+          "reference_translations": [
+            "Contemporary youth frequently fetishize ephemeral foreign trends while demonstrating disconcerting indifference toward the millennia-old historical heritage bequeathed by their ancestors.",
+            "Modern adolescents routinely idolize transient exotic fads, paradoxically displaying apathy toward ancestral traditions rooted in centuries of civilizational development."
+          ],
+          "hint": "C1-C2 Vocabulary: fetishize ephemeral trends, millennia-old heritage bequeathed by ancestors",
+          "key_vocabulary": ["fetishize", "ephemeral trends", "millennia-old heritage", "bequeathed"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Sự đồng nhất hóa văn hóa toàn cầu này có nguy cơ biến thế giới thành một bức tranh đơn sắc, nghèo nàn về tính đa dạng thẩm mỹ và triết lý sống.",
+          "reference_translations": [
+            "This encroaching global cultural homogenization threatens to reduce our planet into a monochromatic canvas, impoverished of aesthetic diversity and philosophical depth.",
+            "Unchecked cultural standardization risks transforming global society into a bland cultural monoculture stripped of existential richness and nuanced traditions."
+          ],
+          "hint": "Ẩn dụ nghệ thuật C2: monochromatic canvas, impoverished of aesthetic diversity, cultural monoculture",
+          "key_vocabulary": ["homogenization", "monochromatic canvas", "aesthetic diversity"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Đáng lưu ý, bảo tồn văn hóa không có nghĩa là sự co cụm bài ngoại hay duy trì một cách bảo thủ các hủ tục lạc hậu đã lỗi thời.",
+          "reference_translations": [
+            "Crucially, cultural preservation must not be conflated with xenophobic insularity or the dogmatic perpetuation of archaic and reactionary customs.",
+            "Importantly, safeguarding heritage does not equate to chauvinistic parochialism or the obstinate defense of obsolete ancestral dogmas."
+          ],
+          "hint": "C2 Collocation: xenophobic insularity, dogmatic perpetuation, archaic customs",
+          "key_vocabulary": ["cultural preservation", "xenophobic insularity", "dogmatic perpetuation", "archaic"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Thay vào đó, nó đòi hỏi một tư duy tiếp biến văn hóa sáng suốt, biết gạn đục khơi trong để tiếp thu tinh hoa nhân loại nhưng vẫn giữ vững cội nguồn dân tộc.",
+          "reference_translations": [
+            "Instead, it mandates an enlightened philosophy of cultural acculturation, discerningly assimilating universal human virtues while anchoring oneself resolutely in indigenous roots.",
+            "Rather, it demands dynamic transculturation—selectively adopting external advancements while unswervingly maintaining national cultural bedrock."
+          ],
+          "hint": "Thuật ngữ học thuật: cultural acculturation / transculturation, anchoring oneself in indigenous roots",
+          "key_vocabulary": ["acculturation", "discerningly assimilating", "indigenous roots"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Việc số hóa các kho tàng di sản phi vật thể và quảng bá nghệ thuật truyền thống thông qua các công nghệ nghe nhìn đương đại là chiến lược sống còn.",
+          "reference_translations": [
+            "Digitizing archives of intangible cultural heritage and promoting folk arts through contemporary audiovisual technologies constitute an existential strategic imperative.",
+            "Digitally archiving folkloric traditions and presenting cultural performances via immersive digital media represent vital preservation instruments."
+          ],
+          "hint": "Thuật ngữ UNESCO: intangible cultural heritage, strategic imperative",
+          "key_vocabulary": ["intangible cultural heritage", "audiovisual technologies", "strategic imperative"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Một dân tộc chỉ có thể khẳng định vị thế kiêu hãnh trên trường quốc tế khi dân tộc đó biết trân trọng và tự hào về bản sắc văn hóa độc bản của chính mình.",
+          "reference_translations": [
+            "A nation can only assert a dignified stature upon the international stage when its people revere and take profound pride in their sui generis cultural identity.",
+            "A sovereign country can truly command global respect only if its citizenry unequivocally honors and upholds its distinct ancestral legacy."
+          ],
+          "hint": "Từ vựng C2: sui generis cultural identity (bản sắc độc bản), assert a dignified stature",
+          "key_vocabulary": ["dignified stature", "international stage", "sui generis cultural identity"]
+        }
+      ]
+    }
+  ]
+}

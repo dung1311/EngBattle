@@ -1,0 +1,218 @@
+import React from "react";
+import {
+    Trophy,
+    Crown,
+    Shield,
+    Zap,
+    Settings,
+    LogOut,
+    X,
+} from "lucide-react";
+import type { User, UserQuotasResponse } from "../../auth/types";
+import { DEFAULT_AVATARS } from "../../auth/constants/defaultAvatars";
+
+const formatDateToDdMmYyyy = (dateStr?: string | null): string => {
+    if (!dateStr) return "";
+    const trimmed = dateStr.trim();
+    if (trimmed.includes("/")) return trimmed;
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+        const [, y, m, d] = match;
+        return `${d}/${m}/${y}`;
+    }
+    return trimmed;
+};
+
+interface ProfileDropdownModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    user: User;
+    quotas: UserQuotasResponse | null;
+    onOpenSettings: () => void;
+    onUpgradePro: () => void;
+    onLogout: () => void;
+    isUpgrading?: boolean;
+}
+
+export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
+    isOpen,
+    onClose,
+    user,
+    quotas,
+    onOpenSettings,
+    onUpgradePro,
+    onLogout,
+    isUpgrading = false,
+}) => {
+    if (!isOpen) return null;
+
+    return (
+        <div
+            className="absolute right-0 top-full mt-2 w-84 sm:w-92 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden animate-slideDown z-50 text-left"
+            onClick={(e) => e.stopPropagation()}
+        >
+            {/* Header with Avatar & Basic Info */}
+            <div className="p-5 border-b border-gray-100 flex items-start justify-between bg-linear-to-b from-blue-50/50 to-white">
+                <div className="flex items-center gap-3">
+                    <div className="relative">
+                        <div className="w-13 h-13 rounded-2xl bg-blue-50 text-white font-bold text-[16px] flex items-center justify-center overflow-hidden shadow-xs border-2 border-white">
+                            <img
+                                src={user.avatar_url || DEFAULT_AVATARS[0].url}
+                                alt="Avatar"
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                            />
+                        </div>
+                        {user.is_pro && (
+                            <div
+                                title="Thành viên PRO"
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-linear-to-r from-amber-400 to-amber-500 text-white flex items-center justify-center shadow-xs border border-white"
+                            >
+                                <Crown className="w-3 h-3 fill-current" />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <h3 className="text-[15px] font-bold text-gray-900 truncate">
+                                {user.display_name || user.username}
+                            </h3>
+                            {user.is_pro ? (
+                                <span className="px-1.5 py-0.2 text-[9px] font-black uppercase rounded bg-amber-500 text-white flex items-center gap-0.5 shadow-2xs">
+                                    <Crown className="w-2.5 h-2.5 fill-current" />
+                                    PRO
+                                </span>
+                            ) : (
+                                <span className="px-1.5 py-0.2 text-[9px] font-semibold uppercase rounded bg-gray-100 text-gray-600 border border-gray-200">
+                                    FREE
+                                </span>
+                            )}
+                        </div>
+                        <div className="text-[12px] text-gray-500 truncate">{user.email}</div>
+                        <div className="text-[11px] text-gray-400">@{user.username}</div>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
+                >
+                    <X className="w-4 h-4" />
+                </button>
+            </div>
+
+            {/* Rank & Tier Summary */}
+            <div className="p-4 grid grid-cols-2 gap-2.5 bg-gray-50/60 border-b border-gray-100">
+                <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-brand-blue font-bold text-[11px] mb-0.5">
+                        <Trophy className="w-3.5 h-3.5" />
+                        <span>Xếp Hạng</span>
+                    </div>
+                    <div className="text-[13px] font-bold text-gray-900">Tân Binh</div>
+                    <div className="text-[10px] text-gray-400">0 Điểm ELO</div>
+                </div>
+
+                <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-amber-700 font-bold text-[11px] mb-0.5">
+                        {user.is_pro ? (
+                            <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
+                        ) : (
+                            <Shield className="w-3.5 h-3.5 text-gray-500" />
+                        )}
+                        <span>Gói Dịch Vụ</span>
+                    </div>
+                    <div className="text-[13px] font-bold text-gray-900">
+                        {user.is_pro ? "Vô hạn lượt" : "5 trận / ngày"}
+                    </div>
+                    <div className="text-[10px] text-gray-400">
+                        {user.is_pro
+                            ? user.tier_expires_at
+                                ? `Hạn: ${formatDateToDdMmYyyy(user.tier_expires_at)}`
+                                : "PRO Vĩnh viễn"
+                            : "Tài khoản Free"}
+                    </div>
+                </div>
+            </div>
+
+            {/* Quotas Snapshot */}
+            {quotas && quotas.quotas.length > 0 && (
+                <div className="p-4 border-b border-gray-100 space-y-2">
+                    <div className="flex items-center justify-between text-[12px] font-bold text-gray-800">
+                        <span className="flex items-center gap-1">
+                            <Zap className="w-3.5 h-3.5 text-brand-blue" />
+                            <span>Hạn mức hôm nay</span>
+                        </span>
+                        <span className="text-[10px] font-normal text-gray-400">Reset 00:00</span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        {quotas.quotas.map((q) => (
+                            <div
+                                key={q.feature}
+                                className="flex items-center justify-between text-[11px] py-1 px-2 rounded-lg bg-gray-50"
+                            >
+                                <span className="text-gray-600 font-medium">{q.name}</span>
+                                <span className="font-mono font-bold">
+                                    {q.is_unlimited ? (
+                                        <span className="text-emerald-600">∞ Không giới hạn</span>
+                                    ) : (
+                                        <span
+                                            className={
+                                                q.remaining === 0
+                                                    ? "text-red-500 font-black"
+                                                    : "text-brand-blue"
+                                            }
+                                        >
+                                            {q.used} / {q.limit} lượt
+                                        </span>
+                                    )}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Upgrade Button if Free */}
+            {!user.is_pro && (
+                <div className="p-4 pb-2">
+                    <button
+                        type="button"
+                        disabled={isUpgrading}
+                        onClick={onUpgradePro}
+                        className="w-full h-10 bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    >
+                        <Crown className="w-3.5 h-3.5 fill-current" />
+                        <span>{isUpgrading ? "Đang kích hoạt..." : "Nâng cấp PRO (Mở khóa toàn bộ)"}</span>
+                    </button>
+                </div>
+            )}
+
+            {/* Action Buttons: Settings & Logout */}
+            <div className="p-3 bg-gray-50/80 flex items-center justify-between gap-2">
+                <button
+                    type="button"
+                    onClick={() => {
+                        onClose();
+                        onOpenSettings();
+                    }}
+                    className="flex-1 h-9 px-3 bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-[12px] rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                    <Settings className="w-3.5 h-3.5 text-gray-500" />
+                    <span>Cài đặt hồ sơ</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={onLogout}
+                    className="h-9 px-3 bg-white hover:bg-red-50 border border-gray-200 hover:border-red-200 text-red-600 font-semibold text-[12px] rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Đăng xuất</span>
+                </button>
+            </div>
+        </div>
+    );
+};

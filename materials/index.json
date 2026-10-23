@@ -1,0 +1,37 @@
+{
+  "total_topics": 10,
+  "total_passages": 30,
+  "total_sentences": 200,
+  "band_distribution": {
+    "Band 5.0 - 5.5": {
+      "difficulty": "easy",
+      "passages_count": 10,
+      "sentences_per_passage": 5,
+      "total_sentences": 50
+    },
+    "Band 6.0 - 6.5": {
+      "difficulty": "medium",
+      "passages_count": 10,
+      "sentences_per_passage": 7,
+      "total_sentences": 70
+    },
+    "Band 7.0 - 7.5+": {
+      "difficulty": "hard",
+      "passages_count": 10,
+      "sentences_per_passage": 8,
+      "total_sentences": 80
+    }
+  },
+  "topics": [
+    { "id": "education", "file": "01_education.json", "name_vi": "Giáo dục", "name_en": "Education" },
+    { "id": "technology", "file": "02_technology.json", "name_vi": "Công nghệ", "name_en": "Technology" },
+    { "id": "environment", "file": "03_environment.json", "name_vi": "Môi trường", "name_en": "Environment" },
+    { "id": "health", "file": "04_health.json", "name_vi": "Sức khỏe", "name_en": "Health" },
+    { "id": "government_society", "file": "05_government_society.json", "name_vi": "Chính phủ & Xã hội", "name_en": "Government & Society" },
+    { "id": "crime_law", "file": "06_crime_law.json", "name_vi": "Tội phạm & Luật pháp", "name_en": "Crime & Law" },
+    { "id": "family_children", "file": "07_family_children.json", "name_vi": "Gia đình & Trẻ em", "name_en": "Family & Children" },
+    { "id": "economy_business", "file": "08_economy_business.json", "name_vi": "Kinh tế & Kinh doanh", "name_en": "Economy & Business" },
+    { "id": "culture_history", "file": "09_culture_history.json", "name_vi": "Văn hóa & Lịch sử", "name_en": "Culture & History" },
+    { "id": "tourism_transport", "file": "10_tourism_transport.json", "name_vi": "Du lịch & Giao thông", "name_en": "Tourism & Transport" }
+  ]
+}

@@ -2,7 +2,6 @@ import { apiClient } from "../../../lib/apiClient";
 import type {
     UserRegisterRequest,
     UserLoginRequest,
-    UpdateProfileRequest,
     VerifyOtpRequest,
     ResendOtpRequest,
     GoogleConfigResponse,
@@ -11,7 +10,6 @@ import type {
     VerifyResetOtpRequest,
     VerifyResetOtpResponse,
     ResetPasswordRequest,
-    User,
     TokenResponse,
 } from "../types";
 
@@ -55,16 +53,6 @@ export const authApi = {
 
     logout: async (): Promise<MessageResponse> => {
         const response = await apiClient.post<MessageResponse>("/auth/logout", {});
-        return response.data;
-    },
-
-    getMe: async (): Promise<User> => {
-        const response = await apiClient.get<User>("/profile/me");
-        return response.data;
-    },
-
-    updateProfile: async (data: UpdateProfileRequest): Promise<User> => {
-        const response = await apiClient.patch<User>("/profile", data);
         return response.data;
     },
 

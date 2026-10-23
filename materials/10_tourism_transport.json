@@ -1,0 +1,237 @@
+{
+  "topic_id": "tourism_transport",
+  "topic_name_vi": "Du lịch & Giao thông",
+  "topic_name_en": "Tourism & Transport",
+  "passages": [
+    {
+      "id": "tour-01-band5",
+      "title": "Chuyến Du Lịch Nghỉ Dưỡng Tại Đà Lạt",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Đà Lạt là một trong những điểm đến du lịch được yêu thích nhất ở Việt Nam. Khí hậu mát mẻ quanh năm và phong cảnh đồi thông thơ mộng thu hút hàng ngàn du khách ghé thăm mỗi tuần. Buổi sáng sớm, bạn có thể thưởng thức một ly cà phê ấm nóng trong làn sương mù mờ ảo. Chợ đêm Đà Lạt cũng là nơi tuyệt vời để thưởng thức các món ăn vặt đường phố như bánh tráng nướng và sữa đậu nành. Chuyến đi ngắn ngày tại thành phố ngàn hoa luôn để lại cho du khách những kỷ niệm khó quên.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Đà Lạt là một trong những điểm đến du lịch được yêu thích nhất ở Việt Nam.",
+          "reference_translations": [
+            "Da Lat is one of the most beloved travel destinations in Vietnam.",
+            "Da Lat ranks among the most popular tourist hotspots across Vietnam."
+          ],
+          "hint": "Cấu trúc: one of the most beloved travel destinations",
+          "key_vocabulary": ["travel destinations", "beloved", "tourist hotspots"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Khí hậu mát mẻ quanh năm và phong cảnh đồi thông thơ mộng thu hút hàng ngàn du khách ghé thăm mỗi tuần.",
+          "reference_translations": [
+            "The year-round cool climate and poetic pine hill scenery attract thousands of holidaymakers each week.",
+            "Pleasant weather throughout the year alongside picturesque pine hills draws thousands of visitors weekly."
+          ],
+          "hint": "Cụm từ: year-round cool climate, poetic pine hill scenery, holidaymakers",
+          "key_vocabulary": ["year-round cool climate", "pine hill scenery", "holidaymakers"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Buổi sáng sớm, bạn có thể thưởng thức một ly cà phê ấm nóng trong làn sương mù mờ ảo.",
+          "reference_translations": [
+            "In the early morning, you can enjoy a hot cup of coffee amidst the mystical drifting fog.",
+            "At dawn, visitors can savor a warm cup of coffee immersed in the morning mist."
+          ],
+          "hint": "Cụm từ: amidst the mystical fog, early morning",
+          "key_vocabulary": ["hot cup of coffee", "mystical fog", "at dawn"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Chợ đêm Đà Lạt cũng là nơi tuyệt vời để thưởng thức các món ăn vặt đường phố như bánh tráng nướng và sữa đậu nành.",
+          "reference_translations": [
+            "Da Lat Night Market is also a fantastic place to sample street snacks such as grilled rice paper and hot soy milk.",
+            "The bustling night market offers a wonderful venue to taste iconic street treats like Vietnamese pizza and warm soybean milk."
+          ],
+          "hint": "Thuật ngữ ẩm thực: street snacks, grilled rice paper, hot soy milk",
+          "key_vocabulary": ["night market", "street snacks", "grilled rice paper"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Chuyến đi ngắn ngày tại thành phố ngàn hoa luôn để lại cho du khách những kỷ niệm khó quên.",
+          "reference_translations": [
+            "A short getaway to the City of Thousands of Flowers always leaves travelers with unforgettable memories.",
+            "A weekend excursion in this floral highland town unfailingly provides visitors with enduring recollections."
+          ],
+          "hint": "Collocation: short getaway, unforgettable memories, enduring recollections",
+          "key_vocabulary": ["short getaway", "unforgettable memories", "enduring recollections"]
+        }
+      ]
+    },
+    {
+      "id": "tour-02-band65",
+      "title": "Phát Triển Giao Thông Công Cộng Để Giải Quyết Ùn Tắc Đô Thị",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Tình trạng ùn tắc giao thông kéo dài vào giờ cao điểm đang là nỗi ám ảnh thường trực tại các đô thị lớn. Sự bùng nổ của các phương tiện cá nhân như xe máy và ô tô khiến hạ tầng đường bộ rơi vào tình trạng quá tải nghiêm trọng. Khói bụi và khí thải từ các động cơ đốt trong không chỉ gây lãng phí hàng triệu giờ lao động mà còn làm suy giảm chất lượng không khí. Để giải quyết triệt để vấn đề này, việc mở rộng mạng lưới giao thông công cộng hiện đại là giải pháp mang tính sống còn. Các tuyến đường sắt đô thị và xe buýt điện nhanh cần được đầu tư đồng bộ để kết nối thuận tiện giữa khu dân cư và trung tâm hành chính. Giá vé hợp lý cùng chất lượng dịch vụ sạch sẽ, đúng giờ sẽ khuyến khích người dân từ bỏ thói quen sử dụng xe riêng. Một hệ thống giao thông công cộng hiệu quả chính là thước đo quan trọng cho sự phát triển văn minh của một thành phố đáng sống.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Tình trạng ùn tắc giao thông kéo dài vào giờ cao điểm đang là nỗi ám ảnh thường trực tại các đô thị lớn.",
+          "reference_translations": [
+            "Persistent traffic congestion during rush hours represents a perpetual nightmare in major metropolises.",
+            "Protracted traffic gridlocks at peak commuting times remain a chronic ordeal across prominent metropolitan centers."
+          ],
+          "hint": "Collocation: persistent traffic congestion, rush hours, major metropolises",
+          "key_vocabulary": ["traffic congestion", "rush hours", "major metropolises"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Sự bùng nổ của các phương tiện cá nhân như xe máy và ô tô khiến hạ tầng đường bộ rơi vào tình trạng quá tải nghiêm trọng.",
+          "reference_translations": [
+            "The exponential surge in private vehicles, such as motorcycles and cars, has pushed road infrastructure into severe overloading.",
+            "A dramatic proliferation of personal motorbikes and automobiles severely strains existing vehicular thoroughfares."
+          ],
+          "hint": "Collocation: exponential surge in private vehicles, road infrastructure",
+          "key_vocabulary": ["exponential surge", "private vehicles", "road infrastructure"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Khói bụi và khí thải từ các động cơ đốt trong không chỉ gây lãng phí hàng triệu giờ lao động mà còn làm suy giảm chất lượng không khí.",
+          "reference_translations": [
+            "Exhaust fumes from internal combustion engines not only squander millions of productive working hours but also degrade urban air quality.",
+            "Vehicle emissions and airborne particulates not merely waste colossal working hours in gridlock but severely deteriorate atmospheric purity."
+          ],
+          "hint": "Thuật ngữ kỹ thuật: internal combustion engines, exhaust fumes, squander working hours",
+          "key_vocabulary": ["internal combustion engines", "exhaust fumes", "squander"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Để giải quyết triệt để vấn đề này, việc mở rộng mạng lưới giao thông công cộng hiện đại là giải pháp mang tính sống còn.",
+          "reference_translations": [
+            "To resolve this predicament once and for all, expanding a modern public transit network represents a vital solution.",
+            "To definitively tackle urban congestion, developing comprehensive mass transit infrastructure is of paramount importance."
+          ],
+          "hint": "Collocation: public transit network, vital solution / of paramount importance",
+          "key_vocabulary": ["predicament", "public transit network", "paramount importance"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Các tuyến đường sắt đô thị và xe buýt điện nhanh cần được đầu tư đồng bộ để kết nối thuận tiện giữa khu dân cư và trung tâm hành chính.",
+          "reference_translations": [
+            "Urban metro railways and electric rapid buses must be comprehensively deployed to seamlessly connect residential zones with commercial downtown hubs.",
+            "Subway lines and electric bus fleets require synchronized investment to facilitate seamless transit between suburban neighborhoods and downtown offices."
+          ],
+          "hint": "Thuật ngữ giao thông: urban metro railways, electric rapid buses, seamlessly connect",
+          "key_vocabulary": ["urban metro railways", "electric rapid buses", "seamlessly connect"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Giá vé hợp lý cùng chất lượng dịch vụ sạch sẽ, đúng giờ sẽ khuyến khích người dân từ bỏ thói quen sử dụng xe riêng.",
+          "reference_translations": [
+            "Affordable ticket fares combined with clean, punctual service will incentivize commuters to relinquish personal vehicular habits.",
+            "Reasonable transit pricing alongside reliable, pristine operations will encourage the public to abandon their reliance on private transport."
+          ],
+          "hint": "Collocation: incentivize commuters, relinquish personal vehicular habits, punctual service",
+          "key_vocabulary": ["affordable fares", "punctual service", "incentivize commuters"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Một hệ thống giao thông công cộng hiệu quả chính là thước đo quan trọng cho sự phát triển văn minh của một thành phố đáng sống.",
+          "reference_translations": [
+            "An efficient public transit system constitutes an essential benchmark for the civilized development of any livable city.",
+            "A well-integrated mass transportation network serves as a cardinal yardstick measuring the urban maturity and livability of a modern city."
+          ],
+          "hint": "Collocation C1: essential benchmark / cardinal yardstick, livable city",
+          "key_vocabulary": ["efficient transit system", "benchmark", "livable city"]
+        }
+      ]
+    },
+    {
+      "id": "tour-03-band75",
+      "title": "Nghịch Lý Của Du Lịch Đại Chúng Và Phát Triển Bền Vững",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Hiện tượng quá tải du lịch tại các di sản thiên nhiên và thành phố cổ kính đang phơi bày mặt trái khốc liệt của ngành công nghiệp không khói. Lưu lượng du khách khổng lồ tràn ngập trong các mùa cao điểm gây áp lực ghê gớm lên hệ thống cấp thoát nước, xử lý rác thải và mạng lưới giao thông bản địa. Không chỉ làm biến dạng cảnh quan nguyên sơ, du lịch đại chúng còn thúc đẩy quá trình thương mại hóa văn hóa thô thiển và đẩy giá bất động sản lên mức phi lý. Hệ quả là cư dân bản địa dần bị đẩy ra khỏi các khu trung tâm lịch sử do không còn đủ khả năng chi trả chi phí sinh hoạt đắt đỏ. Sự bùng nổ của các khách sạn bê tông kiên cố và khu nghỉ dưỡng sinh thái giả hiệu đang hủy hoại chính những vẻ đẹp hoang sơ từng thu hút du khách ban đầu. Để hóa giải nghịch lý này, chính quyền các địa phương cần áp dụng các biện pháp hạn ngạch du khách nghiêm ngặt và đánh thuế du lịch bền vững. Nguồn thu từ du lịch phải được tái đầu tư trực tiếp vào việc phục hồi hệ sinh thái và nâng cao phúc lợi cho cộng đồng dân cư sở tại. Phát triển du lịch có trách nhiệm không phải là việc tối đa hóa lượng khách tham quan bằng mọi giá mà là bảo tồn di sản nguyên vẹn cho muôn đời sau.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Hiện tượng quá tải du lịch tại các di sản thiên nhiên và thành phố cổ kính đang phơi bày mặt trái khốc liệt của ngành công nghiệp không khói.",
+          "reference_translations": [
+            "The phenomenon of overtourism at pristine heritage sites and historic towns is laying bare the severe repercussions of the smokeless industry.",
+            "Rampant overtourism across natural landmarks and historic enclaves starkly exposes the dark underbelly of commercial tourism."
+          ],
+          "hint": "Thuật ngữ du lịch C1-C2: overtourism, smokeless industry, dark underbelly, pristine heritage sites",
+          "key_vocabulary": ["overtourism", "smokeless industry", "heritage sites", "repercussions"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Lưu lượng du khách khổng lồ tràn ngập trong các mùa cao điểm gây áp lực ghê gớm lên hệ thống cấp thoát nước, xử lý rác thải và mạng lưới giao thông bản địa.",
+          "reference_translations": [
+            "The immense influx of tourists inundating destinations during peak seasons exerts staggering strain on municipal water utilities, waste disposal facilities, and local road networks.",
+            "Massive tourist footfall during holiday periods places overwhelming pressure upon indigenous sewage systems, sanitation services, and transportation grids."
+          ],
+          "hint": "Collocation: immense influx of tourists, exerts staggering strain on, waste disposal facilities",
+          "key_vocabulary": ["influx of tourists", "staggering strain", "waste disposal"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Không chỉ làm biến dạng cảnh quan nguyên sơ, du lịch đại chúng còn thúc đẩy quá trình thương mại hóa văn hóa thô thiển và đẩy giá bất động sản lên mức phi lý.",
+          "reference_translations": [
+            "Far from merely disfiguring pristine topography, mass tourism precipitates vulgar cultural commodification and inflates real estate valuations to preposterous heights.",
+            "Beyond degrading untouched natural vistas, rampant touristification fuels kitsch cultural trivialization while driving property prices into exorbitant realms."
+          ],
+          "hint": "C1-C2: disfiguring pristine topography, vulgar cultural commodification, preposterous heights",
+          "key_vocabulary": ["disfiguring topography", "cultural commodification", "preposterous heights"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Hệ quả là cư dân bản địa dần bị đẩy ra khỏi các khu trung tâm lịch sử do không còn đủ khả năng chi trả chi phí sinh hoạt đắt đỏ.",
+          "reference_translations": [
+            "Consequently, indigenous residents are steadily displaced from historic downtown cores, priced out by exorbitant living costs and gentrification.",
+            "As an inevitable result, local inhabitants are progressively marginalized to peripheral suburbs, unable to withstand tourist-driven inflation."
+          ],
+          "hint": "Xã hội học C1: gentrification, priced out by living costs, displaced from historic cores",
+          "key_vocabulary": ["indigenous residents", "displaced", "priced out", "gentrification"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Sự bùng nổ của các khách sạn bê tông kiên cố và khu nghỉ dưỡng sinh thái giả hiệu đang hủy hoại chính những vẻ đẹp hoang sơ từng thu hút du khách ban đầu.",
+          "reference_translations": [
+            "The proliferation of monolithic concrete hotels and pseudo-eco resorts is annihilating the very unspoiled allure that originally captivated visitors.",
+            "A mushrooming of brutalist resorts and superficial eco-lodges paradoxically destroys the authentic wilderness that initially drew holidaymakers."
+          ],
+          "hint": "C1-C2: pseudo-eco resorts, unspoiled allure, annihilating the very allure",
+          "key_vocabulary": ["proliferation", "pseudo-eco resorts", "unspoiled allure", "annihilating"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Để hóa giải nghịch lý này, chính quyền các địa phương cần áp dụng các biện pháp hạn ngạch du khách nghiêm ngặt và đánh thuế du lịch bền vững.",
+          "reference_translations": [
+            "To untangle this paradox, municipal authorities must institute rigorous visitor quotas and enforce targeted eco-tourism levies.",
+            "Resolving this dilemma mandates the introduction of strict carrying-capacity caps alongside sustainable tourism surcharges."
+          ],
+          "hint": "Thuật ngữ du lịch sinh thái: visitor quotas, eco-tourism levies, carrying-capacity caps",
+          "key_vocabulary": ["untangle this paradox", "visitor quotas", "eco-tourism levies", "carrying-capacity"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Nguồn thu từ du lịch phải được tái đầu tư trực tiếp vào việc phục hồi hệ sinh thái và nâng cao phúc lợi cho cộng đồng dân cư sở tại.",
+          "reference_translations": [
+            "Revenues generated from tourism ought to be directly channeled into ecological remediation and uplifting the socio-economic welfare of local inhabitants.",
+            "Fiscal receipts accrued from visitors must be earmarked for biodiversity replenishment and tangible community welfare projects."
+          ],
+          "hint": "Collocation: ecological remediation, earmarked for biodiversity replenishment",
+          "key_vocabulary": ["revenues generated", "ecological remediation", "earmarked", "socio-economic welfare"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Phát triển du lịch có trách nhiệm không phải là việc tối đa hóa lượng khách tham quan bằng mọi giá mà là bảo tồn di sản nguyên vẹn cho muôn đời sau.",
+          "reference_translations": [
+            "Responsible tourism stewardship is not about maximizing visitor numbers at all costs, but about preserving pristine heritage intact for posterity.",
+            "Sustainable travel development does not mean pursuing unbridled visitor volume, but rather safeguarding cultural and ecological sanctuaries for generations yet unborn."
+          ],
+          "hint": "C1-C2: responsible tourism stewardship, unbridled visitor volume, for posterity",
+          "key_vocabulary": ["responsible tourism stewardship", "intact for posterity", "unbridled visitor volume"]
+        }
+      ]
+    }
+  ]
+}

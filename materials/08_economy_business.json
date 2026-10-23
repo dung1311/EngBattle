@@ -1,0 +1,237 @@
+{
+  "topic_id": "economy_business",
+  "topic_name_vi": "Kinh tế & Kinh doanh",
+  "topic_name_en": "Economy & Business",
+  "passages": [
+    {
+      "id": "econ-01-band5",
+      "title": "Mua Sắm Trực Tuyến Và Thanh Toán Không Dùng Tiền Mặt",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Mua sắm trực tuyến đang ngày càng trở nên phổ biến đối với người tiêu dùng Việt Nam. Chỉ với một chiếc điện thoại kết nối mạng, chúng ta có thể dễ dàng đặt mua quần áo, đồ ăn và sách vở. Các ứng dụng ví điện tử giúp việc thanh toán hóa đơn diễn ra nhanh chóng và tiện lợi mà không cần dùng tiền mặt. Hơn nữa, các sàn thương mại điện tử thường xuyên có các chương trình giảm giá hấp dẫn để thu hút khách hàng. Tuy nhiên, người mua cần lựa chọn các cửa hàng uy tín để tránh mua phải hàng kém chất lượng.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Mua sắm trực tuyến đang ngày càng trở nên phổ biến đối với người tiêu dùng Việt Nam.",
+          "reference_translations": [
+            "Online shopping is becoming increasingly popular among Vietnamese consumers.",
+            "E-commerce purchasing has witnessed growing popularity among Vietnamese shoppers."
+          ],
+          "hint": "Cấu trúc: becoming increasingly popular among...",
+          "key_vocabulary": ["online shopping", "increasingly popular", "consumers"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Chỉ với một chiếc điện thoại kết nối mạng, chúng ta có thể dễ dàng đặt mua quần áo, đồ ăn và sách vở.",
+          "reference_translations": [
+            "With just an internet-connected smartphone, we can easily order clothes, food, and books.",
+            "Merely utilizing a web-connected mobile phone allows us to effortlessly purchase apparel, groceries, and stationery."
+          ],
+          "hint": "Cụm từ: internet-connected smartphone, easily order",
+          "key_vocabulary": ["internet-connected", "easily order", "apparel"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Các ứng dụng ví điện tử giúp việc thanh toán hóa đơn diễn ra nhanh chóng và tiện lợi mà không cần dùng tiền mặt.",
+          "reference_translations": [
+            "E-wallet applications make paying utility bills fast and convenient without using physical cash.",
+            "Digital wallets enable swift and seamless cashless transactions for day-to-day bills."
+          ],
+          "hint": "Thuật ngữ: cashless transactions, e-wallet applications",
+          "key_vocabulary": ["e-wallet applications", "cashless transactions", "convenient"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Hơn nữa, các sàn thương mại điện tử thường xuyên có các chương trình giảm giá hấp dẫn để thu hút khách hàng.",
+          "reference_translations": [
+            "Furthermore, e-commerce platforms frequently offer attractive discounts to entice customers.",
+            "In addition, online marketplaces routinely introduce compelling promotional campaigns to appeal to shoppers."
+          ],
+          "hint": "Collocation: attractive discounts, entice customers, e-commerce platforms",
+          "key_vocabulary": ["e-commerce platforms", "attractive discounts", "entice customers"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Tuy nhiên, người mua cần lựa chọn các cửa hàng uy tín để tránh mua phải hàng kém chất lượng.",
+          "reference_translations": [
+            "However, buyers must select reputable stores to avoid purchasing counterfeit or sub-standard goods.",
+            "Nonetheless, shoppers need to choose trustworthy vendors to steer clear of inferior quality products."
+          ],
+          "hint": "Collocation: reputable stores, sub-standard goods / inferior quality",
+          "key_vocabulary": ["reputable stores", "sub-standard goods", "steer clear of"]
+        }
+      ]
+    },
+    {
+      "id": "econ-02-band65",
+      "title": "Làn Sóng Khởi Nghiệp Công Nghệ Và Đổi Mới Sáng Tạo",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Làn sóng khởi nghiệp đổi mới sáng tạo đang tạo nên động lực tăng trưởng mới cho các nền kinh tế mới nổi. Các doanh nghiệp công nghệ trẻ thường tận dụng sự linh hoạt để giải quyết những bài toán hóc búa của xã hội. Bằng cách áp dụng các mô hình kinh doanh đột phá, nhiều công ty khởi nghiệp đã nhanh chóng thu hút được nguồn vốn đầu tư mạo hiểm dồi dào. Mặc dù vậy, thương trường luôn là một môi trường cạnh tranh vô cùng khốc liệt với tỷ lệ đào thải rất cao. Việc thiếu kinh nghiệm quản trị tài chính và thiếu chiến lược mở rộng quy mô là nguyên nhân chính khiến nhiều dự án thất bại sớm. Để xây dựng một hệ sinh thái khởi nghiệp bền vững, chính phủ cần đơn giản hóa các thủ tục hành chính và bảo vệ quyền sở hữu trí tuệ. Đổi mới sáng tạo không chỉ mang lại lợi nhuận kinh tế mà còn là chìa khóa để nâng cao năng lực cạnh tranh quốc gia.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Làn sóng khởi nghiệp đổi mới sáng tạo đang tạo nên động lực tăng trưởng mới cho các nền kinh tế mới nổi.",
+          "reference_translations": [
+            "The wave of innovative startups is generating new growth momentum for emerging economies.",
+            "The surge in entrepreneurial innovation provides a fresh economic impetus for developing markets."
+          ],
+          "hint": "Kinh tế: emerging economies, growth momentum, innovative startups",
+          "key_vocabulary": ["innovative startups", "growth momentum", "emerging economies"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Các doanh nghiệp công nghệ trẻ thường tận dụng sự linh hoạt để giải quyết những bài toán hóc búa của xã hội.",
+          "reference_translations": [
+            "Young technology enterprises frequently leverage their organizational agility to tackle thorny societal problems.",
+            "Tech ventures often capitalize on their operational flexibility to solve complex community dilemmas."
+          ],
+          "hint": "Collocation: organizational agility, tackle thorny societal problems",
+          "key_vocabulary": ["leverage agility", "thorny societal problems", "tech ventures"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Bằng cách áp dụng các mô hình kinh doanh đột phá, nhiều công ty khởi nghiệp đã nhanh chóng thu hút được nguồn vốn đầu tư mạo hiểm dồi dào.",
+          "reference_translations": [
+            "By implementing disruptive business models, numerous startups have swiftly secured substantial venture capital funding.",
+            "Through pioneering operational strategies, many fledging firms have successfully attracted plentiful venture investments."
+          ],
+          "hint": "Thuật ngữ kinh doanh: disruptive business models, venture capital funding",
+          "key_vocabulary": ["disruptive business models", "venture capital funding", "secured"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Mặc dù vậy, thương trường luôn là một môi trường cạnh tranh vô cùng khốc liệt với tỷ lệ đào thải rất cao.",
+          "reference_translations": [
+            "Nonetheless, the corporate marketplace remains a fiercely cutthroat environment with an exceedingly high attrition rate.",
+            "However, business landscapes represent relentlessly competitive arenas characterized by elevated failure percentages."
+          ],
+          "hint": "Collocation: fiercely cutthroat environment, high attrition rate",
+          "key_vocabulary": ["cutthroat environment", "attrition rate", "corporate marketplace"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Việc thiếu kinh nghiệm quản trị tài chính và thiếu chiến lược mở rộng quy mô là nguyên nhân chính khiến nhiều dự án thất bại sớm.",
+          "reference_translations": [
+            "A lack of financial governance experience and the absence of a viable scaling strategy are primary culprits behind premature venture failures.",
+            "Inadequate fiscal management and poorly conceived expansion roadmaps frequently lead to early project collapse."
+          ],
+          "hint": "Thuật ngữ: financial governance, viable scaling strategy, premature failures",
+          "key_vocabulary": ["financial governance", "scaling strategy", "premature failures"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Để xây dựng một hệ sinh thái khởi nghiệp bền vững, chính phủ cần đơn giản hóa các thủ tục hành chính và bảo vệ quyền sở hữu trí tuệ.",
+          "reference_translations": [
+            "To foster a sustainable startup ecosystem, the government should streamline bureaucratic procedures and safeguard intellectual property rights.",
+            "Cultivating an enduring entrepreneurial ecosystem requires regulatory streamlining and robust patent protections."
+          ],
+          "hint": "Thuật ngữ: startup ecosystem, streamline bureaucratic procedures, intellectual property rights",
+          "key_vocabulary": ["startup ecosystem", "streamline procedures", "intellectual property rights"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Đổi mới sáng tạo không chỉ mang lại lợi nhuận kinh tế mà còn là chìa khóa để nâng cao năng lực cạnh tranh quốc gia.",
+          "reference_translations": [
+            "Innovation yields not merely financial returns but also serves as the linchpin for bolstering national competitiveness.",
+            "Fostering creativity delivers substantial commercial profits while fundamentally strengthening a country's economic standing."
+          ],
+          "hint": "C1 Idiom: serves as the linchpin, bolster national competitiveness",
+          "key_vocabulary": ["financial returns", "linchpin", "national competitiveness"]
+        }
+      ]
+    },
+    {
+      "id": "econ-03-band75",
+      "title": "Tái Cấu Trúc Chuỗi Cung Ứng Toàn Cầu Và Chủ Nghĩa Bảo Hộ",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Những cú sốc địa chính trị liên tiếp và hậu quả của các cuộc khủng hoảng y tế toàn cầu đã bộc lộ tính chất dễ bị tổn thương của các chuỗi cung ứng tối ưu hóa theo mô hình tinh gọn truyền thống. Xu hướng dịch chuyển chuỗi cung ứng về các quốc gia đồng minh hoặc hồi hương sản xuất đang dần thay thế triết lý toàn cầu hóa kinh tế không ranh giới. Các nền kinh tế đầu tàu ngày càng ban hành nhiều chính sách trợ cấp công nghiệp nội địa và dựng lên các hàng rào thuế quan bảo hộ thương mại tinh vi. Động thái này nhằm mục đích củng cố an ninh chuỗi cung ứng đối với các nguyên liệu bán dẫn chiến lược và công nghệ lưỡng dụng then chốt. Tuy nhiên, sự phân mảnh địa kinh tế và chính sách bảo hộ thái quá có nguy cơ làm xói mòn hiệu quả phân bổ nguồn lực toàn cầu và đẩy chi phí sản xuất tăng vọt. Áp lực lạm phát kéo dài sẽ giáng đòn nặng nề nhất vào thu nhập khả dụng của các tầng lớp dân cư có thu nhập thấp. Các tổ chức thương mại đa phương dường như đang bất lực trong việc duy trì một sân chơi thương mại công bằng và dựa trên luật lệ quốc tế. Sự tái định hình bản đồ kinh tế toàn cầu đòi hỏi các doanh nghiệp đa quốc gia phải xây dựng năng lực thích ứng linh hoạt và đa dạng hóa nguồn cung thay vì chỉ chạy theo mục tiêu tối ưu hóa chi phí cận biên.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Những cú sốc địa chính trị liên tiếp và hậu quả của các cuộc khủng hoảng y tế toàn cầu đã bộc lộ tính chất dễ bị tổn thương của các chuỗi cung ứng tối ưu hóa theo mô hình tinh gọn truyền thống.",
+          "reference_translations": [
+            "Successive geopolitical shocks and the fallout from global health emergencies have exposed the inherent systemic fragility of conventional lean-optimized supply chains.",
+            "Recurrent geopolitical disruptions alongside pandemic aftermaths have laid bare the profound vulnerability characterizing traditional just-in-time logistics networks."
+          ],
+          "hint": "Kinh tế học C1-C2: systemic fragility, lean-optimized supply chains, geopolitical shocks",
+          "key_vocabulary": ["geopolitical shocks", "systemic fragility", "lean-optimized supply chains"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Xu hướng dịch chuyển chuỗi cung ứng về các quốc gia đồng minh hoặc hồi hương sản xuất đang dần thay thế triết lý toàn cầu hóa kinh tế không ranh giới.",
+          "reference_translations": [
+            "The burgeoning momentum toward 'friend-shoring' and reshoring manufacturing is inexorably supplanting the doctrine of unfettered economic globalization.",
+            "Strategic trends toward near-shoring and domestic industrial repatriation are rapidly eclipsing the orthodoxy of borderless global commerce."
+          ],
+          "hint": "Thuật ngữ kinh tế hiện đại: friend-shoring, reshoring, unfettered economic globalization",
+          "key_vocabulary": ["friend-shoring", "reshoring", "unfettered globalization"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Các nền kinh tế đầu tàu ngày càng ban hành nhiều chính sách trợ cấp công nghiệp nội địa và dựng lên các hàng rào thuế quan bảo hộ thương mại tinh vi.",
+          "reference_translations": [
+            "Leading economies are increasingly enacting aggressive domestic industrial subsidies and erecting sophisticated protectionist tariff barriers.",
+            "Hegemonic powers are progressively deploying massive state subsidies alongside crafting intricate neo-mercantilist trade barriers."
+          ],
+          "hint": "Thuật ngữ C1: domestic industrial subsidies, protectionist tariff barriers, neo-mercantilist",
+          "key_vocabulary": ["industrial subsidies", "protectionist tariff barriers", "neo-mercantilist"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Động thái này nhằm mục đích củng cố an ninh chuỗi cung ứng đối với các nguyên liệu bán dẫn chiến lược và công nghệ lưỡng dụng then chốt.",
+          "reference_translations": [
+            "This maneuver is calibrated to fortify supply chain resilience surrounding strategic semiconductor materials and pivotal dual-use technologies.",
+            "Such policy measures aim explicitly to safeguard sovereign autonomy regarding vital microchips and critical dual-use technological patents."
+          ],
+          "hint": "Collocation: strategic semiconductor materials, dual-use technologies, supply chain resilience",
+          "key_vocabulary": ["calibrated to fortify", "semiconductor materials", "dual-use technologies"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Tuy nhiên, sự phân mảnh địa kinh tế và chính sách bảo hộ thái quá có nguy cơ làm xói mòn hiệu quả phân bổ nguồn lực toàn cầu và đẩy chi phí sản xuất tăng vọt.",
+          "reference_translations": [
+            "However, geo-economic fragmentation and excessive protectionism threaten to undermine global resource allocation efficiency and precipitate steep production cost surges.",
+            "Nonetheless, geopolitical splintering and aggressive trade barriers risk eroding aggregate economic efficiency while driving up worldwide manufacturing expenditures."
+          ],
+          "hint": "Từ vựng C2: geo-economic fragmentation, resource allocation efficiency, precipitate surges",
+          "key_vocabulary": ["geo-economic fragmentation", "protectionism", "resource allocation"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Áp lực lạm phát kéo dài sẽ giáng đòn nặng nề nhất vào thu nhập khả dụng của các tầng lớp dân cư có thu nhập thấp.",
+          "reference_translations": [
+            "Protracted inflationary pressures will deal the most devastating blow to the disposable income of lower-income demographics.",
+            "Persistent price escalation inevitably inflicts the severest erosion upon the purchasing power of economically marginalized households."
+          ],
+          "hint": "Collocation: protracted inflationary pressures, disposable income, lower-income demographics",
+          "key_vocabulary": ["inflationary pressures", "disposable income", "purchasing power"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Các tổ chức thương mại đa phương dường như đang bất lực trong việc duy trì một sân chơi thương mại công bằng và dựa trên luật lệ quốc tế.",
+          "reference_translations": [
+            "Multilateral trade organizations appear increasingly incapacitated in upholding a level playing field grounded in international legal frameworks.",
+            "Multilateral trade bodies seem largely toothless in enforcing equitable competitive conditions anchored in rules-based international norms."
+          ],
+          "hint": "Idiom & Collocation: incapacitated / toothless, level playing field, rules-based norms",
+          "key_vocabulary": ["multilateral trade organizations", "incapacitated", "level playing field"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Sự tái định hình bản đồ kinh tế toàn cầu đòi hỏi các doanh nghiệp đa quốc gia phải xây dựng năng lực thích ứng linh hoạt và đa dạng hóa nguồn cung thay vì chỉ chạy theo mục tiêu tối ưu hóa chi phí cận biên.",
+          "reference_translations": [
+            "The redrawing of the global economic landscape obligates multinational corporations to cultivate operational agility and supplier diversification rather than obsessing solely over marginal cost minimization.",
+            "The shifting contours of global trade demand that international enterprises prioritize supply chain resilience and strategic redundancy over myopic cost optimization."
+          ],
+          "hint": "C1-C2: redrawing the landscape, operational agility, marginal cost minimization, strategic redundancy",
+          "key_vocabulary": ["multinational corporations", "supplier diversification", "marginal cost minimization"]
+        }
+      ]
+    }
+  ]
+}

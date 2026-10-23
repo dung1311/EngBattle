@@ -1,0 +1,237 @@
+{
+  "topic_id": "education",
+  "topic_name_vi": "Giáo dục",
+  "topic_name_en": "Education",
+  "passages": [
+    {
+      "id": "edu-01-band5",
+      "title": "Lợi Ích Của Việc Đọc Sách Hàng Ngày",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Đọc sách mỗi ngày mang lại nhiều lợi ích tuyệt vời cho học sinh. Thói quen này không chỉ giúp mở rộng vốn từ vựng mà còn rèn luyện khả năng tập trung. Khi đọc các câu chuyện thú vị, các em có thể học được nhiều bài học đạo đức ý nghĩa. Ngoài ra, việc đọc sách vào buổi tối giúp tâm trí thư giãn sau một ngày học tập bận rộn. Vì vậy, phụ huynh và thầy cô nên khuyến khích trẻ nhỏ đọc sách thường xuyên hơn.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Đọc sách mỗi ngày mang lại nhiều lợi ích tuyệt vời cho học sinh.",
+          "reference_translations": [
+            "Reading books every day brings many great benefits to students.",
+            "Daily reading provides numerous wonderful benefits for students."
+          ],
+          "hint": "Cấu trúc: Reading books brings benefits to...",
+          "key_vocabulary": ["daily reading", "great benefits", "students"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Thói quen này không chỉ giúp mở rộng vốn từ vựng mà còn rèn luyện khả năng tập trung.",
+          "reference_translations": [
+            "This habit not only helps expand vocabulary but also improves the ability to concentrate.",
+            "This habit helps to both broaden vocabulary and develop concentration skills."
+          ],
+          "hint": "Cặp liên từ: not only... but also...",
+          "key_vocabulary": ["expand vocabulary", "ability to concentrate", "focus"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Khi đọc các câu chuyện thú vị, các em có thể học được nhiều bài học đạo đức ý nghĩa.",
+          "reference_translations": [
+            "When reading interesting stories, children can learn many meaningful moral lessons.",
+            "By reading fascinating stories, young students can absorb valuable life lessons."
+          ],
+          "hint": "Mệnh đề thời gian: When reading..., moral lessons",
+          "key_vocabulary": ["meaningful moral lessons", "fascinating stories"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Ngoài ra, việc đọc sách vào buổi tối giúp tâm trí thư giãn sau một ngày học tập bận rộn.",
+          "reference_translations": [
+            "In addition, reading books in the evening helps the mind relax after a busy school day.",
+            "Furthermore, evening reading helps students unwind after a demanding day of studying."
+          ],
+          "hint": "Từ nối: In addition / Furthermore, relax / unwind",
+          "key_vocabulary": ["in addition", "unwind", "demanding day"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Vì vậy, phụ huynh và thầy cô nên khuyến khích trẻ nhỏ đọc sách thường xuyên hơn.",
+          "reference_translations": [
+            "Therefore, parents and teachers should encourage young children to read books more often.",
+            "For this reason, parents and educators ought to encourage kids to read more frequently."
+          ],
+          "hint": "Cấu trúc: encourage someone to do something",
+          "key_vocabulary": ["therefore", "encourage", "frequently"]
+        }
+      ]
+    },
+    {
+      "id": "edu-02-band65",
+      "title": "Chuyển Đổi Số Và Học Tập Trực Tuyến",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Sự phát triển nhanh chóng của công nghệ đã làm thay đổi căn bản cách sinh viên tiếp cận tri thức. Các nền tảng học trực tuyến hiện nay cho phép người học linh hoạt lựa chọn thời gian và không gian học tập phù hợp. Sinh viên ở vùng sâu vùng xa cũng có cơ hội tiếp cận với các bài giảng chất lượng cao từ những trường đại học danh tiếng. Tuy nhiên, hình thức này đòi hỏi tinh thần tự giác rất cao để vượt qua sự xao nhãng từ mạng xã hội. Nếu không có kỷ luật bản thân tốt, nhiều bạn trẻ sẽ dễ dàng bị tụt lại phía sau trong quá trình học. Bên cạnh đó, việc thiếu tương tác trực tiếp giữa thầy và trò đôi khi làm giảm hiệu quả truyền đạt cảm hứng. Do đó, mô hình học tập kết hợp giữa trực tiếp và trực tuyến đang được xem là giải pháp tối ưu nhất.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự phát triển nhanh chóng của công nghệ đã làm thay đổi căn bản cách sinh viên tiếp cận tri thức.",
+          "reference_translations": [
+            "The rapid development of technology has fundamentally changed the way students access knowledge.",
+            "Rapid technological advancements have fundamentally altered how learners acquire knowledge."
+          ],
+          "hint": "Cụm trạng từ: fundamentally changed, acquire/access knowledge",
+          "key_vocabulary": ["rapid development", "fundamentally changed", "access knowledge"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Các nền tảng học trực tuyến hiện nay cho phép người học linh hoạt lựa chọn thời gian và không gian học tập phù hợp.",
+          "reference_translations": [
+            "Online learning platforms nowadays enable learners to flexibly choose suitable study time and space.",
+            "Current e-learning platforms allow students the flexibility to select appropriate study schedules and locations."
+          ],
+          "hint": "Cấu trúc: enable/allow someone to do something",
+          "key_vocabulary": ["e-learning platforms", "flexibly choose", "suitable study space"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Sinh viên ở vùng sâu vùng xa cũng có cơ hội tiếp cận với các bài giảng chất lượng cao từ những trường đại học danh tiếng.",
+          "reference_translations": [
+            "Students in remote areas also have the opportunity to access high-quality lectures from prestigious universities.",
+            "Learners residing in remote regions can now gain access to premium lectures delivered by renowned institutions."
+          ],
+          "hint": "Collocation: prestigious universities, gain access to",
+          "key_vocabulary": ["remote areas", "prestigious universities", "gain access to"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Tuy nhiên, hình thức này đòi hỏi tinh thần tự giác rất cao để vượt qua sự xao nhãng từ mạng xã hội.",
+          "reference_translations": [
+            "However, this model demands a high degree of self-discipline to overcome distractions from social media.",
+            "Nonetheless, this format requires tremendous self-motivation to resist digital distractions from social networks."
+          ],
+          "hint": "Collocation: a high degree of self-discipline, overcome distractions",
+          "key_vocabulary": ["self-discipline", "distractions", "social media"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Nếu không có kỷ luật bản thân tốt, nhiều bạn trẻ sẽ dễ dàng bị tụt lại phía sau trong quá trình học.",
+          "reference_translations": [
+            "Without good self-discipline, many young people can easily fall behind in their learning process.",
+            "In the absence of personal discipline, numerous youngsters risk lagging behind in academic pursuits."
+          ],
+          "hint": "Phrasal verb: fall behind / lag behind",
+          "key_vocabulary": ["fall behind", "learning process", "lag behind"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Bên cạnh đó, việc thiếu tương tác trực tiếp giữa thầy và trò đôi khi làm giảm hiệu quả truyền đạt cảm hứng.",
+          "reference_translations": [
+            "In addition, the lack of face-to-face interaction between teachers and students sometimes reduces the effectiveness of inspiring learners.",
+            "Moreover, the absence of direct interpersonal interaction can occasionally diminish pedagogical inspiration."
+          ],
+          "hint": "Collocation: face-to-face interaction, diminish/reduce effectiveness",
+          "key_vocabulary": ["face-to-face interaction", "pedagogical", "diminish"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Do đó, mô hình học tập kết hợp giữa trực tiếp và trực tuyến đang được xem là giải pháp tối ưu nhất.",
+          "reference_translations": [
+            "Therefore, a blended learning model combining offline and online methods is considered the most optimal solution.",
+            "Consequently, a hybrid learning approach integrating in-person and digital instruction is widely regarded as the optimal strategy."
+          ],
+          "hint": "Thuật ngữ học thuật: blended learning / hybrid learning, optimal solution",
+          "key_vocabulary": ["blended learning", "hybrid learning", "optimal solution"]
+        }
+      ]
+    },
+    {
+      "id": "edu-03-band75",
+      "title": "Cải Cách Giáo Dục Đại Học Và Kỹ Năng Thế Kỷ 21",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Trong bối cảnh toàn cầu hóa và tự động hóa diễn ra sâu rộng, các cơ sở giáo dục đại học đang phải đối mặt với áp lực cải cách chương trình đào tạo chưa từng có. Việc truyền thụ kiến thức thuần túy mang tính lý thuyết không còn đáp ứng được những đòi hỏi khắt khe của thị trường lao động hiện đại. Thay vào đó, tư duy phản biện, năng lực giải quyết vấn đề phức tạp và kỹ năng thích ứng linh hoạt mới chính là những yếu tố quyết định sự thành bại của sinh viên sau khi tốt nghiệp. Nhiều chuyên gia giáo dục khẳng định rằng một chương trình giảng dạy tiến bộ phải tích hợp chặt chẽ việc thực hành liên ngành với nghiên cứu hàn lâm. Hơn nữa, việc nuôi dưỡng tinh thần học tập suốt đời cần được xem là kim chỉ nam hàng đầu thay vì chỉ tập trung vào điểm số thi cử. Chỉ khi các trường đại học dám phá vỡ những khuôn mẫu giáo điều truyền thống, thế hệ trẻ mới có đủ bản lĩnh để làm chủ tương lai đầy biến động. Trách nhiệm này không chỉ thuộc về các nhà hoạch định chính sách mà còn đòi hỏi sự chung tay tích cực từ phía cộng đồng doanh nghiệp. Có như vậy, nền giáo dục quốc gia mới có thể sản sinh ra những công dân toàn cầu thực thụ, đóng góp thiết thực cho sự thịnh vượng chung.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Trong bối cảnh toàn cầu hóa và tự động hóa diễn ra sâu rộng, các cơ sở giáo dục đại học đang phải đối mặt với áp lực cải cách chương trình đào tạo chưa từng có.",
+          "reference_translations": [
+            "Against the backdrop of pervasive globalization and automation, higher education institutions are facing unprecedented pressure to overhaul their curricula.",
+            "In an era marked by profound globalization and technological disruption, tertiary institutions confront an unprecedented impetus for pedagogical reform."
+          ],
+          "hint": "Từ vựng C1-C2: unprecedented pressure, overhaul curricula, pervasive globalization",
+          "key_vocabulary": ["unprecedented pressure", "overhaul curricula", "tertiary institutions"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Việc truyền thụ kiến thức thuần túy mang tính lý thuyết không còn đáp ứng được những đòi hỏi khắt khe của thị trường lao động hiện đại.",
+          "reference_translations": [
+            "The mere impartation of theoretical knowledge no longer meets the stringent demands of the modern labor market.",
+            "Merely conveying abstract concepts fails to satisfy the rigorous requirements of today's competitive workforce."
+          ],
+          "hint": "Cấu trúc danh từ hóa: The mere impartation of..., stringent demands",
+          "key_vocabulary": ["impartation", "stringent demands", "labor market"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Thay vào đó, tư duy phản biện, năng lực giải quyết vấn đề phức tạp và kỹ năng thích ứng linh hoạt mới chính là những yếu tố quyết định sự thành bại của sinh viên sau khi tốt nghiệp.",
+          "reference_translations": [
+            "Instead, critical thinking, complex problem-solving abilities, and cognitive adaptability constitute the decisive determinants of graduates' professional success.",
+            "Rather, it is critical evaluation, intricate problem resolution, and adaptive resilience that dictate graduates' prospects in the real world."
+          ],
+          "hint": "Cấu trúc nhấn mạnh: It is X that..., decisive determinants",
+          "key_vocabulary": ["critical thinking", "cognitive adaptability", "decisive determinants"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Nhiều chuyên gia giáo dục khẳng định rằng một chương trình giảng dạy tiến bộ phải tích hợp chặt chẽ việc thực hành liên ngành với nghiên cứu hàn lâm.",
+          "reference_translations": [
+            "Numerous educational experts maintain that a progressive curriculum must seamlessly integrate interdisciplinary practice with academic research.",
+            "A plethora of pedagogical scholars argue that modern syllabi ought to intertwine empirical application with rigorous scholarly inquiry."
+          ],
+          "hint": "Collocation: seamlessly integrate, interdisciplinary practice, scholarly inquiry",
+          "key_vocabulary": ["seamlessly integrate", "interdisciplinary", "scholarly inquiry"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Hơn nữa, việc nuôi dưỡng tinh thần học tập suốt đời cần được xem là kim chỉ nam hàng đầu thay vì chỉ tập trung vào điểm số thi cử.",
+          "reference_translations": [
+            "Furthermore, cultivating a lifelong learning mindset should be regarded as the paramount guiding principle rather than fixating solely on academic grades.",
+            "Moreover, fostering a commitment to lifelong education must take precedence over an obsessive focus on test scores."
+          ],
+          "hint": "Cấu trúc: take precedence over, paramount guiding principle, cultivate a mindset",
+          "key_vocabulary": ["lifelong learning mindset", "paramount principle", "take precedence over"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Chỉ khi các trường đại học dám phá vỡ những khuôn mẫu giáo điều truyền thống, thế hệ trẻ mới có đủ bản lĩnh để làm chủ tương lai đầy biến động.",
+          "reference_translations": [
+            "Only when universities dare to dismantle traditional dogmatic dogmas can the younger generation possess the resilience to navigate a volatile future.",
+            "Only by transcending conventional pedagogical conventions will tertiary students be adequately equipped to thrive in an unpredictable world."
+          ],
+          "hint": "Cấu trúc đảo ngữ: Only when / Only by + đảo ngữ trợ động từ (can the younger generation possess...)",
+          "key_vocabulary": ["dismantle dogmas", "inversion", "volatile future", "resilience"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Trách nhiệm này không chỉ thuộc về các nhà hoạch định chính sách mà còn đòi hỏi sự chung tay tích cực từ phía cộng đồng doanh nghiệp.",
+          "reference_translations": [
+            "This responsibility rests not only with policymakers but also necessitates active collaboration from the corporate sector.",
+            "This onus lies not exclusively on educational authorities but also calls for synergistic partnerships with business enterprises."
+          ],
+          "hint": "Từ vựng C1: This onus lies on..., synergistic partnerships, corporate sector",
+          "key_vocabulary": ["responsibility rests with", "onus", "synergistic partnerships"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Có như vậy, nền giáo dục quốc gia mới có thể sản sinh ra những công dân toàn cầu thực thụ, đóng góp thiết thực cho sự thịnh vượng chung.",
+          "reference_translations": [
+            "Only in this way can the national education system nurture bona fide global citizens who contribute substantially to shared prosperity.",
+            "Only through such concerted efforts can a nation cultivate authentic global citizens capable of rendering meaningful contributions to collective progress."
+          ],
+          "hint": "Cấu trúc đảo ngữ: Only in this way can..., bona fide global citizens",
+          "key_vocabulary": ["bona fide global citizens", "shared prosperity", "concerted efforts"]
+        }
+      ]
+    }
+  ]
+}

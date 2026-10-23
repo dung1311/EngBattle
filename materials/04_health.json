@@ -1,0 +1,237 @@
+{
+  "topic_id": "health",
+  "topic_name_vi": "Sức khỏe",
+  "topic_name_en": "Health",
+  "passages": [
+    {
+      "id": "health-01-band5",
+      "title": "Thói Quen Vận Động Và Ăn Uống Lành Mạnh",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Duy trì một lối sống lành mạnh là chìa khóa để có một cơ thể dẻo dai. Tập thể dục ít nhất ba mươi phút mỗi ngày giúp chúng ta tăng cường sức đề kháng và giảm căng thẳng. Bên cạnh việc tập luyện, chế độ dinh dưỡng cân bằng đóng vai trò vô cùng quan trọng. Bạn nên ăn nhiều rau xanh, trái cây tươi và hạn chế các loại đồ ăn nhanh nhiều dầu mỡ. Uống đủ nước lọc hàng ngày cũng giúp cơ thể thanh lọc độc tố một cách tự nhiên.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Duy trì một lối sống lành mạnh là chìa khóa để có một cơ thể dẻo dai.",
+          "reference_translations": [
+            "Maintaining a healthy lifestyle is the key to having a resilient body.",
+            "Keeping a healthy daily lifestyle is essential for physical fitness."
+          ],
+          "hint": "Cấu trúc: Maintaining a healthy lifestyle is the key to...",
+          "key_vocabulary": ["maintaining a healthy lifestyle", "resilient body", "physical fitness"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Tập thể dục ít nhất ba mươi phút mỗi ngày giúp chúng ta tăng cường sức đề kháng và giảm căng thẳng.",
+          "reference_translations": [
+            "Exercising for at least thirty minutes a day helps us boost our immune system and relieve stress.",
+            "Working out for at least half an hour daily strengthens our immunity and reduces mental tension."
+          ],
+          "hint": "Collocation: boost immune system, relieve stress",
+          "key_vocabulary": ["boost immune system", "relieve stress", "thirty minutes"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Bên cạnh việc tập luyện, chế độ dinh dưỡng cân bằng đóng vai trò vô cùng quan trọng.",
+          "reference_translations": [
+            "Alongside physical workouts, a balanced nutritional diet plays a crucial role.",
+            "In addition to regular exercise, maintaining a well-balanced diet is of paramount importance."
+          ],
+          "hint": "Collocation: balanced nutritional diet, plays a crucial role",
+          "key_vocabulary": ["balanced nutritional diet", "plays a crucial role", "paramount importance"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Bạn nên ăn nhiều rau xanh, trái cây tươi và hạn chế các loại đồ ăn nhanh nhiều dầu mỡ.",
+          "reference_translations": [
+            "You should eat plenty of green vegetables, fresh fruits, and limit greasy fast food.",
+            "People ought to consume abundant greens, fresh produce, and cut down on oily junk food."
+          ],
+          "hint": "Cụm từ: limit greasy fast food, cut down on oily junk food",
+          "key_vocabulary": ["green vegetables", "greasy fast food", "fresh produce"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Uống đủ nước lọc hàng ngày cũng giúp cơ thể thanh lọc độc tố một cách tự nhiên.",
+          "reference_translations": [
+            "Drinking sufficient clean water daily also assists the body in naturally flushing out toxins.",
+            "Adequate water intake helps our body eliminate harmful impurities naturally."
+          ],
+          "hint": "Collocation: flush out toxins, adequate water intake",
+          "key_vocabulary": ["sufficient clean water", "flush out toxins", "eliminate impurities"]
+        }
+      ]
+    },
+    {
+      "id": "health-02-band65",
+      "title": "Chăm Sóc Sức Khỏe Tinh Thần Trong Nhịp Sống Hiện Đại",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Trong xã hội công nghiệp bận rộn, sức khỏe tinh thần đang dần nhận được sự quan tâm xứng đáng từ cộng đồng. Áp lực công việc kéo dài cùng khối lượng thông tin khổng lồ trên mạng xã hội khiến nhiều người rơi vào tình trạng kiệt sức. Sự mệt mỏi về mặt tâm lý nếu không được can thiệp kịp thời có thể dẫn đến chứng trầm cảm hoặc lo âu mãn tính. Thay vì chịu đựng một mình trong im lặng, mỗi cá nhân nên học cách cởi mở chia sẻ với người thân và bác sĩ tâm lý. Việc dành thời gian thực hành thiền định hoặc hòa mình vào thiên nhiên cũng mang lại hiệu quả trị liệu rất tích cực. Các tổ chức doanh nghiệp hiện nay cũng bắt đầu đầu tư vào các chương trình hỗ trợ tâm lý cho nhân viên. Một xã hội chỉ thực sự khỏe mạnh khi mọi người dân đều được chăm sóc chu đáo cả về thể chất lẫn tinh thần.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Trong xã hội công nghiệp bận rộn, sức khỏe tinh thần đang dần nhận được sự quan tâm xứng đáng từ cộng đồng.",
+          "reference_translations": [
+            "In a hectic industrial society, mental health is progressively receiving the attention it deserves from the community.",
+            "Amidst modern fast-paced urban lifestyles, psychological well-being is increasingly gaining well-deserved public recognition."
+          ],
+          "hint": "Collocation: mental health / psychological well-being, hectic industrial society",
+          "key_vocabulary": ["hectic society", "mental health", "psychological well-being"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Áp lực công việc kéo dài cùng khối lượng thông tin khổng lồ trên mạng xã hội khiến nhiều người rơi vào tình trạng kiệt sức.",
+          "reference_translations": [
+            "Prolonged workplace stress combined with the overwhelming volume of information on social media causes many to suffer from burnout.",
+            "Chronic occupational pressure alongside digital information overload frequently drives individuals into acute mental exhaustion."
+          ],
+          "hint": "Thuật ngữ: occupational pressure, digital information overload, burnout",
+          "key_vocabulary": ["prolonged workplace stress", "information overload", "burnout"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Sự mệt mỏi về mặt tâm lý nếu không được can thiệp kịp thời có thể dẫn đến chứng trầm cảm hoặc lo âu mãn tính.",
+          "reference_translations": [
+            "Psychological fatigue, if left unaddressed, can lead to severe clinical depression or chronic anxiety disorders.",
+            "Unless timely interventions occur, emotional distress can degenerate into debilitating depression or persistent anxiety."
+          ],
+          "hint": "Collocation: clinical depression, chronic anxiety disorders, timely interventions",
+          "key_vocabulary": ["psychological fatigue", "clinical depression", "chronic anxiety"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Thay vì chịu đựng một mình trong im lặng, mỗi cá nhân nên học cách cởi mở chia sẻ với người thân và bác sĩ tâm lý.",
+          "reference_translations": [
+            "Instead of suffering in silence, individuals should learn to open up to relatives and mental health therapists.",
+            "Rather than enduring mental strain alone, people ought to confide in loved ones and seek professional psychiatric counsel."
+          ],
+          "hint": "Collocation: suffer in silence, confide in, professional psychiatric counsel",
+          "key_vocabulary": ["suffer in silence", "open up", "mental health therapists"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Việc dành thời gian thực hành thiền định hoặc hòa mình vào thiên nhiên cũng mang lại hiệu quả trị liệu rất tích cực.",
+          "reference_translations": [
+            "Allocating time for mindfulness meditation or immersing oneself in nature yields profoundly positive therapeutic outcomes.",
+            "Practicing meditation and spending time outdoors provide substantial therapeutic benefits for emotional rejuvenation."
+          ],
+          "hint": "Collocation: mindfulness meditation, therapeutic outcomes, immerse oneself in nature",
+          "key_vocabulary": ["mindfulness meditation", "immersing oneself", "therapeutic outcomes"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Các tổ chức doanh nghiệp hiện nay cũng bắt đầu đầu tư vào các chương trình hỗ trợ tâm lý cho nhân viên.",
+          "reference_translations": [
+            "Corporate organizations today are increasingly investing in employee psychological assistance programs.",
+            "Forward-thinking businesses have begun sponsoring mental wellness initiatives and counseling services for their personnel."
+          ],
+          "hint": "Thuật ngữ nhân sự: employee psychological assistance programs, mental wellness initiatives",
+          "key_vocabulary": ["corporate organizations", "assistance programs", "mental wellness"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Một xã hội chỉ thực sự khỏe mạnh khi mọi người dân đều được chăm sóc chu đáo cả về thể chất lẫn tinh thần.",
+          "reference_translations": [
+            "A society is truly healthy only when all citizens receive comprehensive care for both physical and mental well-being.",
+            "True societal vitality can only be attained when individuals are adequately supported both somatically and psychologically."
+          ],
+          "hint": "Đảo ngữ hoặc liên từ nhấn mạnh: only when all citizens receive...",
+          "key_vocabulary": ["comprehensive care", "physical and mental well-being", "societal vitality"]
+        }
+      ]
+    },
+    {
+      "id": "health-03-band75",
+      "title": "Gánh Nặng Bệnh Mãn Tính Và Y Tế Dự Phòng",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Sự gia tăng đột biến của các bệnh không lây nhiễm như tiểu đường, tim mạch và ung thư đang đặt ra thách thức tài chính khổng lồ cho các hệ thống y tế công cộng trên toàn cầu. Lối sống tĩnh tại, thói quen tiêu thụ thực phẩm siêu chế biến và tình trạng ô nhiễm không khí đô thị là những tác nhân then chốt thúc đẩy xu hướng đáng báo động này. Các chính phủ thường dành phần lớn ngân sách y tế cho việc chữa trị giai đoạn cuối hơn là chủ động phân bổ nguồn lực cho y tế dự phòng. Sự bất bình đẳng trong tiếp cận dịch vụ y tế chất lượng cao càng đào sâu thêm hố ngăn cách xã hội giữa các tầng lớp dân cư. Các chuyên gia dịch tễ học lập luận rằng việc can thiệp sớm thông qua chính sách thuế đối với đồ uống có đường và thuốc lá có thể làm giảm đáng kể tỷ lệ mắc bệnh. Hơn thế nữa, việc phổ cập kiến thức sức khỏe cộng đồng cần được lồng ghép chặt chẽ vào chương trình giáo dục phổ thông. Nếu không có một sự chuyển dịch chiến lược từ điều trị triệu chứng sang phòng ngừa căn cơ, chi phí y tế leo thang sẽ sớm làm tê liệt ngân sách nhà nước. Đầu tư vào sức khỏe dự phòng không phải là một khoản chi phí tốn kém mà là sự đầu tư sinh lời cao nhất cho nguồn vốn nhân lực quốc gia.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự gia tăng đột biến của các bệnh không lây nhiễm như tiểu đường, tim mạch và ung thư đang đặt ra thách thức tài chính khổng lồ cho các hệ thống y tế công cộng trên toàn cầu.",
+          "reference_translations": [
+            "The dramatic surge in non-communicable diseases, such as diabetes, cardiovascular disorders, and cancer, is imposing staggering fiscal burdens on public healthcare infrastructures globally.",
+            "A steep escalation in non-infectious chronic ailments poses an existential financial dilemma to healthcare apparatuses across the world."
+          ],
+          "hint": "Y tế C1: non-communicable diseases, cardiovascular disorders, staggering fiscal burdens",
+          "key_vocabulary": ["non-communicable diseases", "cardiovascular disorders", "staggering fiscal burdens"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Lối sống tĩnh tại, thói quen tiêu thụ thực phẩm siêu chế biến và tình trạng ô nhiễm không khí đô thị là những tác nhân then chốt thúc đẩy xu hướng đáng báo động này.",
+          "reference_translations": [
+            "Sedentary lifestyles, the pervasive consumption of ultra-processed foods, and ambient urban air pollution represent the primary catalysts driving this alarming trajectory.",
+            "Widespread physical inactivity, dependency on chemically synthesized diets, and deteriorating air quality constitute the chief drivers of this distressing phenomenon."
+          ],
+          "hint": "Collocation: sedentary lifestyles, ultra-processed foods, primary catalysts",
+          "key_vocabulary": ["sedentary lifestyles", "ultra-processed foods", "primary catalysts"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Các chính phủ thường dành phần lớn ngân sách y tế cho việc chữa trị giai đoạn cuối hơn là chủ động phân bổ nguồn lực cho y tế dự phòng.",
+          "reference_translations": [
+            "Governments predominantly allocate the lion's share of their healthcare expenditure to tertiary curative interventions rather than proactively investing in preventive medicine.",
+            "Public administrations disproportionately channel fiscal resources toward late-stage treatments instead of channeling capital into early health prevention."
+          ],
+          "hint": "C1 Idiom: allocate the lion's share, curative interventions, preventive medicine",
+          "key_vocabulary": ["lion's share", "curative interventions", "preventive medicine"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Sự bất bình đẳng trong tiếp cận dịch vụ y tế chất lượng cao càng đào sâu thêm hố ngăn cách xã hội giữa các tầng lớp dân cư.",
+          "reference_translations": [
+            "Disparities in access to premium medical services exacerbate the socio-economic cleavage separating affluent demographics from vulnerable populations.",
+            "Systemic inequality in accessing clinical treatments further deepens societal disparities between socio-economic strata."
+          ],
+          "hint": "Từ vựng C1-C2: socio-economic cleavage, exacerbate disparities, affluent demographics",
+          "key_vocabulary": ["disparities in access", "socio-economic cleavage", "exacerbate"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Các chuyên gia dịch tễ học lập luận rằng việc can thiệp sớm thông qua chính sách thuế đối với đồ uống có đường và thuốc lá có thể làm giảm đáng kể tỷ lệ mắc bệnh.",
+          "reference_translations": [
+            "Epidemiological scholars contend that preemptive regulatory measures, such as imposing excise taxes on sugary beverages and tobacco, could substantially curb morbidity rates.",
+            "Health policy experts argue that fiscal deterrents on sugar-sweetened drinks and tobacco can curtail disease prevalence significantly."
+          ],
+          "hint": "Thuật ngữ dịch tễ: epidemiological scholars, excise taxes, curb morbidity rates",
+          "key_vocabulary": ["epidemiological", "excise taxes", "morbidity rates"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Hơn thế nữa, việc phổ cập kiến thức sức khỏe cộng đồng cần được lồng ghép chặt chẽ vào chương trình giáo dục phổ thông.",
+          "reference_translations": [
+            "Moreover, the democratization of public health literacy ought to be organically integrated into mainstream primary and secondary curricula.",
+            "Furthermore, instilling holistic health awareness must become an integral fixture of national educational syllabi."
+          ],
+          "hint": "Cấu trúc: democratization of health literacy, organically integrated",
+          "key_vocabulary": ["public health literacy", "organically integrated", "curricula"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Nếu không có một sự chuyển dịch chiến lược từ điều trị triệu chứng sang phòng ngừa căn cơ, chi phí y tế leo thang sẽ sớm làm tê liệt ngân sách nhà nước.",
+          "reference_translations": [
+            "Without a paradigm shift from symptomatic treatment to root-cause prevention, spiraling medical expenditures will inevitably bankrupt national exchequers.",
+            "Failing a fundamental transition toward preemptive health stewardship, runaway healthcare costs will severely handicap state fiscal sustainability."
+          ],
+          "hint": "Collocation C1-C2: paradigm shift, spiraling medical expenditures, national exchequers",
+          "key_vocabulary": ["paradigm shift", "spiraling expenditures", "national exchequers"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Đầu tư vào sức khỏe dự phòng không phải là một khoản chi phí tốn kém mà là sự đầu tư sinh lời cao nhất cho nguồn vốn nhân lực quốc gia.",
+          "reference_translations": [
+            "Investing in preventive healthcare is not a burdensome expenditure, but rather the most lucrative investment in a nation's human capital.",
+            "Allocating funds to preventative medicine represents far more than an administrative cost; it constitutes the highest-yielding asset in sustaining human productivity."
+          ],
+          "hint": "Cấu trúc: not a burdensome expenditure, but rather..., highest-yielding asset",
+          "key_vocabulary": ["preventive healthcare", "burdensome expenditure", "human capital"]
+        }
+      ]
+    }
+  ]
+}

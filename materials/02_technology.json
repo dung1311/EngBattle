@@ -1,0 +1,237 @@
+{
+  "topic_id": "technology",
+  "topic_name_vi": "Công nghệ",
+  "topic_name_en": "Technology",
+  "passages": [
+    {
+      "id": "tech-01-band5",
+      "title": "Điện Thoại Thông Minh Trong Đời Sống Hàng Ngày",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Điện thoại thông minh đã trở thành một phần không thể thiếu trong cuộc sống hiện đại. Mọi người sử dụng thiết bị này để gọi điện, nhắn tin và chụp ảnh với bạn bè. Bên cạnh việc liên lạc, điện thoại còn giúp chúng ta tra cứu thông tin nhanh chóng trên mạng Internet. Tuy nhiên, việc sử dụng điện thoại quá nhiều trước khi ngủ có thể gây hại cho mắt và giấc ngủ. Vì vậy, chúng ta nên cân bằng thời gian sử dụng thiết bị này mỗi ngày.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Điện thoại thông minh đã trở thành một phần không thể thiếu trong cuộc sống hiện đại.",
+          "reference_translations": [
+            "Smartphones have become an indispensable part of modern life.",
+            "Smartphones have turned into an essential element in today's daily life."
+          ],
+          "hint": "Collocation: an indispensable part of modern life",
+          "key_vocabulary": ["smartphones", "indispensable part", "modern life"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Mọi người sử dụng thiết bị này để gọi điện, nhắn tin và chụp ảnh với bạn bè.",
+          "reference_translations": [
+            "People use this device to make phone calls, send text messages, and take pictures with friends.",
+            "Individuals utilize this gadget for calling, texting, and capturing photos with their companions."
+          ],
+          "hint": "Cấu trúc: use something to do something",
+          "key_vocabulary": ["device", "make phone calls", "send text messages"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Bên cạnh việc liên lạc, điện thoại còn giúp chúng ta tra cứu thông tin nhanh chóng trên mạng Internet.",
+          "reference_translations": [
+            "Besides communication, smartphones also help us look up information quickly on the Internet.",
+            "In addition to staying in touch, phones enable us to search for information online swiftly."
+          ],
+          "hint": "Cụm từ: look up information, stay in touch",
+          "key_vocabulary": ["communication", "look up information", "swiftly"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Tuy nhiên, việc sử dụng điện thoại quá nhiều trước khi ngủ có thể gây hại cho mắt và giấc ngủ.",
+          "reference_translations": [
+            "However, excessive phone use before bedtime can be harmful to our eyes and sleep quality.",
+            "Nonetheless, spending too much time on phones before sleeping can damage our eyesight and sleep."
+          ],
+          "hint": "Collocation: excessive phone use, harmful to, sleep quality",
+          "key_vocabulary": ["excessive use", "bedtime", "harmful to"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Vì vậy, chúng ta nên cân bằng thời gian sử dụng thiết bị này mỗi ngày.",
+          "reference_translations": [
+            "Therefore, we should balance the screen time spent on this device every day.",
+            "For this reason, users ought to maintain a healthy balance in daily device usage."
+          ],
+          "hint": "Thuật ngữ hiện đại: screen time, balance usage",
+          "key_vocabulary": ["screen time", "balance", "device usage"]
+        }
+      ]
+    },
+    {
+      "id": "tech-02-band65",
+      "title": "Trí Tuệ Nhân Tạo Và Tương Lai Của Công Việc",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Sự trỗi dậy của trí tuệ nhân tạo đang định hình lại thị trường lao động toàn cầu với tốc độ chóng mặt. Nhiều công việc lặp đi lặp lại trong ngành sản xuất và dịch vụ khách hàng đang dần được tự động hóa bởi máy móc thông minh. Điều này giúp các doanh nghiệp tiết kiệm đáng kể chi phí vận hành và nâng cao năng suất làm việc. Dẫu vậy, làn sóng tự động hóa cũng làm dấy lên mối lo ngại sâu sắc về tình trạng thất nghiệp công nghệ. Người lao động buộc phải nâng cao trình độ chuyên môn và trang bị thêm các kỹ năng số để duy trì khả năng cạnh tranh. Bên cạnh đó, các chính phủ cần xây dựng các chính sách đào tạo lại nghề nghiệp để hỗ trợ những người bị ảnh hưởng. Tương lai của việc làm sẽ không phải là sự thay thế con người mà là sự hợp tác hài hòa giữa nhân lực và công nghệ.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự trỗi dậy của trí tuệ nhân tạo đang định hình lại thị trường lao động toàn cầu với tốc độ chóng mặt.",
+          "reference_translations": [
+            "The rise of artificial intelligence is reshaping the global labor market at a dizzying pace.",
+            "The emergence of AI is transforming the worldwide workforce at an unprecedented speed."
+          ],
+          "hint": "Collocation: the rise of artificial intelligence, at a dizzying pace",
+          "key_vocabulary": ["artificial intelligence", "reshaping", "global labor market"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Nhiều công việc lặp đi lặp lại trong ngành sản xuất và dịch vụ khách hàng đang dần được tự động hóa bởi máy móc thông minh.",
+          "reference_translations": [
+            "Many repetitive tasks in manufacturing and customer service are gradually being automated by intelligent machines.",
+            "Numerous routine jobs across production lines and customer support are being automated via smart algorithms."
+          ],
+          "hint": "Câu bị động: are gradually being automated by...",
+          "key_vocabulary": ["repetitive tasks", "automated", "customer service"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Điều này giúp các doanh nghiệp tiết kiệm đáng kể chi phí vận hành và nâng cao năng suất làm việc.",
+          "reference_translations": [
+            "This enables enterprises to substantially reduce operational costs and enhance labor productivity.",
+            "This development helps businesses cut down significant operating expenses while boosting overall efficiency."
+          ],
+          "hint": "Collocation: operational costs, labor productivity, substantially reduce",
+          "key_vocabulary": ["operational costs", "labor productivity", "enhance"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Dẫu vậy, làn sóng tự động hóa cũng làm dấy lên mối lo ngại sâu sắc về tình trạng thất nghiệp công nghệ.",
+          "reference_translations": [
+            "Nonetheless, this wave of automation also sparks profound concerns over technological unemployment.",
+            "However, widespread automation has raised serious anxieties regarding structural joblessness."
+          ],
+          "hint": "Thuật ngữ học thuật: technological unemployment, spark concerns",
+          "key_vocabulary": ["technological unemployment", "sparks profound concerns", "automation"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Người lao động buộc phải nâng cao trình độ chuyên môn và trang bị thêm các kỹ năng số để duy trì khả năng cạnh tranh.",
+          "reference_translations": [
+            "Workers are compelled to upskill their expertise and acquire digital competencies to remain competitive.",
+            "Employees must continuously enhance their qualifications and embrace digital skills to preserve their employability."
+          ],
+          "hint": "Thuật ngữ: upskill, digital competencies, preserve employability",
+          "key_vocabulary": ["upskill", "digital competencies", "remain competitive"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Bên cạnh đó, các chính phủ cần xây dựng các chính sách đào tạo lại nghề nghiệp để hỗ trợ những người bị ảnh hưởng.",
+          "reference_translations": [
+            "In addition, governments need to establish vocational retraining policies to support affected individuals.",
+            "Furthermore, authorities should implement reskilling initiatives to assist workers displaced by technological change."
+          ],
+          "hint": "Thuật ngữ: vocational retraining / reskilling initiatives",
+          "key_vocabulary": ["vocational retraining", "reskilling initiatives", "displaced workers"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Tương lai của việc làm sẽ không phải là sự thay thế con người mà là sự hợp tác hài hòa giữa nhân lực và công nghệ.",
+          "reference_translations": [
+            "The future of work will not entail human replacement but rather a harmonious collaboration between manpower and technology.",
+            "The future workforce landscape does not signify human obsolescence, but rather a synergistic partnership between humans and machines."
+          ],
+          "hint": "Cấu trúc: not... but rather..., harmonious collaboration",
+          "key_vocabulary": ["harmonious collaboration", "manpower", "synergistic partnership"]
+        }
+      ]
+    },
+    {
+      "id": "tech-03-band75",
+      "title": "Đạo Đức Thuật Toán Và Quyền Riêng Tư Kỷ Nguyên Số",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Sự thâm nhập sâu rộng của các hệ thống tự trị vào đời sống xã hội đã làm dấy lên những tranh biện gay gắt về tính minh bạch và chuẩn mực đạo đức của thuật toán. Trong kỷ nguyên dữ liệu lớn, thông tin cá nhân của người dùng thường xuyên bị thu thập và thương mại hóa mà không có sự đồng thuận tường minh. Các thuật toán học máy có xu hướng kế thừa và khuếch đại những định kiến cố hữu của con người, dẫn đến sự phân biệt đối xử bất công trong các quyết định tuyển dụng hay phê duyệt tín dụng. Hơn thế nữa, sự mập mờ trong cách thức vận hành của các mô hình hộp đen khiến việc quy trách nhiệm giải trình trở nên vô cùng phức tạp khi sự cố xảy ra. Các tập đoàn công nghệ khổng lồ thường ưu tiên tối đa hóa lợi nhuận hơn là việc bảo vệ quyền riêng tư căn bản của công dân. Chỉ khi các khung khổ pháp lý nghiêm ngặt được thiết lập đồng bộ ở quy mô quốc tế, cán cân quyền lực số mới có thể được tái lập một cách công bằng. Việc phát triển công nghệ phải luôn lấy con người làm trung tâm, coi trọng các giá trị nhân văn hơn là sự tăng trưởng kỹ thuật thuần túy. Xã hội văn minh không thể chấp nhận sự đánh đổi quyền tự do dân chủ để lấy sự tiện ích công nghệ nhất thời.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự thâm nhập sâu rộng của các hệ thống tự trị vào đời sống xã hội đã làm dấy lên những tranh biện gay gắt về tính minh bạch và chuẩn mực đạo đức của thuật toán.",
+          "reference_translations": [
+            "The pervasive proliferation of autonomous systems into societal fabric has ignited fierce debates regarding algorithmic transparency and ethical standards.",
+            "The deep infiltration of automated mechanisms into civil life has provoked intense discourse over algorithmic accountability and moral benchmarks."
+          ],
+          "hint": "Từ vựng C1-C2: pervasive proliferation, algorithmic transparency, ignite fierce debates",
+          "key_vocabulary": ["autonomous systems", "algorithmic transparency", "ignited fierce debates"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Trong kỷ nguyên dữ liệu lớn, thông tin cá nhân của người dùng thường xuyên bị thu thập và thương mại hóa mà không có sự đồng thuận tường minh.",
+          "reference_translations": [
+            "In the era of big data, users' personal information is routinely harvested and monetized without their explicit consent.",
+            "Amidst the data deluge, private individual information is habitually commodified in the absence of unequivocal permission."
+          ],
+          "hint": "Thuật ngữ bảo mật: harvested and monetized, explicit consent",
+          "key_vocabulary": ["harvested and monetized", "explicit consent", "big data"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Các thuật toán học máy có xu hướng kế thừa và khuếch đại những định kiến cố hữu của con người, dẫn đến sự phân biệt đối xử bất công trong các quyết định tuyển dụng hay phê duyệt tín dụng.",
+          "reference_translations": [
+            "Machine learning algorithms tend to inherit and perpetuate deep-seated human biases, culminating in discriminatory outcomes in hiring procedures and credit approvals.",
+            "Algorithmic systems frequently amplify ingrained prejudices, thereby generating inequitable appraisals in employment recruitment and financial underwriting."
+          ],
+          "hint": "Collocation: perpetuate deep-seated biases, culminate in discriminatory outcomes",
+          "key_vocabulary": ["inherit and perpetuate", "deep-seated biases", "discriminatory outcomes"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Hơn thế nữa, sự mập mờ trong cách thức vận hành của các mô hình hộp đen khiến việc quy trách nhiệm giải trình trở nên vô cùng phức tạp khi sự cố xảy ra.",
+          "reference_translations": [
+            "Furthermore, the opacity inherent in black-box models renders accountability attribution exceptionally intricate whenever malfunctions occur.",
+            "Moreover, the opaque nature of algorithmic mechanisms severely complicates the assignment of culpability when detrimental errors arise."
+          ],
+          "hint": "Cấu trúc: opacity inherent in black-box models, render accountability intricate",
+          "key_vocabulary": ["opacity", "black-box models", "accountability attribution"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Các tập đoàn công nghệ khổng lồ thường ưu tiên tối đa hóa lợi nhuận hơn là việc bảo vệ quyền riêng tư căn bản của công dân.",
+          "reference_translations": [
+            "Tech conglomerates frequently prioritize profit maximization over the safeguarding of fundamental civil privacy rights.",
+            "Dominant tech monopolies habitually subordinate fundamental privacy protections to corporate commercial interests."
+          ],
+          "hint": "Collocation: tech conglomerates, safeguard fundamental privacy rights",
+          "key_vocabulary": ["tech conglomerates", "profit maximization", "safeguarding"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Chỉ khi các khung khổ pháp lý nghiêm ngặt được thiết lập đồng bộ ở quy mô quốc tế, cán cân quyền lực số mới có thể được tái lập một cách công bằng.",
+          "reference_translations": [
+            "Only when stringent regulatory frameworks are harmoniously instituted on an international scale can the digital power asymmetry be equitably rectified.",
+            "Only through the concerted implementation of robust legal safeguards globally will the digital balance of power be restored in a just manner."
+          ],
+          "hint": "Đảo ngữ: Only when... can the digital power asymmetry be rectified",
+          "key_vocabulary": ["stringent regulatory frameworks", "power asymmetry", "equitably rectified"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Việc phát triển công nghệ phải luôn lấy con người làm trung tâm, coi trọng các giá trị nhân văn hơn là sự tăng trưởng kỹ thuật thuần túy.",
+          "reference_translations": [
+            "Technological advancements must remain unequivocally human-centric, upholding humanist virtues above mere technical expansionism.",
+            "Technological innovation should invariably place human well-being at its core, cherishing ethical ideals over unrestrained technological pursuit."
+          ],
+          "hint": "Khái niệm: human-centric technological development, humanist virtues",
+          "key_vocabulary": ["human-centric", "humanist virtues", "technical expansionism"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Xã hội văn minh không thể chấp nhận sự đánh đổi quyền tự do dân chủ để lấy sự tiện ích công nghệ nhất thời.",
+          "reference_translations": [
+            "A civilized society cannot condone the compromising of democratic liberties in exchange for transient technological convenience.",
+            "Progressive communities must never sanction the forfeiture of civil rights for the sake of ephemeral digital expediency."
+          ],
+          "hint": "C1 Idiom/Collocation: cannot condone, transient convenience, democratic liberties",
+          "key_vocabulary": ["civilized society", "cannot condone", "transient convenience"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+  "topic_id": "environment",
+  "topic_name_vi": "Môi trường",
+  "topic_name_en": "Environment",
+  "passages": [
+    {
+      "id": "env-01-band5",
+      "title": "Hành Động Giảm Rác Thải Nhựa",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Ô nhiễm rác thải nhựa đang là một vấn đề nghiêm trọng trên toàn thế giới. Hàng triệu túi ni lông và chai nhựa bị vứt bỏ ra môi trường mỗi ngày. Những loại rác này mất hàng trăm năm để phân hủy hoàn toàn trong tự nhiên. Chúng ta có thể hành động ngay hôm nay bằng cách mang theo túi vải khi đi chợ. Ngoài ra, việc sử dụng bình nước cá nhân thay cho chai dùng một lần cũng là giải pháp thiết thực.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Ô nhiễm rác thải nhựa đang là một vấn đề nghiêm trọng trên toàn thế giới.",
+          "reference_translations": [
+            "Plastic waste pollution is a severe issue across the world.",
+            "Plastic pollution has become a critical problem worldwide."
+          ],
+          "hint": "Collocation: plastic waste pollution, critical problem worldwide",
+          "key_vocabulary": ["plastic waste pollution", "severe issue", "worldwide"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Hàng triệu túi ni lông và chai nhựa bị vứt bỏ ra môi trường mỗi ngày.",
+          "reference_translations": [
+            "Millions of plastic bags and bottles are discarded into the environment daily.",
+            "Every day, millions of single-use plastic bags and bottles are dumped into nature."
+          ],
+          "hint": "Bị động: are discarded into / are dumped into",
+          "key_vocabulary": ["discarded", "single-use plastic", "environment"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Những loại rác này mất hàng trăm năm để phân hủy hoàn toàn trong tự nhiên.",
+          "reference_translations": [
+            "These types of waste take hundreds of years to decompose completely in nature.",
+            "It takes centuries for such plastic debris to break down fully in natural habitats."
+          ],
+          "hint": "Cấu trúc: take time to decompose / break down",
+          "key_vocabulary": ["decompose completely", "break down", "centuries"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Chúng ta có thể hành động ngay hôm nay bằng cách mang theo túi vải khi đi chợ.",
+          "reference_translations": [
+            "We can take action today by bringing reusable tote bags when going shopping.",
+            "Individuals can take immediate steps by carrying cloth bags during grocery trips."
+          ],
+          "hint": "Cụm từ: take action by bringing, reusable tote bags",
+          "key_vocabulary": ["take action", "reusable tote bags", "grocery trips"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Ngoài ra, việc sử dụng bình nước cá nhân thay cho chai dùng một lần cũng là giải pháp thiết thực.",
+          "reference_translations": [
+            "In addition, using personal water bottles instead of disposable ones is also a practical solution.",
+            "Moreover, carrying a refillable flask rather than single-use bottles serves as an effective alternative."
+          ],
+          "hint": "Collocation: disposable bottles, refillable flask, practical solution",
+          "key_vocabulary": ["disposable", "practical solution", "refillable"]
+        }
+      ]
+    },
+    {
+      "id": "env-02-band65",
+      "title": "Chuyển Dịch Năng Lượng Tái Tạo Trước Biến Đổi Khí Hậu",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Biến đổi khí hậu toàn cầu đang gây ra những hiện tượng thời tiết cực đoan với tần suất ngày càng dày đặc. Việc đốt cháy nhiên liệu hóa thạch để phát điện là nguyên nhân chính dẫn đến lượng khí thải nhà kính khổng lồ. Để ngăn chặn thảm họa môi trường, nhiều quốc gia đang đẩy nhanh quá trình chuyển dịch sang năng lượng tái tạo. Năng lượng mặt trời và năng lượng gió không chỉ thân thiện với sinh thái mà còn ngày càng trở nên rẻ hơn về mặt kinh tế. Tuy nhiên, việc tích trữ điện năng và nâng cấp lưới điện truyền tải vẫn là rào cản kỹ thuật lớn. Các nhà nghiên cứu đang nỗ lực cải tiến công nghệ pin lưu trữ để đảm bảo nguồn cung năng lượng ổn định. Đầu tư mạnh mẽ vào năng lượng sạch chính là con đường tất yếu để đạt được mục tiêu phát thải ròng bằng không.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Biến đổi khí hậu toàn cầu đang gây ra những hiện tượng thời tiết cực đoan với tần suất ngày càng dày đặc.",
+          "reference_translations": [
+            "Global climate change is triggering extreme weather events with increasing frequency.",
+            "Worldwide climatic shifts are causing unprecedented meteorological anomalies with alarming regularity."
+          ],
+          "hint": "Collocation: extreme weather events, with increasing frequency",
+          "key_vocabulary": ["global climate change", "extreme weather events", "increasing frequency"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Việc đốt cháy nhiên liệu hóa thạch để phát điện là nguyên nhân chính dẫn đến lượng khí thải nhà kính khổng lồ.",
+          "reference_translations": [
+            "The combustion of fossil fuels for electricity generation is the primary contributor to colossal greenhouse gas emissions.",
+            "Burning fossil fuels to generate power represents the chief driver behind massive greenhouse gas output."
+          ],
+          "hint": "Thuật ngữ môi trường: combustion of fossil fuels, greenhouse gas emissions",
+          "key_vocabulary": ["combustion of fossil fuels", "electricity generation", "greenhouse gas emissions"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Để ngăn chặn thảm họa môi trường, nhiều quốc gia đang đẩy nhanh quá trình chuyển dịch sang năng lượng tái tạo.",
+          "reference_translations": [
+            "To avert environmental catastrophes, numerous nations are accelerating their transition toward renewable energy.",
+            "In order to forestall ecological disaster, countries worldwide are speeding up the transition to green energy alternatives."
+          ],
+          "hint": "Từ vựng: avert environmental catastrophes, transition toward renewable energy",
+          "key_vocabulary": ["avert catastrophes", "renewable energy", "accelerating the transition"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Năng lượng mặt trời và năng lượng gió không chỉ thân thiện với sinh thái mà còn ngày càng trở nên rẻ hơn về mặt kinh tế.",
+          "reference_translations": [
+            "Solar and wind power are not only ecologically friendly but also increasingly economically viable.",
+            "Solar and wind energy not merely preserve ecological balance but have also become substantially more cost-effective."
+          ],
+          "hint": "Collocation: ecologically friendly, economically viable / cost-effective",
+          "key_vocabulary": ["ecologically friendly", "economically viable", "cost-effective"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Tuy nhiên, việc tích trữ điện năng và nâng cấp lưới điện truyền tải vẫn là rào cản kỹ thuật lớn.",
+          "reference_translations": [
+            "However, electricity storage and transmission grid modernization remain major technological bottlenecks.",
+            "Nonetheless, energy storage limitations and grid infrastructure upgrades present considerable technical hurdles."
+          ],
+          "hint": "Thuật ngữ: transmission grid modernization, technological bottlenecks",
+          "key_vocabulary": ["electricity storage", "transmission grid", "bottlenecks"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Các nhà nghiên cứu đang nỗ lực cải tiến công nghệ pin lưu trữ để đảm bảo nguồn cung năng lượng ổn định.",
+          "reference_translations": [
+            "Researchers are endeavoring to improve battery storage technologies to ensure an uninterrupted energy supply.",
+            "Scientists are striving to optimize battery storage systems in order to guarantee grid stability and consistent supply."
+          ],
+          "hint": "Collocation: endeavoring to improve, uninterrupted energy supply",
+          "key_vocabulary": ["battery storage technologies", "uninterrupted supply", "endeavoring"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Đầu tư mạnh mẽ vào năng lượng sạch chính là con đường tất yếu để đạt được mục tiêu phát thải ròng bằng không.",
+          "reference_translations": [
+            "Heavy investment in clean energy constitutes an indispensable path toward achieving net-zero emissions targets.",
+            "Robust capital allocation to green power is an unavoidable prerequisite for attaining net-zero ambitions."
+          ],
+          "hint": "Thuật ngữ IELTS: net-zero emissions, indispensable path, capital allocation",
+          "key_vocabulary": ["heavy investment", "net-zero emissions", "indispensable path"]
+        }
+      ]
+    },
+    {
+      "id": "env-03-band75",
+      "title": "Khủng Hoảng Đa Dạng Sinh Học Và Trách Nhiệm Toàn Cầu",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Tốc độ tuyệt chủng của các loài sinh vật hiện nay đang diễn ra nhanh hơn gấp hàng trăm lần so với mức trung bình trong lịch sử tự nhiên. Sự tàn phá môi trường sống nguyên sinh do nạn phá rừng và thâm canh nông nghiệp đã đẩy vô số hệ sinh thái đến bờ vực sụp đổ. Không chỉ hủy hoại vẻ đẹp tự nhiên, việc suy giảm đa dạng sinh học còn đe dọa trực tiếp đến an ninh lương thực và sự sinh tồn lâu dài của nhân loại. Các loài côn trùng thụ phấn và vi sinh vật trong đất đóng vai trò không thể thay thế trong chuỗi thức ăn toàn cầu. Tuy vậy, các mục tiêu kinh tế ngắn hạn thường được đặt lên trên nghĩa vụ bảo tồn di sản sinh thái cho các thế hệ tương lai. Một số quốc gia đang phát triển biện minh rằng họ không thể hy sinh sinh kế của người dân để phục vụ cho các tiêu chuẩn môi trường khắt khe. Nếu cộng đồng quốc tế không nhanh chóng thiết lập các cơ chế tài chính chia sẻ gánh nặng bảo tồn một cách thỏa đáng, các nỗ lực bảo vệ thiên nhiên sẽ chỉ dừng lại ở mức khẩu hiệu. Sự thức tỉnh của nhân loại trước cuộc khủng hoảng sinh thái này đòi hỏi một sự tái định nghĩa căn bản về mối quan hệ giữa con người và tự nhiên.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Tốc độ tuyệt chủng của các loài sinh vật hiện nay đang diễn ra nhanh hơn gấp hàng trăm lần so với mức trung bình trong lịch sử tự nhiên.",
+          "reference_translations": [
+            "The current extinction rate of species is occurring hundreds of times faster than the historical natural baseline.",
+            "Modern species extinction rates are accelerating at an unprecedented pace, exceeding the historical evolutionary average by orders of magnitude."
+          ],
+          "hint": "C1 Academic: historical natural baseline, by orders of magnitude, species extinction rate",
+          "key_vocabulary": ["extinction rate", "natural baseline", "orders of magnitude"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Sự tàn phá môi trường sống nguyên sinh do nạn phá rừng và thâm canh nông nghiệp đã đẩy vô số hệ sinh thái đến bờ vực sụp đổ.",
+          "reference_translations": [
+            "The destruction of pristine habitats driven by deforestation and intensive agriculture has pushed countless ecosystems to the verge of collapse.",
+            "Habitat fragmentation caused by rampant deforestation and agricultural intensification has brought myriad ecosystems to the brink of systemic breakdown."
+          ],
+          "hint": "Collocation: pristine habitats, intensive agriculture, on the verge/brink of collapse",
+          "key_vocabulary": ["pristine habitats", "intensive agriculture", "verge of collapse"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Không chỉ hủy hoại vẻ đẹp tự nhiên, việc suy giảm đa dạng sinh học còn đe dọa trực tiếp đến an ninh lương thực và sự sinh tồn lâu dài của nhân loại.",
+          "reference_translations": [
+            "Far from merely degrading aesthetic natural landscapes, biodiversity depletion poses an immediate peril to global food security and human survival.",
+            "Beyond undermining aesthetic appeal, biodiversity loss directly imperils food sovereignty and the perpetual survival of civilization."
+          ],
+          "hint": "Cấu trúc: Far from merely..., biodiversity depletion poses an immediate peril",
+          "key_vocabulary": ["biodiversity depletion", "poses an immediate peril", "food security"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Các loài côn trùng thụ phấn và vi sinh vật trong đất đóng vai trò không thể thay thế trong chuỗi thức ăn toàn cầu.",
+          "reference_translations": [
+            "Pollinating insects and soil microorganisms play an irreplaceable role in stabilizing global trophic webs.",
+            "Pollinators and subterranean microbes perform an indispensable function in maintaining the global food web."
+          ],
+          "hint": "Thuật ngữ sinh học C1: pollinating insects, soil microorganisms, trophic webs",
+          "key_vocabulary": ["pollinating insects", "microorganisms", "trophic webs"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Tuy vậy, các mục tiêu kinh tế ngắn hạn thường được đặt lên trên nghĩa vụ bảo tồn di sản sinh thái cho các thế hệ tương lai.",
+          "reference_translations": [
+            "Nonetheless, short-sighted economic gains are perpetually prioritized over the moral imperative to conserve ecological heritage for posterity.",
+            "Yet, immediate fiscal calculations habitually supersede the fundamental obligation of preserving ecological equilibrium for future generations."
+          ],
+          "hint": "Collocation: short-sighted economic gains, moral imperative, for posterity",
+          "key_vocabulary": ["short-sighted gains", "moral imperative", "posterity"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Một số quốc gia đang phát triển biện minh rằng họ không thể hy sinh sinh kế của người dân để phục vụ cho các tiêu chuẩn môi trường khắt khe.",
+          "reference_translations": [
+            "Several developing nations contend that they cannot compromise their citizens' livelihoods simply to conform to stringent environmental standards.",
+            "Developing states frequently assert that domestic poverty alleviation cannot be subordinated to demanding ecological mandates imposed externally."
+          ],
+          "hint": "Cấu trúc: compromise citizens' livelihoods, conform to stringent standards",
+          "key_vocabulary": ["developing nations", "compromise livelihoods", "stringent standards"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Nếu cộng đồng quốc tế không nhanh chóng thiết lập các cơ chế tài chính chia sẻ gánh nặng bảo tồn một cách thỏa đáng, các nỗ lực bảo vệ thiên nhiên sẽ chỉ dừng lại ở mức khẩu hiệu.",
+          "reference_translations": [
+            "Unless the international community swiftly implements compensatory financial mechanisms to equitably distribute conservation burdens, environmental preservation efforts will remain mere rhetoric.",
+            "Failing the prompt establishment of equitable global funding frameworks to subsidize ecological stewardship, conservation pledges risk degenerating into vacuous lip service."
+          ],
+          "hint": "C1 Idiom & Collocation: mere rhetoric, vacuous lip service, equitable funding frameworks",
+          "key_vocabulary": ["compensatory mechanisms", "equitably distribute", "mere rhetoric"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Sự thức tỉnh của nhân loại trước cuộc khủng hoảng sinh thái này đòi hỏi một sự tái định nghĩa căn bản về mối quan hệ giữa con người và tự nhiên.",
+          "reference_translations": [
+            "Humanity's awakening to this ecological crisis necessitates a fundamental redefinition of the human-nature relationship.",
+            "Grappling with this planetary crisis compels mankind to fundamentally reimagine our existential symbiosis with the natural world."
+          ],
+          "hint": "Cấu trúc danh từ hóa: existential symbiosis, fundamental redefinition",
+          "key_vocabulary": ["ecological crisis", "existential symbiosis", "fundamental redefinition"]
+        }
+      ]
+    }
+  ]
+}

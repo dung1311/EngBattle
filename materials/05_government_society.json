@@ -1,0 +1,237 @@
+{
+  "topic_id": "government_society",
+  "topic_name_vi": "Chính phủ & Xã hội",
+  "topic_name_en": "Government & Society",
+  "passages": [
+    {
+      "id": "gov-01-band5",
+      "title": "Vai Trò Của Không Gian Công Cộng Trong Đô Thị",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Chính quyền địa phương đóng vai trò quan trọng trong việc cải thiện đời sống người dân. Việc xây dựng thêm nhiều công viên cây xanh giúp các gia đình có nơi vui chơi vào dịp cuối tuần. Những khu vực này không chỉ làm đẹp cảnh quan thành phố mà còn giúp làm sạch bầu không khí. Người cao tuổi có thể tập thể dục buổi sáng và gặp gỡ bạn bè tại đây. Vì vậy, các thành phố nên đầu tư nhiều hơn vào các công trình phục vụ cộng đồng.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Chính quyền địa phương đóng vai trò quan trọng trong việc cải thiện đời sống người dân.",
+          "reference_translations": [
+            "Local governments play an important role in improving citizens' quality of life.",
+            "Municipal authorities have a vital responsibility to enhance the lives of residents."
+          ],
+          "hint": "Cấu trúc: play an important role in doing something",
+          "key_vocabulary": ["local governments", "play an important role", "quality of life"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Việc xây dựng thêm nhiều công viên cây xanh giúp các gia đình có nơi vui chơi vào dịp cuối tuần.",
+          "reference_translations": [
+            "Building more green parks provides families with places for weekend recreation.",
+            "Constructing public recreational parks offers local families wonderful spots to spend their weekends."
+          ],
+          "hint": "Cụm từ: weekend recreation, green parks",
+          "key_vocabulary": ["green parks", "weekend recreation", "recreational spots"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Những khu vực này không chỉ làm đẹp cảnh quan thành phố mà còn giúp làm sạch bầu không khí.",
+          "reference_translations": [
+            "These areas not only beautify the urban landscape but also help purify the air.",
+            "These green zones contribute to both city aesthetics and air purification."
+          ],
+          "hint": "Cặp liên từ: not only... but also..., beautify urban landscape",
+          "key_vocabulary": ["beautify", "urban landscape", "purify the air"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Người cao tuổi có thể tập thể dục buổi sáng và gặp gỡ bạn bè tại đây.",
+          "reference_translations": [
+            "Senior citizens can do morning exercises and socialize with their friends here.",
+            "Elderly people can practice morning gymnastics and catch up with companions in these spaces."
+          ],
+          "hint": "Từ vựng: senior citizens, morning exercises, socialize",
+          "key_vocabulary": ["senior citizens", "socialize", "morning exercises"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Vì vậy, các thành phố nên đầu tư nhiều hơn vào các công trình phục vụ cộng đồng.",
+          "reference_translations": [
+            "Therefore, cities should invest more in public community infrastructure.",
+            "For these reasons, urban administrations ought to allocate more funds to public facilities."
+          ],
+          "hint": "Collocation: public community infrastructure, allocate funds",
+          "key_vocabulary": ["invest more", "community infrastructure", "public facilities"]
+        }
+      ]
+    },
+    {
+      "id": "gov-02-band65",
+      "title": "Thách Thức An Sinh Xã Hội Trước Làn Sóng Già Hóa Dân Số",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Già hóa dân số đang trở thành một trong những thách thức nhân khẩu học lớn nhất đối với nhiều quốc gia phát triển. Tỷ lệ sinh giảm sút kết hợp với tuổi thọ trung bình tăng cao đang làm thay đổi cấu trúc lực lượng lao động. Điều này tạo ra áp lực tài chính nặng nề lên quỹ bảo hiểm xã hội và hệ thống lương hưu quốc gia. Số lượng người trong độ tuổi lao động đóng thuế ngày càng ít đi trong khi số người nhận trợ cấp tăng lên nhanh chóng. Để giải quyết bài toán này, một số chính phủ đã quyết định tăng dần độ tuổi nghỉ hưu theo lộ trình. Tuy nhiên, quyết định này vấp phải sự phản đối từ các tổ chức công đoàn và người lao động chân tay. Các nhà hoạch định chính sách cần tìm kiếm các giải pháp đồng bộ hơn như khuyến khích sinh sản và thu hút lao động nhập cư có tay nghề cao.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Già hóa dân số đang trở thành một trong những thách thức nhân khẩu học lớn nhất đối với nhiều quốc gia phát triển.",
+          "reference_translations": [
+            "An aging population is becoming one of the most formidable demographic challenges for many developed nations.",
+            "Population aging represents one of the most pressing demographic issues currently confronting advanced economies."
+          ],
+          "hint": "Thuật ngữ nhân khẩu học: demographic challenges, aging population",
+          "key_vocabulary": ["aging population", "demographic challenges", "developed nations"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Tỷ lệ sinh giảm sút kết hợp với tuổi thọ trung bình tăng cao đang làm thay đổi cấu trúc lực lượng lao động.",
+          "reference_translations": [
+            "Declining birth rates coupled with rising average life expectancy are altering the structure of the labor force.",
+            "A plummeting fertility rate in conjunction with extended life longevity is fundamentally reshaping the workforce demographic."
+          ],
+          "hint": "Cụm liên từ: coupled with / in conjunction with, life expectancy",
+          "key_vocabulary": ["declining birth rates", "life expectancy", "labor force structure"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Điều này tạo ra áp lực tài chính nặng nề lên quỹ bảo hiểm xã hội và hệ thống lương hưu quốc gia.",
+          "reference_translations": [
+            "This exerts heavy fiscal strain on social security funds and national pension schemes.",
+            "This creates considerable economic burdens for public welfare reserves and state pension systems."
+          ],
+          "hint": "Collocation: exert fiscal strain on, national pension schemes",
+          "key_vocabulary": ["exerts fiscal strain", "social security funds", "pension schemes"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Số lượng người trong độ tuổi lao động đóng thuế ngày càng ít đi trong khi số người nhận trợ cấp tăng lên nhanh chóng.",
+          "reference_translations": [
+            "The number of working-age tax contributors is dwindling, whereas the population of welfare beneficiaries is expanding rapidly.",
+            "Fewer tax-paying individuals remain in the active workforce while the pool of pension recipients increases exponentially."
+          ],
+          "hint": "Đối lập: tax contributors vs welfare beneficiaries, dwindling vs expanding",
+          "key_vocabulary": ["tax contributors", "welfare beneficiaries", "dwindling"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Để giải quyết bài toán này, một số chính phủ đã quyết định tăng dần độ tuổi nghỉ hưu theo lộ trình.",
+          "reference_translations": [
+            "To address this dilemma, several governments have decided to gradually raise the official retirement age.",
+            "In response to this crisis, various administrations have legislated progressive increments in statutory pensionable ages."
+          ],
+          "hint": "Thuật ngữ: official retirement age, statutory pensionable age",
+          "key_vocabulary": ["address this dilemma", "retirement age", "gradually raise"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Tuy nhiên, quyết định này vấp phải sự phản đối từ các tổ chức công đoàn và người lao động chân tay.",
+          "reference_translations": [
+            "However, this decision has encountered fierce pushback from labor unions and blue-collar workers.",
+            "Nevertheless, this policy move faces strong opposition from trade unions and manual laborers."
+          ],
+          "hint": "Collocation: encounter fierce pushback, labor unions, blue-collar workers",
+          "key_vocabulary": ["fierce pushback", "labor unions", "blue-collar workers"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Các nhà hoạch định chính sách cần tìm kiếm các giải pháp đồng bộ hơn như khuyến khích sinh sản và thu hút lao động nhập cư có tay nghề cao.",
+          "reference_translations": [
+            "Policymakers must seek more comprehensive solutions, such as incentivizing childbirth and attracting skilled immigrant labor.",
+            "Legislators should pursue holistic approaches, including pro-natalist incentives and selective immigration of qualified workers."
+          ],
+          "hint": "Thuật ngữ C1: pro-natalist incentives, skilled immigrant labor, holistic approaches",
+          "key_vocabulary": ["policymakers", "incentivizing childbirth", "skilled immigrant labor"]
+        }
+      ]
+    },
+    {
+      "id": "gov-03-band75",
+      "title": "Sự Xói Mòn Niềm Tin Thể Chế Và Dân Chủ Tham Gia",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Sự suy giảm niềm tin của công chúng vào các định chế dân chủ truyền thống đang nổi lên như một trong những cuộc khủng hoảng chính trị sâu sắc nhất của thời đại chúng ta. Sự thao túng thông tin trên không gian mạng và sự trỗi dậy của các phong trào dân túy đã làm phân hóa sâu sắc các cử tri. Khi người dân cảm thấy tiếng nói của mình bị phớt lờ bởi các nhóm lợi ích tinh hoa, tâm lý hoài nghi và thờ ơ chính trị sẽ nhanh chóng lan rộng. Các cơ quan lập pháp thường bị coi là quan liêu, trì trệ và chậm chạp trong việc phản ứng trước những biến cố kinh tế xã hội cấp bách. Để đảo ngược xu thế nguy hại này, việc mở rộng các kênh dân chủ tham gia và nâng cao trách nhiệm giải trình công vụ là điều kiện tiên quyết. Các nền tảng số hóa có thể được khai thác để thúc đẩy sự minh bạch trong việc ra quyết định chính sách và giám sát ngân sách nhà nước. Hơn nữa, việc củng cố sự độc lập của tư pháp và tự do báo chí là tấm lá chắn bảo vệ công lý xã hội trước sự lạm quyền. Sức mạnh trường tồn của một quốc gia dân chủ không nằm ở sự phục tùng thụ động mà bắt nguồn từ một tầng lớp công dân chủ động, có tri thức và dũng cảm cất lên tiếng nói phản biện.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự suy giảm niềm tin của công chúng vào các định chế dân chủ truyền thống đang nổi lên như một trong những cuộc khủng hoảng chính trị sâu sắc nhất của thời đại chúng ta.",
+          "reference_translations": [
+            "The erosion of public trust in conventional democratic institutions is surfacing as one of the most profound political crises of our epoch.",
+            "Dwindling public confidence in established institutional frameworks represents an acute political predicament characterizing modern governance."
+          ],
+          "hint": "C1-C2: erosion of public trust, conventional democratic institutions, profound crises",
+          "key_vocabulary": ["erosion of public trust", "democratic institutions", "epoch"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Sự thao túng thông tin trên không gian mạng và sự trỗi dậy của các phong trào dân túy đã làm phân hóa sâu sắc các cử tri.",
+          "reference_translations": [
+            "Information manipulation in cyberspace and the ascendancy of populist movements have profoundly polarized the electorate.",
+            "Digital disinformation campaigns and resurgent populism have induced deep ideological tribalism among voting demographics."
+          ],
+          "hint": "Thuật ngữ chính trị: information manipulation, populist movements, polarized electorate",
+          "key_vocabulary": ["information manipulation", "populist movements", "polarized the electorate"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Khi người dân cảm thấy tiếng nói của mình bị phớt lờ bởi các nhóm lợi ích tinh hoa, tâm lý hoài nghi và thờ ơ chính trị sẽ nhanh chóng lan rộng.",
+          "reference_translations": [
+            "When citizens perceive their voices to be marginalized by entrenched elite interests, cynicism and political apathy rapidly metastasize.",
+            "Should the populace feel disenfranchised by self-serving political oligarchies, widespread disillusionment and civic detachment inevitably ensue."
+          ],
+          "hint": "Từ vựng C2: entrenched elite interests, political apathy, rapidly metastasize",
+          "key_vocabulary": ["marginalized", "elite interests", "political apathy"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Các cơ quan lập pháp thường bị coi là quan liêu, trì trệ và chậm chạp trong việc phản ứng trước những biến cố kinh tế xã hội cấp bách.",
+          "reference_translations": [
+            "Legislative bodies are frequently perceived as bureaucratic, ossified, and sluggish in responding to urgent socio-economic disruptions.",
+            "Parliamentary institutions are often criticized for their procedural inertia and paralysis when confronted with pressing social crises."
+          ],
+          "hint": "Collocation: bureaucratic and ossified, procedural inertia, socio-economic disruptions",
+          "key_vocabulary": ["legislative bodies", "bureaucratic", "ossified"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Để đảo ngược xu thế nguy hại này, việc mở rộng các kênh dân chủ tham gia và nâng cao trách nhiệm giải trình công vụ là điều kiện tiên quyết.",
+          "reference_translations": [
+            "To reverse this deleterious trajectory, broadening participatory democratic channels and reinforcing civic accountability are indispensable prerequisites.",
+            "Counteracting this perilous trend requires expanding avenues for participatory democracy while fortifying transparent administrative governance."
+          ],
+          "hint": "Cấu trúc: reverse this deleterious trajectory, participatory democratic channels",
+          "key_vocabulary": ["deleterious trajectory", "participatory democracy", "prerequisites"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Các nền tảng số hóa có thể được khai thác để thúc đẩy sự minh bạch trong việc ra quyết định chính sách và giám sát ngân sách nhà nước.",
+          "reference_translations": [
+            "Digital platforms can be leveraged to champion transparency in policy formulation and facilitate public scrutiny of fiscal allocations.",
+            "Technological mechanisms should be harnessed to foster open governance and civic oversight of government budgetary disbursements."
+          ],
+          "hint": "Collocation: leveraged to champion transparency, public scrutiny of fiscal allocations",
+          "key_vocabulary": ["leveraged", "transparency", "public scrutiny", "fiscal allocations"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Hơn nữa, việc củng cố sự độc lập của tư pháp và tự do báo chí là tấm lá chắn bảo vệ công lý xã hội trước sự lạm quyền.",
+          "reference_translations": [
+            "Furthermore, fortifying judicial independence and journalistic liberty serves as an indispensable bulwark safeguarding social justice against executive overreach.",
+            "Moreover, upholding the autonomy of the judiciary alongside a free press functions as a crucial bastion against bureaucratic abuses of authority."
+          ],
+          "hint": "C1 Metaphor & Collocation: indispensable bulwark, judicial independence, executive overreach",
+          "key_vocabulary": ["judicial independence", "journalistic liberty", "bulwark", "executive overreach"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Sức mạnh trường tồn của một quốc gia dân chủ không nằm ở sự phục tùng thụ động mà bắt nguồn từ một tầng lớp công dân chủ động, có tri thức và dũng cảm cất lên tiếng nói phản biện.",
+          "reference_translations": [
+            "The enduring resilience of a democratic state resides not in passive obedience, but stems from an enlightened, proactive citizenry willing to voice constructive dissent.",
+            "The true strength of a democracy lies not in submissive conformity, but emanates from an informed, engaged citizenry actively articulating principled critique."
+          ],
+          "hint": "Cấu trúc C1-C2: resides not in... but stems from..., enlightened proactive citizenry, constructive dissent",
+          "key_vocabulary": ["enduring resilience", "passive obedience", "proactive citizenry", "constructive dissent"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+  "topic_id": "family_children",
+  "topic_name_vi": "Gia đình & Trẻ em",
+  "topic_name_en": "Family & Children",
+  "passages": [
+    {
+      "id": "fam-01-band5",
+      "title": "Ý Nghĩa Của Bữa Cơm Gia Đình",
+      "target_band": "5.0 - 5.5",
+      "difficulty": "easy",
+      "sentence_count": 5,
+      "context_text": "Bữa cơm gia đình là khoảng thời gian ấm áp nhất sau một ngày làm việc và học tập. Khi ngồi cùng nhau bên mâm cơm, cha mẹ và con cái có thể chia sẻ những câu chuyện vui buồn trong ngày. Việc trò chuyện thường xuyên giúp các thành viên thấu hiểu và gắn kết với nhau hơn. Trẻ nhỏ cũng học được cách yêu thương và chia sẻ khi cùng mẹ chuẩn bị bữa ăn. Vì vậy, dù cuộc sống có bận rộn đến đâu, chúng ta cũng nên dành thời gian ăn cơm cùng gia đình.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Bữa cơm gia đình là khoảng thời gian ấm áp nhất sau một ngày làm việc và học tập.",
+          "reference_translations": [
+            "Family meals are the warmest time after a long day of working and studying.",
+            "Gathering for family dinners represents the coziest moment following demanding hours of work and study."
+          ],
+          "hint": "Cụm từ: family meals, warmest time, demanding hours",
+          "key_vocabulary": ["family meals", "warmest time", "studying"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Khi ngồi cùng nhau bên mâm cơm, cha mẹ và con cái có thể chia sẻ những câu chuyện vui buồn trong ngày.",
+          "reference_translations": [
+            "Sitting together at the dining table, parents and children can share their daily joys and sorrows.",
+            "Around the dinner table, parents and kids can openly recount experiences from their day."
+          ],
+          "hint": "Cụm từ: daily joys and sorrows, dining table",
+          "key_vocabulary": ["dining table", "joys and sorrows", "openly recount"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Việc trò chuyện thường xuyên giúp các thành viên thấu hiểu và gắn kết với nhau hơn.",
+          "reference_translations": [
+            "Frequent conversations help family members understand and bond with each other more deeply.",
+            "Regular communication enables family members to foster stronger mutual empathy and closeness."
+          ],
+          "hint": "Collocation: bond with each other, mutual empathy",
+          "key_vocabulary": ["frequent conversations", "bond with each other", "mutual empathy"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Trẻ nhỏ cũng học được cách yêu thương và chia sẻ khi cùng mẹ chuẩn bị bữa ăn.",
+          "reference_translations": [
+            "Young children also learn how to love and share while helping their mothers prepare meals.",
+            "Kids absorb values of empathy and cooperation when assisting parents in cooking dinner."
+          ],
+          "hint": "Cụm từ: prepare meals, values of empathy and cooperation",
+          "key_vocabulary": ["young children", "prepare meals", "cooperation"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Vì vậy, dù cuộc sống có bận rộn đến đâu, chúng ta cũng nên dành thời gian ăn cơm cùng gia đình.",
+          "reference_translations": [
+            "Therefore, no matter how busy life gets, we should still make time to dine with our family.",
+            "For this reason, regardless of our hectic schedules, prioritizing family dinners remains essential."
+          ],
+          "hint": "Cấu trúc: no matter how busy life gets / regardless of hectic schedules",
+          "key_vocabulary": ["no matter how busy", "make time", "prioritizing"]
+        }
+      ]
+    },
+    {
+      "id": "fam-02-band65",
+      "title": "Thiết Bị Điện Tử Và Sự Phát Triển Cảm Xúc Của Trẻ Nhỏ",
+      "target_band": "6.0 - 6.5",
+      "difficulty": "medium",
+      "sentence_count": 7,
+      "context_text": "Sự phổ biến của máy tính bảng và điện thoại thông minh đang làm thay đổi sâu sắc tuổi thơ của thế hệ trẻ ngày nay. Nhiều bậc phụ huynh bận rộn thường có thói quen đưa màn hình điện tử cho con cái như một phương tiện dỗ dành tiện lợi. Mặc dù các video trực tuyến có thể cung cấp kiến thức trực quan sinh động, việc tiếp xúc quá sớm lại mang đến nhiều hệ lụy tiêu cực. Trẻ em dành quá nhiều thời gian trước màn hình thường có xu hướng chậm phát triển ngôn ngữ và giảm sút khả năng tương tác xã hội. Việc thiếu các hoạt động vận động ngoài trời cũng làm suy giảm thể lực và gia tăng nguy cơ mắc bệnh béo phì. Thay vì để công nghệ thay thế vai trò chăm sóc, cha mẹ cần tích cực chơi đùa và trò chuyện trực tiếp cùng con trẻ. Việc thiết lập ranh giới rõ ràng về thời lượng sử dụng thiết bị là yếu tố quan trọng để bảo vệ tuổi thơ trong lành của các em.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự phổ biến của máy tính bảng và điện thoại thông minh đang làm thay đổi sâu sắc tuổi thơ của thế hệ trẻ ngày nay.",
+          "reference_translations": [
+            "The ubiquity of tablets and smartphones is profoundly altering the childhood of today's younger generation.",
+            "The widespread prevalence of mobile touchscreens has significantly reshaped the developmental experiences of contemporary youth."
+          ],
+          "hint": "Collocation: ubiquity of tablets, profoundly altering childhood",
+          "key_vocabulary": ["ubiquity", "smartphones", "profoundly altering"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Nhiều bậc phụ huynh bận rộn thường có thói quen đưa màn hình điện tử cho con cái như một phương tiện dỗ dành tiện lợi.",
+          "reference_translations": [
+            "Many preoccupied parents habitually hand digital screens to their children as a convenient pacifier.",
+            "Hectic caregivers often resort to handing electronic gadgets to youngsters as an effortless digital babysitter."
+          ],
+          "hint": "Thuật ngữ báo chí/xã hội: digital pacifier / digital babysitter, preoccupied parents",
+          "key_vocabulary": ["preoccupied parents", "digital pacifier", "convenient"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Mặc dù các video trực tuyến có thể cung cấp kiến thức trực quan sinh động, việc tiếp xúc quá sớm lại mang đến nhiều hệ lụy tiêu cực.",
+          "reference_translations": [
+            "Although online videos can deliver vivid visual learning, premature exposure entails numerous detrimental repercussions.",
+            "While web content can provide stimulating visual instruction, early screen immersion introduces various unintended drawbacks."
+          ],
+          "hint": "Collocation: premature exposure, detrimental repercussions, vivid visual learning",
+          "key_vocabulary": ["vivid visual learning", "premature exposure", "detrimental repercussions"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Trẻ em dành quá nhiều thời gian trước màn hình thường có xu hướng chậm phát triển ngôn ngữ và giảm sút khả năng tương tác xã hội.",
+          "reference_translations": [
+            "Children who spend excessive screen time often tend to experience delayed speech development and impaired social interactions.",
+            "Youngsters with excessive screen engagement exhibit a propensity toward linguistic delays and diminished interpersonal competence."
+          ],
+          "hint": "Thuật ngữ phát triển trẻ em: delayed speech development, impaired social interactions",
+          "key_vocabulary": ["excessive screen time", "delayed speech development", "impaired social interactions"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Việc thiếu các hoạt động vận động ngoài trời cũng làm suy giảm thể lực và gia tăng nguy cơ mắc bệnh béo phì.",
+          "reference_translations": [
+            "A lack of outdoor physical recreation also deteriorates physical stamina and heightens childhood obesity risks.",
+            "Deprivation of active open-air play undermines physical fitness and elevates the likelihood of juvenile obesity."
+          ],
+          "hint": "Collocation: outdoor physical recreation, physical stamina, childhood obesity",
+          "key_vocabulary": ["outdoor recreation", "physical stamina", "childhood obesity"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Thay vì để công nghệ thay thế vai trò chăm sóc, cha mẹ cần tích cực chơi đùa và trò chuyện trực tiếp cùng con trẻ.",
+          "reference_translations": [
+            "Instead of allowing technology to supplant parental care, parents need to actively engage in play and direct dialogue with their children.",
+            "Rather than letting digital devices substitute parenting duties, fathers and mothers should invest in hands-on games and meaningful interpersonal conversations."
+          ],
+          "hint": "Collocation: supplant parental care, hands-on games, direct dialogue",
+          "key_vocabulary": ["supplant parental care", "actively engage", "direct dialogue"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Việc thiết lập ranh giới rõ ràng về thời lượng sử dụng thiết bị là yếu tố quan trọng để bảo vệ tuổi thơ trong lành của các em.",
+          "reference_translations": [
+            "Establishing clear boundaries regarding screen time limits constitutes a vital factor in safeguarding children's wholesome upbringing.",
+            "Instituting firm digital usage limits remains crucial to preserving a healthy and balanced childhood."
+          ],
+          "hint": "Collocation: establish clear boundaries, wholesome upbringing",
+          "key_vocabulary": ["establishing clear boundaries", "screen time limits", "wholesome upbringing"]
+        }
+      ]
+    },
+    {
+      "id": "fam-03-band75",
+      "title": "Sự Biến Đổi Cấu Trúc Gia Đình Và Khủng Hoảng Cân Bằng Sự Nghiệp",
+      "target_band": "7.0 - 7.5+",
+      "difficulty": "hard",
+      "sentence_count": 8,
+      "context_text": "Sự chuyển dịch mạnh mẽ từ mô hình đại gia đình truyền thống sang gia đình hạt nhân trong xã hội hậu hiện đại đã làm tái cấu trúc sâu sắc các mối quan hệ huyết thống và trách nhiệm luân lý. Trong bối cảnh kinh tế thị trường cạnh tranh khốc liệt, các cặp vợ chồng trẻ thường xuyên phải vật lộn với thế tiến thoái lưỡng nan giữa việc thăng tiến sự nghiệp và nuôi dạy con cái. Việc thiếu vắng mạng lưới hỗ trợ thế hệ từ ông bà đã đẩy gánh nặng chăm sóc trẻ em lên các dịch vụ giữ trẻ thương mại tốn kém. Những áp lực tài chính đè nặng kết hợp với thời gian làm việc kéo dài tại công sở đang thu hẹp dần không gian gắn kết tình cảm thực chất giữa các thành viên. Hệ quả là hiện tượng xa cách thế hệ và sự cô đơn tâm lý đang ngày càng trở nên phổ biến ngay trong chính ngôi nhà của mình. Đáng chú ý, tỷ lệ sinh giảm mạnh và xu hướng trì hoãn hôn nhân ở giới trẻ phản ánh sự e ngại trước những cam kết gia đình ràng buộc. Để hàn gắn sự rạn nứt này, nhà nước cần ban hành các chính sách phúc lợi gia đình tiến bộ như chế độ nghỉ thai sản bình đẳng cho cả cha và mẹ. Một nền kinh tế thịnh vượng chỉ thực sự bền vững khi nó tôn trọng và bồi đắp nền tảng gia đình như một pháo đài đạo đức bất khả xâm phạm.",
+      "sentences": [
+        {
+          "order_index": 1,
+          "content_vi": "Sự chuyển dịch mạnh mẽ từ mô hình đại gia đình truyền thống sang gia đình hạt nhân trong xã hội hậu hiện đại đã làm tái cấu trúc sâu sắc các mối quan hệ huyết thống và trách nhiệm luân lý.",
+          "reference_translations": [
+            "The pronounced paradigm shift from extended multi-generational households to nuclear family structures in post-modern society has profoundly restructured kinship ties and moral obligations.",
+            "The seismic transition toward nuclear domestic units has radically reconfigured intergenerational affinities and filial responsibilities."
+          ],
+          "hint": "Xã hội học C1-C2: multi-generational households, nuclear family structures, kinship ties",
+          "key_vocabulary": ["extended households", "nuclear family", "kinship ties", "moral obligations"]
+        },
+        {
+          "order_index": 2,
+          "content_vi": "Trong bối cảnh kinh tế thị trường cạnh tranh khốc liệt, các cặp vợ chồng trẻ thường xuyên phải vật lộn với thế tiến thoái lưỡng nan giữa việc thăng tiến sự nghiệp và nuôi dạy con cái.",
+          "reference_translations": [
+            "Amidst fiercely competitive market capitalism, young couples routinely grapple with the perennial dilemma between occupational advancement and conscientious child-rearing.",
+            "Under severe economic pressures, working parents frequently find themselves caught in a vexing predicament between professional ambitions and nurturing their offspring."
+          ],
+          "hint": "Collocation C1: grapple with the perennial dilemma, occupational advancement, conscientious child-rearing",
+          "key_vocabulary": ["grapple with", "perennial dilemma", "occupational advancement", "child-rearing"]
+        },
+        {
+          "order_index": 3,
+          "content_vi": "Việc thiếu vắng mạng lưới hỗ trợ thế hệ từ ông bà đã đẩy gánh nặng chăm sóc trẻ em lên các dịch vụ giữ trẻ thương mại tốn kém.",
+          "reference_translations": [
+            "The erosion of generational support networks traditionally provided by grandparents has shifted the child-rearing burden onto exorbitant commercial childcare providers.",
+            "Lacking customary familial assistance from elder relatives, modern couples are forced to shoulder the prohibitive costs of institutionalized nurseries."
+          ],
+          "hint": "Collocation: generational support networks, exorbitant commercial childcare",
+          "key_vocabulary": ["generational support", "exorbitant", "childcare providers"]
+        },
+        {
+          "order_index": 4,
+          "content_vi": "Những áp lực tài chính đè nặng kết hợp với thời gian làm việc kéo dài tại công sở đang thu hẹp dần không gian gắn kết tình cảm thực chất giữa các thành viên.",
+          "reference_translations": [
+            "Crushing financial obligations intertwined with protracted corporate working hours are inexorably shrinking the emotional bandwidth for meaningful familial bonding.",
+            "Mounting economic stress alongside relentless work schedules severely encroaches upon authentic domestic intimacy among relatives."
+          ],
+          "hint": "C1 Metaphor: shrinking emotional bandwidth, meaningful familial bonding, protracted working hours",
+          "key_vocabulary": ["crushing financial obligations", "protracted hours", "emotional bandwidth"]
+        },
+        {
+          "order_index": 5,
+          "content_vi": "Hệ quả là hiện tượng xa cách thế hệ và sự cô đơn tâm lý đang ngày càng trở nên phổ biến ngay trong chính ngôi nhà của mình.",
+          "reference_translations": [
+            "Consequently, intergenerational estrangement and emotional isolation are becoming distressingly ubiquitous within the domestic sanctuary itself.",
+            "As an unfortunate corollary, generational detachment and profound emotional loneliness increasingly pervade contemporary households."
+          ],
+          "hint": "Từ vựng C2: intergenerational estrangement, emotional isolation, domestic sanctuary",
+          "key_vocabulary": ["intergenerational estrangement", "emotional isolation", "domestic sanctuary"]
+        },
+        {
+          "order_index": 6,
+          "content_vi": "Đáng chú ý, tỷ lệ sinh giảm mạnh và xu hướng trì hoãn hôn nhân ở giới trẻ phản ánh sự e ngại trước những cam kết gia đình ràng buộc.",
+          "reference_translations": [
+            "Noticeably, precipitous drops in fertility rates and the prevalent postponement of matrimony among youth reflect deep-seated trepidation toward lifelong familial encumbrances.",
+            "Significantly, plummeting natality indices and delayed nuptials mirror young adults' hesitation to assume binding familial obligations."
+          ],
+          "hint": "C1-C2: precipitous drops in fertility rates, postponement of matrimony, deep-seated trepidation",
+          "key_vocabulary": ["precipitous drops", "postponement of matrimony", "trepidation", "encumbrances"]
+        },
+        {
+          "order_index": 7,
+          "content_vi": "Để hàn gắn sự rạn nứt này, nhà nước cần ban hành các chính sách phúc lợi gia đình tiến bộ như chế độ nghỉ thai sản bình đẳng cho cả cha và mẹ.",
+          "reference_translations": [
+            "To mend this societal fracture, the state must enact progressive family welfare statutes, such as egalitarian parental leave for both fathers and mothers.",
+            "Repairing these domestic rifts necessitates forward-looking government subsidies, notably equitable paternity and maternity provisions."
+          ],
+          "hint": "Thuật ngữ chính sách: egalitarian parental leave, progressive family welfare statutes",
+          "key_vocabulary": ["societal fracture", "progressive welfare statutes", "egalitarian parental leave"]
+        },
+        {
+          "order_index": 8,
+          "content_vi": "Một nền kinh tế thịnh vượng chỉ thực sự bền vững khi nó tôn trọng và bồi đắp nền tảng gia đình như một pháo đài đạo đức bất khả xâm phạm.",
+          "reference_translations": [
+            "A prosperous economy remains truly viable only when it honors and reinforces the family unit as an inviolable moral sanctuary.",
+            "Lasting economic flourishing is impossible without cherishing and fortifying the family foundation as an indispensable ethical cornerstone."
+          ],
+          "hint": "C1-C2: inviolable moral sanctuary, ethical cornerstone, lasting flourishing",
+          "key_vocabulary": ["prosperous economy", "inviolable moral sanctuary", "ethical cornerstone"]
+        }
+      ]
+    }
+  ]
+}
