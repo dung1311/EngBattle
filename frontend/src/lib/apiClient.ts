@@ -124,29 +124,42 @@ apiClient.interceptors.response.use(
 
 /**
  * Extracts a user-friendly error message from an API error or unknown error.
+ * Prioritizes custom response message, detail string, or first structured error item.
  */
 export function getErrorMessage(error: unknown): string {
     if (axios.isAxiosError(error)) {
+        // 1. Structured message property from custom API response
+        if (error.response?.data?.message) {
+            return String(error.response.data.message);
+        }
+
+        // 2. Detail property (string from HTTPException)
         const detail = error.response?.data?.detail;
         if (typeof detail === "string") {
             return detail.replace(/^(Value error|Assertion failed),\s*/i, "");
         }
+
+        // 3. Detail array (structured validation error items)
         if (Array.isArray(detail) && detail.length > 0) {
             const firstErr = detail[0];
-            const msg = typeof firstErr === "string" ? firstErr : firstErr?.msg || "";
+            const msg =
+                typeof firstErr === "string"
+                    ? firstErr
+                    : firstErr?.message || firstErr?.msg || "";
             if (msg) {
-                return msg.replace(/^(Value error|Assertion failed),\s*/i, "");
+                return String(msg).replace(/^(Value error|Assertion failed),\s*/i, "");
             }
         }
-        if (error.response?.data?.message) {
-            return String(error.response.data.message);
-        }
+
+        // 4. Status code fallback defaults
         if (error.response?.status === 429) {
             return "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại.";
         }
         if (error.response?.status === 500) {
             return "Hệ thống đang bận hoặc gặp sự cố gián đoạn. Vui lòng thử lại sau giây lát.";
         }
+
+        // 5. Network errors
         if (error.code === "ECONNABORTED" || error.message?.includes("timeout")) {
             return "Kết nối mạng quá thời gian chờ. Vui lòng kiểm tra lại đường truyền internet.";
         }
@@ -161,4 +174,34 @@ export function getErrorMessage(error: unknown): string {
         return error.message;
     }
     return "Đã xảy ra lỗi không xác định. Vui lòng thử lại.";
+}
+
+/**
+ * Extracts a key-value map of field validation errors ({ [fieldName]: errorMessage })
+ * from a 422 Unprocessable Entity API response.
+ */
+export function getFieldErrors(error: unknown): Record<string, string> {
+    if (axios.isAxiosError(error)) {
+        // Direct errors dictionary: { [field]: message }
+        if (error.response?.data?.errors && typeof error.response.data.errors === "object") {
+            return error.response.data.errors as Record<string, string>;
+        }
+
+        // Structured detail list: [{ field: "username", message: "..." }]
+        const detail = error.response?.data?.detail;
+        if (Array.isArray(detail)) {
+            const map: Record<string, string> = {};
+            for (const item of detail) {
+                if (item && typeof item === "object") {
+                    const fieldName = item.field || (Array.isArray(item.loc) ? item.loc.slice(1).join(".") : null);
+                    const msg = item.message || item.msg;
+                    if (fieldName && msg && !map[fieldName]) {
+                        map[fieldName] = String(msg).replace(/^(Value error|Assertion failed),\s*/i, "");
+                    }
+                }
+            }
+            return map;
+        }
+    }
+    return {};
 }

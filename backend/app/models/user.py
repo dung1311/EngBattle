@@ -1,9 +1,9 @@
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import String, Boolean, Date
+from sqlalchemy import String, Boolean, Date, DateTime
 
 from .base import Base, TimestampMixin
 
@@ -67,6 +67,33 @@ class User(Base, TimestampMixin):
         nullable=False
     )
 
+    role: Mapped[str] = mapped_column(
+        String(20),
+        default="user",
+        nullable=False
+    )
+
+    tier: Mapped[str] = mapped_column(
+        String(20),
+        default="free",
+        nullable=False
+    )
+
+    tier_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    @property
+    def is_pro(self) -> bool:
+        if self.role == "admin":
+            return True
+        if self.tier == "pro":
+            if self.tier_expires_at is None:
+                return True
+            return self.tier_expires_at > datetime.now(timezone.utc)
+        return False
+
     @property
     def avatar_initials(self) -> str:
         name = self.display_name or self.username or self.email
@@ -76,3 +103,4 @@ class User(Base, TimestampMixin):
         if len(parts) >= 2:
             return (parts[0][0] + parts[-1][0]).upper()
         return name[:2].upper()
+

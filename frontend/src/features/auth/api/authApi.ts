@@ -59,12 +59,12 @@ export const authApi = {
     },
 
     getMe: async (): Promise<User> => {
-        const response = await apiClient.get<User>("/auth/me");
+        const response = await apiClient.get<User>("/profile/me");
         return response.data;
     },
 
     updateProfile: async (data: UpdateProfileRequest): Promise<User> => {
-        const response = await apiClient.patch<User>("/auth/profile", data);
+        const response = await apiClient.patch<User>("/profile", data);
         return response.data;
     },
 

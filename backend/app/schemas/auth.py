@@ -62,6 +62,10 @@ class UserResponse(BaseModel):
     birth_date: datetime.date | None = None
     avatar_initials: str
     avatar_url: str | None = None
+    role: str = "user"
+    tier: str = "free"
+    is_pro: bool = False
+    tier_expires_at: datetime.datetime | None = None
     is_active: bool
     created_at: datetime.datetime
 
