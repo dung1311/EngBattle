@@ -1,10 +1,9 @@
 from fastapi.routing import APIRouter
-from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy import text
-import redis.asyncio as aioredis
 from pydantic import BaseModel
 
-from app.core import settings
+from app.core.database import engine
+from app.core.redis import redis_client
 
 class ServiceHealth(BaseModel):
     postgres: str
@@ -17,7 +16,7 @@ class HealthResponse(BaseModel):
 health_router = APIRouter()
 
 @health_router.get("/health", tags=["System"], response_model=HealthResponse)
-async def healthcheck() -> dict[str, str]:
+async def healthcheck() -> dict:
     """Check API Health"""
     health_status = {
         "status": "healthy",
@@ -29,7 +28,6 @@ async def healthcheck() -> dict[str, str]:
 
     # Check Postgres
     try:
-        engine = create_async_engine(settings.database_url)
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         health_status["services"]["postgres"] = "connected"
@@ -39,10 +37,8 @@ async def healthcheck() -> dict[str, str]:
 
     # Check Redis
     try:
-        r = aioredis.from_url(url=settings.redis_url)
-        ping_result = await r.ping()
+        ping_result = await redis_client.ping()
         health_status["services"]["redis"] = "connected" if ping_result else "unreachable"
-        await r.close()
     except Exception as e:
         health_status["status"] = "degraded"
         health_status["services"]["redis"] = f"error: {e}"

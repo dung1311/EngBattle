@@ -1,8 +1,9 @@
 import uuid
+from datetime import date
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import String, Boolean
+from sqlalchemy import String, Boolean, Date
 
 from .base import Base, TimestampMixin
 
@@ -28,14 +29,24 @@ class User(Base, TimestampMixin):
         index=True
     )
 
+    display_name: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    gender: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True
+    )
+
+    birth_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True
+    )
+
     hashed_password: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True, # Google OAuth don't have password
-    )
-
-    full_name: Mapped[str | None] = mapped_column(
-        String(100),
-        nullable=True
     )
 
     google_id: Mapped[str | None] = mapped_column(
@@ -58,16 +69,10 @@ class User(Base, TimestampMixin):
 
     @property
     def avatar_initials(self) -> str:
-        if not self.full_name:
-            if self.username:
-                return self.username[:2].upper()
-            if self.email:
-                return self.email[:2].upper()
+        name = self.display_name or self.username or self.email
+        if not name:
             return "U"
-        parts = self.full_name.split()
-        if not parts:
-            return "U"
-        if len(parts) == 1:
-            return parts[0][:2].upper()
-
-        return (parts[0][0] + parts[-1][0]).upper()
+        parts = name.split()
+        if len(parts) >= 2:
+            return (parts[0][0] + parts[-1][0]).upper()
+        return name[:2].upper()

@@ -2,8 +2,12 @@ export interface User {
   id: string;
   email: string;
   username?: string | null;
-  full_name?: string | null;
+  display_name?: string | null;
+  gender?: string | null;
+  birth_date?: string | null;
+  avatar_initials?: string;
   avatar_url?: string | null;
+  is_active: boolean;
   created_at: string;
 }
 
@@ -11,6 +15,7 @@ export interface TokenResponse {
   access_token: string;
   token_type: string;
   user: User;
+  refresh_token?: string | null;
 }
 
 export interface UserLoginRequest {
@@ -19,8 +24,62 @@ export interface UserLoginRequest {
 }
 
 export interface UserRegisterRequest {
+  username: string;
   email: string;
   password: string;
+}
+
+export interface UpdateProfileRequest {
+  display_name?: string | null;
+  gender?: string | null;
+  birth_date?: string | null;
+  avatar_url?: string | null;
+}
+
+export interface GoogleAuthRequest {
+  id_token: string;
+}
+
+export interface GoogleConfigResponse {
+  client_id: string;
+}
+
+export interface VerifyOtpRequest {
+  email: string;
+  otp: string;
+}
+
+export interface ResendOtpRequest {
+  email: string;
+}
+
+export interface RefreshTokenRequest {
+  refresh_token?: string | null;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface VerifyResetOtpRequest {
+  email: string;
+  otp: string;
+}
+
+export interface VerifyResetOtpResponse {
+  reset_token: string;
+  message: string;
+}
+
+export interface ResetPasswordRequest {
+  reset_token?: string;
+  email?: string;
+  otp?: string;
+  new_password: string;
 }
 
 

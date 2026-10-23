@@ -7,7 +7,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ rightAction }) => {
     return (
-        <header className="w-full h-22 px-6 lg:px-16 bg-white border-b border-brand-border flex items-center justify-between sticky top-0 z-50">
+        <header className="w-full h-15 px-6 lg:px-16 bg-white border-b border-brand-border flex items-center justify-between sticky top-0 z-50">
             {/* Left side: Logo & Brand */}
             <div className="flex items-center gap-1">
                 {/* Logo Image */}

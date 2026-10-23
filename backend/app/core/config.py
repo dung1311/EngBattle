@@ -1,5 +1,4 @@
 from urllib.parse import quote_plus
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import computed_field
 
@@ -36,14 +35,44 @@ class Settings(BaseSettings):
     def redis_url(self) -> str:
         return f"redis://{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
+    # CORS Whitelist
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+    ]
+
+    # JWT
+    jwt_algorithm: str = "HS256"
+    jwt_secret_key: str = "engbattle_jwt_secret_key_production_grade_secure_256bits!"
+    jwt_access_token_expired_minutes: int = 30
+    jwt_refresh_token_expired_days: int = 7
+
+    # OTP
+    otp_expired_minutes: int = 5
+    otp_resend_cooldown_seconds: int = 60
+
+    # SMTP Email Settings
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "no-reply@engbattle"
+    smtp_from_name: str = "EngBattle"
+    smtp_use_tls: bool = True
+
+    # Google OAuth
+    google_client_id: str = ""
+
+    # Cloudinary
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
+    cloudinary_folder: str = "EngBattle"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"
     )
-
-    # JWT
-    jwt_algorithm: str = "HS256"
-    jwt_secret_key: str = "Dungdepzai1!"
-    jwt_access_token_expired_minutes: int = 1440
 
 settings = Settings()
