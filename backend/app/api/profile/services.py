@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.permissions import get_user_quota_status
 from app.models.user import User
-from app.schemas.auth import UpdateProfileRequest, UserResponse
-from app.schemas.profile import QuotaDetail, UserQuotasResponse
+from app.schemas.auth import UserResponse
+from app.schemas.profile import QuotaDetail, UserQuotasResponse, UpdateProfileRequest
 
 # System standard quota definitions
 SYSTEM_QUOTAS = [

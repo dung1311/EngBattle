@@ -1,0 +1,106 @@
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.user import User
+from app.schemas.room import (
+    CreateRoomRequest,
+    JoinRoomRequest,
+    ReadyRoomRequest,
+    RoomSummaryResponse,
+    RoomDetailResponse,
+)
+from .services import RoomService
+
+room_router = APIRouter(prefix="/rooms", tags=["Rooms & Battles"])
+
+@room_router.get("", response_model=list[RoomSummaryResponse])
+@room_router.get("/", response_model=list[RoomSummaryResponse], include_in_schema=False)
+async def list_waiting_rooms(
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[RoomSummaryResponse]:
+    """Get list of active public waiting rooms seeking opponents."""
+    return await RoomService.get_waiting_rooms(db, limit=limit, offset=offset)
+
+@room_router.post("", response_model=RoomDetailResponse, status_code=status.HTTP_201_CREATED)
+async def create_room(
+    payload: CreateRoomRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """
+    Create a new battle room.
+    Rules:
+    - max_players > 2 requires PRO membership.
+    - Host can choose specific exam_id or let system random by topic/difficulty.
+    - Generates 6-character room code.
+    """
+    room = await RoomService.create_room(db, current_user, payload)
+    return RoomService.build_room_detail_response(room)
+
+@room_router.post("/join", response_model=RoomDetailResponse)
+async def join_room(
+    payload: JoinRoomRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Join an open battle room using its 6-character code and optional password."""
+    room = await RoomService.join_room(db, current_user, payload)
+    return RoomService.build_room_detail_response(room)
+
+@room_router.get("/{room_code}", response_model=RoomDetailResponse)
+async def get_room_detail(
+    room_code: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Get room details, participant statuses, and selected exam information."""
+    room = await RoomService.get_room_by_code(db, room_code)
+    return RoomService.build_room_detail_response(room)
+
+@room_router.post("/{room_code}/ready", response_model=RoomDetailResponse)
+async def toggle_ready(
+    room_code: str,
+    payload: ReadyRoomRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Toggle participant ready status."""
+    room = await RoomService.toggle_ready(db, current_user, room_code, payload.is_ready)
+    return RoomService.build_room_detail_response(room)
+
+@room_router.post("/{room_code}/start", response_model=RoomDetailResponse)
+async def start_battle(
+    room_code: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Host starts the match (all non-host players must be ready)."""
+    room = await RoomService.start_battle(db, current_user, room_code)
+    return RoomService.build_room_detail_response(room)
+
+@room_router.post("/{room_code}/leave")
+async def leave_room(
+    room_code: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str | bool]:
+    """
+    Leave room.
+    CRITICAL: If the host leaves, the room is CANCELLED immediately to prevent ghost rooms.
+    """
+    return await RoomService.leave_room(db, current_user, room_code)
+
+@room_router.post("/{room_code}/heartbeat")
+async def room_heartbeat(
+    room_code: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, bool]:
+    """Heartbeat ping to refresh presence and prevent ghost rooms."""
+    alive = await RoomService.record_heartbeat(db, current_user, room_code)
+    return {"alive": alive}

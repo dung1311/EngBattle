@@ -83,7 +83,7 @@ def format_single_pydantic_error(error: dict[str, Any]) -> dict[str, str]:
         le = ctx.get("le", "")
         message = f"{field_display} phải nhỏ hơn hoặc bằng {le}."
     elif err_type in ("date_parsing", "date_from_datetime_parsing"):
-        message = f"{field_display} không đúng định dạng ngày (YYYY-MM-DD)."
+        message = f"{field_display} không đúng định dạng ngày (dd/mm/yyyy)."
     elif err_type == "json_invalid":
         message = "Dữ liệu JSON gửi lên không đúng định dạng."
     else:

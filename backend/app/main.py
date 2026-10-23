@@ -5,7 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.exceptions import setup_exception_handlers
-from app.api import health_router, auth_router, profile_router
+from app.api import (
+    health_router,
+    auth_router,
+    profile_router,
+    exam_router,
+    room_router,
+    battle_router,
+)
 
 logger = logging.getLogger("engbattle")
 
@@ -33,4 +40,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(auth_router, prefix="/api")
 app.include_router(profile_router, prefix="/api")
+app.include_router(exam_router, prefix="/api")
+app.include_router(room_router, prefix="/api")
+app.include_router(battle_router, prefix="/api")
 

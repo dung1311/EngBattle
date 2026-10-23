@@ -1,7 +1,8 @@
 import re
 import uuid
 import datetime
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from typing import Any
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator, field_serializer
 
 class UserRegisterRequest(BaseModel):
     username: str
@@ -45,12 +46,6 @@ class GoogleConfigResponse(BaseModel):
 class RefreshTokenRequest(BaseModel):
     refresh_token: str | None = None
 
-class UpdateProfileRequest(BaseModel):
-    display_name: str | None = Field(default=None, min_length=2, max_length=50)
-    gender: str | None = Field(default=None, max_length=20)
-    birth_date: datetime.date | None = None
-    avatar_url: str | None = Field(default=None, max_length=500)
-
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -68,6 +63,12 @@ class UserResponse(BaseModel):
     tier_expires_at: datetime.datetime | None = None
     is_active: bool
     created_at: datetime.datetime
+
+    @field_serializer("birth_date")
+    def serialize_birth_date(self, v: datetime.date | None) -> str | None:
+        if v:
+            return v.strftime("%d/%m/%Y")
+        return None
 
 class TokenResponse(BaseModel):
     access_token: str

@@ -37,7 +37,6 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     ResendOtpRequest,
     TokenResponse,
-    UpdateProfileRequest,
     UserLoginRequest,
     UserRegisterRequest,
     UserResponse,
@@ -310,21 +309,6 @@ class AuthService:
             token_type="bearer",
             user=UserResponse.model_validate(user),
         )
-
-    async def update_profile(self, user: User, payload: UpdateProfileRequest) -> User:
-        """Update user profile fields (display_name, gender, birth_date, avatar_url)."""
-        if payload.display_name is not None:
-            user.display_name = payload.display_name.strip()
-        if payload.gender is not None:
-            user.gender = payload.gender
-        if payload.birth_date is not None:
-            user.birth_date = payload.birth_date
-        if payload.avatar_url is not None:
-            user.avatar_url = payload.avatar_url
-
-        await self.db.commit()
-        await self.db.refresh(user)
-        return user
 
     async def login_with_google(self, id_token_str: str) -> TokenResponse:
         """Authenticate or register user via Google ID Token."""

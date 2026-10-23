@@ -10,7 +10,6 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     ResendOtpRequest,
     TokenResponse,
-    UpdateProfileRequest,
     UserLoginRequest,
     UserRegisterRequest,
     UserResponse,
@@ -162,25 +161,6 @@ async def logout(
     raw_token = cookie_token or (payload.refresh_token if payload else None)
     clear_refresh_cookie(response)
     return await auth_service.logout(str(current_user.id), raw_token)
-
-
-@auth_router.get("/me", response_model=UserResponse)
-async def me(
-    current_user: User = Depends(get_current_user)
-) -> UserResponse:
-    """Get profile of currently authenticated user."""
-    return UserResponse.model_validate(current_user)
-
-
-@auth_router.patch("/profile", response_model=UserResponse)
-async def update_profile(
-    payload: UpdateProfileRequest,
-    current_user: User = Depends(get_current_user),
-    auth_service: AuthService = Depends(get_auth_service),
-) -> UserResponse:
-    """Update user profile fields (display_name, gender, birth_date, avatar_url)."""
-    user = await auth_service.update_profile(current_user, payload)
-    return UserResponse.model_validate(user)
 
 
 @auth_router.post("/forgot-password", response_model=MessageResponse)

@@ -1,4 +1,17 @@
 from .base import Base, TimestampMixin
 from .user import User
+from .exam import Exam, ExamSentence
+from .room import Room, RoomParticipant
+from .battle import BattleSubmission, BattleResult
 
-__all__ = ["Base", "TimestampMixin", "User"]
+__all__ = [
+    "Base",
+    "TimestampMixin",
+    "User",
+    "Exam",
+    "ExamSentence",
+    "Room",
+    "RoomParticipant",
+    "BattleSubmission",
+    "BattleResult",
+]

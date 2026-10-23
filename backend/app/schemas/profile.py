@@ -1,6 +1,37 @@
 import datetime
-from pydantic import BaseModel, Field
-from app.schemas.auth import UserResponse, UpdateProfileRequest, MessageResponse
+from typing import Any
+from pydantic import BaseModel, Field, field_validator
+from app.schemas.auth import UserResponse, MessageResponse
+
+class UpdateProfileRequest(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=50)
+    gender: str | None = Field(default=None, max_length=20)
+    birth_date: datetime.date | None = None
+    avatar_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("birth_date", mode="before")
+    @classmethod
+    def validate_birth_date(cls, v: Any) -> datetime.date | None:
+        if v is None or v == "":
+            return None
+        if isinstance(v, datetime.date):
+            return v
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return None
+            if "/" in v:
+                try:
+                    return datetime.datetime.strptime(v, "%d/%m/%Y").date()
+                except ValueError:
+                    raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
+            elif "-" in v:
+                try:
+                    return datetime.date.fromisoformat(v)
+                except ValueError:
+                    raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
+            raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
+        return v
 
 class QuotaDetail(BaseModel):
     feature: str

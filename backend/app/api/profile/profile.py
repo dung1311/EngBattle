@@ -3,8 +3,9 @@ from app.core.deps import get_current_user
 from app.core.limiter import limiter
 from app.core.permissions import require_tier, check_daily_quota
 from app.models.user import User
-from app.schemas.auth import UpdateProfileRequest, UserResponse
+from app.schemas.auth import UserResponse
 from app.schemas.profile import (
+    UpdateProfileRequest,
     UserQuotasResponse,
     UpgradeProRequest,
     DemoFeatureResponse,

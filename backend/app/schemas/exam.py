@@ -1,0 +1,53 @@
+import uuid
+import datetime
+from pydantic import BaseModel, ConfigDict, Field
+
+class ExamSentencePublic(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    order_index: int
+    content_vi: str
+    hint: str | None = None
+    key_vocabulary: list[str] | None = None
+
+class ExamSentenceAdmin(ExamSentencePublic):
+    reference_translations: list[str] = Field(default_factory=list)
+
+class ExamSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    slug: str | None = None
+    title: str
+    topic: str
+    difficulty: str
+    target_band: str
+    sentence_count: int
+    context_text: str
+    is_active: bool
+    created_at: datetime.datetime
+
+class ExamDetail(ExamSummary):
+    sentences: list[ExamSentencePublic] = Field(default_factory=list)
+
+class ExamTopicSummary(BaseModel):
+    topic: str
+    name_vi: str
+    name_en: str
+    exam_count: int
+
+class CreateExamSentenceRequest(BaseModel):
+    order_index: int = Field(ge=1)
+    content_vi: str = Field(min_length=3)
+    reference_translations: list[str] = Field(min_length=1)
+    hint: str | None = None
+    key_vocabulary: list[str] = Field(default_factory=list)
+
+class CreateExamRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=255)
+    topic: str = Field(min_length=2, max_length=50)
+    difficulty: str = Field(default="medium", pattern=r"^(easy|medium|hard)$")
+    target_band: str = Field(default="6.0 - 6.5")
+    context_text: str = Field(min_length=10)
+    sentences: list[CreateExamSentenceRequest] = Field(min_length=1)

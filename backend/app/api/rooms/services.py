@@ -1,0 +1,504 @@
+import uuid
+import secrets
+import datetime
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, and_, or_
+from sqlalchemy.orm import selectinload
+from fastapi import HTTPException, status
+
+from app.core.redis import get_redis
+from app.core.security import hash_password, verify_password
+from app.models.room import Room, RoomParticipant
+from app.models.user import User
+from app.models.exam import Exam
+from app.schemas.room import (
+    CreateRoomRequest,
+    JoinRoomRequest,
+    ParticipantInfo,
+    RoomSummaryResponse,
+    RoomDetailResponse,
+)
+from app.schemas.exam import ExamSummary
+from app.api.exams.services import ExamService
+
+ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
+
+class RoomService:
+    @staticmethod
+    async def generate_unique_room_code(db: AsyncSession) -> str:
+        """Generate a random 6-character room code that is unique among active rooms."""
+        for _ in range(20):
+            code = "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(6))
+            stmt = select(Room.id).where(
+                Room.room_code == code,
+                Room.status.in_(["waiting", "in_progress", "evaluating"]),
+            )
+            res = await db.execute(stmt)
+            if not res.scalar_one_or_none():
+                return code
+        # Fallback with timestamp suffix
+        return f"EB{secrets.token_hex(2).upper()}"
+
+    @staticmethod
+    async def cleanup_stale_rooms(db: AsyncSession) -> int:
+        """
+        Detects and cancels ghost rooms:
+        1. Waiting rooms created > 15 minutes ago with no action.
+        2. In-progress rooms exceeding max match duration + 5 min buffer.
+        """
+        now = datetime.datetime.now(datetime.timezone.utc)
+        stale_threshold_waiting = now - datetime.timedelta(minutes=15)
+
+        # 1. Stale waiting rooms
+        waiting_stmt = select(Room).where(
+            Room.status == "waiting",
+            Room.created_at < stale_threshold_waiting,
+        )
+        waiting_res = await db.execute(waiting_stmt)
+        stale_waiting = waiting_res.scalars().all()
+
+        cancelled_count = 0
+        for r in stale_waiting:
+            r.status = "cancelled"
+            cancelled_count += 1
+
+        # 2. Abandoned in_progress rooms
+        in_progress_stmt = select(Room).where(
+            Room.status == "in_progress",
+            Room.started_at.is_not(None),
+        )
+        in_progress_res = await db.execute(in_progress_stmt)
+        active_rooms = in_progress_res.scalars().all()
+
+        for r in active_rooms:
+            if r.started_at:
+                max_seconds = (r.sentence_count * r.time_per_sentence_sec) + 300
+                if (now - r.started_at).total_seconds() > max_seconds:
+                    r.status = "cancelled"
+                    cancelled_count += 1
+
+        if cancelled_count > 0:
+            await db.commit()
+        return cancelled_count
+
+    @staticmethod
+    async def create_room(
+        db: AsyncSession,
+        user: User,
+        payload: CreateRoomRequest,
+    ) -> Room:
+        # 1. Pro check for multiplayer
+        if payload.max_players > 2 and not user.is_pro:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ tài khoản Pro mới có quyền tạo phòng thi đấu nhiều người chơi.",
+            )
+
+        # 2. Cleanup stale rooms before proceeding
+        await RoomService.cleanup_stale_rooms(db)
+
+        # 3. Resolve Exam
+        if payload.exam_id:
+            exam = await ExamService.get_exam_by_id(db, payload.exam_id)
+        else:
+            exam = await ExamService.get_random_exam(
+                db=db,
+                topic=payload.topic,
+                difficulty=payload.difficulty,
+                target_sentences=payload.sentence_count,
+            )
+
+        # 4. Generate Code & Password Hash
+        room_code = await RoomService.generate_unique_room_code(db)
+        pwd_hash = hash_password(payload.password) if payload.password else None
+
+        # 5. Create Room instance
+        room = Room(
+            room_code=room_code,
+            name=payload.name.strip(),
+            host_id=user.id,
+            exam_id=exam.id,
+            sentence_count=exam.sentence_count,
+            max_players=payload.max_players,
+            has_password=bool(payload.password),
+            password_hash=pwd_hash,
+            status="waiting",
+            time_per_sentence_sec=payload.time_per_sentence_sec,
+        )
+        db.add(room)
+        await db.flush()
+
+        # 6. Add Host as first participant
+        host_participant = RoomParticipant(
+            room_id=room.id,
+            user_id=user.id,
+            role="host",
+            is_ready=True,
+            status="ready",
+        )
+        host_participant.user = user
+        db.add(host_participant)
+        await db.commit()
+
+        # 7. Set initial Redis heartbeat
+        try:
+            redis = await get_redis()
+            await redis.setex(f"room:heartbeat:{room_code}:{user.id}", 30, "alive")
+            await redis.setex(f"room:host:{room_code}", 45, str(user.id))
+        except Exception:
+            pass
+
+        return await RoomService.get_room_by_code(db, room_code)
+
+    @staticmethod
+    async def get_waiting_rooms(
+        db: AsyncSession,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[RoomSummaryResponse]:
+        """List open public waiting rooms with participant counts."""
+        await RoomService.cleanup_stale_rooms(db)
+
+        stmt = (
+            select(
+                Room,
+                User.display_name,
+                User.username,
+                Exam.topic,
+                Exam.difficulty,
+                func.count(RoomParticipant.id).label("participant_count"),
+            )
+            .join(User, Room.host_id == User.id)
+            .outerjoin(Exam, Room.exam_id == Exam.id)
+            .outerjoin(
+                RoomParticipant,
+                and_(
+                    Room.id == RoomParticipant.room_id,
+                    RoomParticipant.status.in_(["joined", "ready", "in_battle"]),
+                ),
+            )
+            .where(Room.status == "waiting")
+            .group_by(Room.id, User.id, Exam.id)
+            .order_by(Room.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        res = await db.execute(stmt)
+        rows = res.all()
+
+        summaries = []
+        for room, d_name, u_name, topic, diff, p_count in rows:
+            summaries.append(
+                RoomSummaryResponse(
+                    id=room.id,
+                    room_code=room.room_code,
+                    name=room.name,
+                    host_id=room.host_id,
+                    host_name=d_name or u_name or "Chủ phòng",
+                    topic=topic,
+                    difficulty=diff,
+                    sentence_count=room.sentence_count,
+                    max_players=room.max_players,
+                    current_players=p_count or 1,
+                    has_password=room.has_password,
+                    status=room.status,
+                    created_at=room.created_at,
+                )
+            )
+        return summaries
+
+    @staticmethod
+    async def get_room_by_code(db: AsyncSession, room_code: str) -> Room:
+        """Fetch full room with participants and exam."""
+        code = room_code.strip().upper()
+        stmt = (
+            select(Room)
+            .where(Room.room_code == code)
+            .execution_options(populate_existing=True)
+            .options(
+                selectinload(Room.participants).selectinload(RoomParticipant.user),
+                selectinload(Room.exam),
+            )
+        )
+        res = await db.execute(stmt)
+        room = res.scalars().first()
+
+        if not room:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy phòng đấu với mã '{code}'.",
+            )
+        if room.status == "cancelled":
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Phòng đấu này đã bị hủy hoặc không còn tồn tại.",
+            )
+        return room
+
+    @staticmethod
+    async def join_room(
+        db: AsyncSession,
+        user: User,
+        payload: JoinRoomRequest,
+    ) -> Room:
+        code = payload.room_code.strip().upper()
+        room = await RoomService.get_room_by_code(db, code)
+
+        if room.status != "waiting":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phòng đấu này đã bắt đầu hoặc đã kết thúc.",
+            )
+
+        # Check password if required
+        if room.has_password:
+            if not payload.password or not verify_password(payload.password, room.password_hash):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Mật khẩu phòng không chính xác.",
+                )
+
+        # Check active participants count
+        active_participants = [
+            p for p in room.participants if p.status in ("joined", "ready", "in_battle")
+        ]
+        
+        # Check if user is already in the room
+        existing = next((p for p in room.participants if p.user_id == user.id), None)
+        if existing:
+            if existing.status == "left":
+                existing.status = "joined"
+                existing.is_ready = False
+                await db.commit()
+            return await RoomService.get_room_by_code(db, code)
+
+        if len(active_participants) >= room.max_players:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phòng đấu đã đủ số lượng người chơi.",
+            )
+
+        new_participant = RoomParticipant(
+            room_id=room.id,
+            user_id=user.id,
+            role="player",
+            is_ready=False,
+            status="joined",
+        )
+        new_participant.user = user
+        db.add(new_participant)
+        await db.commit()
+
+        # Set Redis presence
+        try:
+            redis = await get_redis()
+            await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+        except Exception:
+            pass
+
+        return await RoomService.get_room_by_code(db, code)
+
+    @staticmethod
+    async def toggle_ready(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+        is_ready: bool,
+    ) -> Room:
+        room = await RoomService.get_room_by_code(db, room_code)
+        if room.status != "waiting":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chỉ có thể thay đổi trạng thái khi phòng đang chờ.",
+            )
+
+        participant = next((p for p in room.participants if p.user_id == user.id), None)
+        if not participant:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn chưa tham gia phòng đấu này.",
+            )
+
+        # Host is always ready
+        if participant.role == "host":
+            participant.is_ready = True
+            participant.status = "ready"
+        else:
+            participant.is_ready = is_ready
+            participant.status = "ready" if is_ready else "joined"
+
+        await db.commit()
+        return await RoomService.get_room_by_code(db, room_code)
+
+    @staticmethod
+    async def start_battle(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+    ) -> Room:
+        room = await RoomService.get_room_by_code(db, room_code)
+        if room.host_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ chủ phòng mới có quyền bắt đầu trận đấu.",
+            )
+
+        if room.status != "waiting":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phòng này không ở trạng thái sẵn sàng bắt đầu.",
+            )
+
+        active_participants = [
+            p for p in room.participants if p.status in ("joined", "ready")
+        ]
+
+        if len(active_participants) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cần ít nhất 2 người chơi để bắt đầu trận đấu.",
+            )
+
+        # Check if all non-host players are ready
+        not_ready_players = [
+            p for p in active_participants if p.role != "host" and not p.is_ready
+        ]
+        if not_ready_players:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Vẫn còn người chơi chưa bấm Sẵn sàng.",
+            )
+
+        # Start match
+        room.status = "in_progress"
+        room.started_at = datetime.datetime.now(datetime.timezone.utc)
+        for p in active_participants:
+            p.status = "in_battle"
+            p.current_sentence_index = 0
+
+        await db.commit()
+        return await RoomService.get_room_by_code(db, room_code)
+
+    @staticmethod
+    async def leave_room(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+    ) -> dict[str, str | bool]:
+        """
+        Handles user leaving the room.
+        Crucial: If HOST leaves, room is CANCELLED immediately to prevent ghost rooms!
+        """
+        code = room_code.strip().upper()
+        room = await RoomService.get_room_by_code(db, code)
+
+        participant = next((p for p in room.participants if p.user_id == user.id), None)
+        if not participant:
+            return {"success": True, "message": "Bạn không ở trong phòng này."}
+
+        # If Host leaves -> CANCEL ROOM
+        if room.host_id == user.id:
+            room.status = "cancelled"
+            for p in room.participants:
+                p.status = "left"
+            await db.commit()
+
+            # Clean Redis keys
+            try:
+                redis = await get_redis()
+                await redis.delete(f"room:host:{code}")
+                await redis.delete(f"room:heartbeat:{code}:{user.id}")
+            except Exception:
+                pass
+
+            return {
+                "success": True,
+                "room_cancelled": True,
+                "message": "Chủ phòng đã rời phòng. Phòng đấu đã bị hủy bỏ.",
+            }
+
+        # Normal player leaves
+        participant.status = "left"
+        participant.is_ready = False
+
+        # If all participants have left, cancel room
+        remaining = [p for p in room.participants if p.status in ("joined", "ready", "in_battle") and p.user_id != user.id]
+        if len(remaining) == 0:
+            room.status = "cancelled"
+
+        await db.commit()
+
+        try:
+            redis = await get_redis()
+            await redis.delete(f"room:heartbeat:{code}:{user.id}")
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "room_cancelled": len(remaining) == 0,
+            "message": "Bạn đã rời khỏi phòng đấu.",
+        }
+
+    @staticmethod
+    async def record_heartbeat(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+    ) -> bool:
+        """Records active presence in Redis."""
+        code = room_code.strip().upper()
+        try:
+            redis = await get_redis()
+            await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def build_room_detail_response(room: Room) -> RoomDetailResponse:
+        """Converts SQLAlchemy Room model into typed RoomDetailResponse."""
+        participant_infos = []
+        for p in room.participants:
+            if p.status == "left":
+                continue
+            u = p.user
+            participant_infos.append(
+                ParticipantInfo(
+                    id=p.id,
+                    user_id=p.user_id,
+                    username=u.username if u else None,
+                    display_name=u.display_name if u else None,
+                    avatar_url=u.avatar_url if u else None,
+                    avatar_initials=u.avatar_initials if u else "U",
+                    tier=u.tier if u else "free",
+                    is_pro=u.is_pro if u else False,
+                    role=p.role,
+                    is_ready=p.is_ready,
+                    current_sentence_index=p.current_sentence_index,
+                    status=p.status,
+                    joined_at=p.joined_at,
+                )
+            )
+
+        exam_summary = None
+        if room.exam:
+            exam_summary = ExamSummary.model_validate(room.exam)
+
+        return RoomDetailResponse(
+            id=room.id,
+            room_code=room.room_code,
+            name=room.name,
+            host_id=room.host_id,
+            exam_id=room.exam_id,
+            sentence_count=room.sentence_count,
+            max_players=room.max_players,
+            has_password=room.has_password,
+            status=room.status,
+            time_per_sentence_sec=room.time_per_sentence_sec,
+            started_at=room.started_at,
+            finished_at=room.finished_at,
+            created_at=room.created_at,
+            participants=participant_infos,
+            exam=exam_summary,
+        )

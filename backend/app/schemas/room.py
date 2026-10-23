@@ -1,0 +1,74 @@
+import uuid
+import datetime
+from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.exam import ExamSummary
+
+class CreateRoomRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=100, description="Tên phòng đấu")
+    exam_id: uuid.UUID | None = Field(default=None, description="Chọn bài văn cụ thể (nếu có)")
+    topic: str | None = Field(default=None, description="Chủ đề nếu random")
+    difficulty: str | None = Field(default=None, description="Độ khó nếu random")
+    sentence_count: int | None = Field(default=None, ge=3, le=20, description="Số câu mong muốn nếu random")
+    password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
+    max_players: int = Field(default=2, ge=2, le=10, description="Số người tối đa (chỉ Pro mới được > 2)")
+    time_per_sentence_sec: int = Field(default=120, ge=30, le=300, description="Thời gian làm mỗi câu (giây)")
+
+class JoinRoomRequest(BaseModel):
+    room_code: str = Field(min_length=6, max_length=6, description="Mã phòng 6 ký tự")
+    password: str | None = Field(default=None, description="Mật khẩu nếu phòng yêu cầu")
+
+class ReadyRoomRequest(BaseModel):
+    is_ready: bool = Field(description="Trạng thái sẵn sàng")
+
+class ParticipantInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    username: str | None = None
+    display_name: str | None = None
+    avatar_url: str | None = None
+    avatar_initials: str
+    tier: str = "free"
+    is_pro: bool = False
+    role: str # host, player, spectator
+    is_ready: bool
+    current_sentence_index: int
+    status: str
+    joined_at: datetime.datetime
+
+class RoomSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    room_code: str
+    name: str
+    host_id: uuid.UUID
+    host_name: str
+    topic: str | None = None
+    difficulty: str | None = None
+    sentence_count: int
+    max_players: int
+    current_players: int
+    has_password: bool
+    status: str
+    created_at: datetime.datetime
+
+class RoomDetailResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    room_code: str
+    name: str
+    host_id: uuid.UUID
+    exam_id: uuid.UUID | None = None
+    sentence_count: int
+    max_players: int
+    has_password: bool
+    status: str
+    time_per_sentence_sec: int
+    started_at: datetime.datetime | None = None
+    finished_at: datetime.datetime | None = None
+    created_at: datetime.datetime
+    participants: list[ParticipantInfo] = Field(default_factory=list)
+    exam: ExamSummary | None = None
