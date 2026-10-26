@@ -318,11 +318,10 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                         <div
                                             key={p.id}
                                             onClick={() => setSelectedPlanId(p.id)}
-                                            className={`relative p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                                                isSelected
+                                            className={`relative p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${isSelected
                                                     ? "border-amber-500 bg-amber-50/40 shadow-md ring-2 ring-amber-400/20"
                                                     : "border-gray-200 bg-white hover:border-amber-300 hover:bg-gray-50/50"
-                                            }`}
+                                                }`}
                                         >
                                             {/* Badge for Popular or Best Value */}
                                             {p.is_popular && (
@@ -342,13 +341,12 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                                         {p.name}
                                                     </span>
                                                     <div
-                                                        className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                                            isSelected
+                                                        className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected
                                                                 ? "border-amber-600 bg-amber-500 text-white"
                                                                 : "border-gray-300"
-                                                        }`}
+                                                            }`}
                                                     >
-                                                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                                                        {isSelected && <Check className="w-3 h-3 stroke-3" />}
                                                     </div>
                                                 </div>
 
@@ -391,11 +389,10 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                                         e.stopPropagation();
                                                         setSelectedPlanId(p.id);
                                                     }}
-                                                    className={`w-full py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                                                        isSelected
+                                                    className={`w-full py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isSelected
                                                             ? "bg-amber-500 text-white"
                                                             : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {isSelected ? "Đang chọn" : "Chọn gói này"}
                                                 </button>

@@ -323,7 +323,6 @@ class AuthService:
         google_id = id_info.get("sub")
         email = (id_info.get("email") or "").lower().strip()
         full_name = id_info.get("name")
-        avatar_url = id_info.get("picture")
 
         if not email or not google_id:
             raise HTTPException(
@@ -345,8 +344,9 @@ class AuthService:
                 user.google_id = google_id
                 if not user.display_name and full_name:
                     user.display_name = full_name
-                if not user.avatar_url:
-                    user.avatar_url = avatar_url or get_random_default_avatar()
+                # Use random default animal avatar instead of Google's avatar
+                if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
+                    user.avatar_url = get_random_default_avatar()
                 user.is_active = True
                 await self.db.commit()
                 await self.db.refresh(user)
@@ -357,13 +357,19 @@ class AuthService:
                 display_name=full_name or email.split('@')[0],
                 email=email,
                 google_id=google_id,
-                avatar_url=avatar_url or get_random_default_avatar(),
+                avatar_url=get_random_default_avatar(),
                 is_active=True,
                 hashed_password=None,
             )
             self.db.add(user)
             await self.db.commit()
             await self.db.refresh(user)
+        else:
+            # Replace Google avatar if present with a random default avatar
+            if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
+                user.avatar_url = get_random_default_avatar()
+                await self.db.commit()
+                await self.db.refresh(user)
 
         if not user.is_active:
             raise HTTPException(

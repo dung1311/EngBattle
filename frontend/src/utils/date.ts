@@ -42,9 +42,15 @@ export interface DateValidationResult {
  * - Valid day (1-31), month (1-12), year (1900 to current year)
  * - Leap year and days-per-month verification
  */
-export const validateDdMmYyyy = (value: string): DateValidationResult => {
+export const validateDdMmYyyy = (value: string, isRequired: boolean = false): DateValidationResult => {
     const trimmed = value.trim();
     if (!trimmed) {
+        if (isRequired) {
+            return {
+                isValid: false,
+                error: "Vui lòng nhập ngày sinh theo định dạng dd/mm/yyyy.",
+            };
+        }
         return { isValid: true };
     }
 
@@ -61,7 +67,8 @@ export const validateDdMmYyyy = (value: string): DateValidationResult => {
     const d = parseInt(dStr, 10);
     const m = parseInt(mStr, 10);
     const y = parseInt(yStr, 10);
-    const currentYear = new Date().getFullYear();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
     const testDate = new Date(y, m - 1, d);
     const isCalendarValid =
@@ -69,10 +76,17 @@ export const validateDdMmYyyy = (value: string): DateValidationResult => {
         testDate.getMonth() === m - 1 &&
         testDate.getDate() === d;
 
-    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || y > currentYear || !isCalendarValid) {
+    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || !isCalendarValid) {
         return {
             isValid: false,
             error: "Ngày sinh không hợp lệ. Vui lòng kiểm tra lại ngày, tháng và năm.",
+        };
+    }
+
+    if (testDate > today) {
+        return {
+            isValid: false,
+            error: "Ngày sinh không thể ở tương lai.",
         };
     }
 

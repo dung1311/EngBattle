@@ -264,11 +264,10 @@ export const AdminPaymentsTab: React.FC = () => {
             {/* Notification Alert */}
             {actionMsg && (
                 <div
-                    className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between ${
-                        actionMsg.type === "success"
-                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                            : "bg-rose-50 border-rose-200 text-rose-800"
-                    }`}
+                    className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between ${actionMsg.type === "success"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                        : "bg-rose-50 border-rose-200 text-rose-800"
+                        }`}
                 >
                     <div className="flex items-center gap-2">
                         {actionMsg.type === "success" ? (
@@ -324,11 +323,10 @@ export const AdminPaymentsTab: React.FC = () => {
                                     setStatusFilter(tab.id);
                                     setPage(1);
                                 }}
-                                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                                    statusFilter === tab.id
-                                        ? "bg-white text-gray-900 shadow-xs font-bold"
-                                        : "hover:text-gray-900"
-                                }`}
+                                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${statusFilter === tab.id
+                                    ? "bg-white text-gray-900 shadow-xs font-bold"
+                                    : "hover:text-gray-900"
+                                    }`}
                             >
                                 {tab.label}
                             </button>
@@ -392,10 +390,10 @@ export const AdminPaymentsTab: React.FC = () => {
 
                                             {/* User Info */}
                                             <td className="py-3.5 px-4">
-                                                <div className="font-semibold text-gray-900 truncate max-w-[160px]">
+                                                <div className="font-semibold text-gray-900 truncate max-w-40">
                                                     {order.user_display_name || "Chưa đặt tên"}
                                                 </div>
-                                                <div className="text-[11px] text-gray-500 truncate max-w-[160px]">
+                                                <div className="text-[11px] text-gray-500 truncate max-w-40">
                                                     {order.user_email}
                                                 </div>
                                             </td>
@@ -482,7 +480,7 @@ export const AdminPaymentsTab: React.FC = () => {
                                                             onClick={() => handleApprove(order)}
                                                             className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-2xs hover:shadow-xs transition-all cursor-pointer flex items-center gap-1 disabled:opacity-50"
                                                         >
-                                                            <Check className="w-3 h-3 stroke-[3]" />
+                                                            <Check className="w-3 h-3 stroke-3" />
                                                             <span>Duyệt PRO</span>
                                                         </button>
 

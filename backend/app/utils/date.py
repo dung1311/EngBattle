@@ -33,17 +33,23 @@ def parse_dd_mm_yyyy(v: Any) -> datetime.date | None:
         v = v.strip()
         if not v:
             return None
+        parsed_date: datetime.date | None = None
         if "/" in v:
             try:
-                return datetime.datetime.strptime(v, "%d/%m/%Y").date()
+                parsed_date = datetime.datetime.strptime(v, "%d/%m/%Y").date()
             except ValueError:
                 raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
         elif "-" in v:
             try:
-                return datetime.date.fromisoformat(v)
+                parsed_date = datetime.date.fromisoformat(v)
             except ValueError:
                 raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
-        raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
+        else:
+            raise ValueError("Ngày sinh phải theo định dạng dd/mm/yyyy (ví dụ: 15/08/2000).")
+
+        if parsed_date and parsed_date > datetime.date.today():
+            raise ValueError("Ngày sinh không thể ở tương lai.")
+        return parsed_date
     return v
 
 def format_dd_mm_yyyy(d: datetime.date | None) -> str | None:

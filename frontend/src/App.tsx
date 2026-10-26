@@ -126,6 +126,17 @@ export default function App() {
     const openHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const closeHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+    // Mandatory profile completion check (display_name, gender, birth_date)
+    const isProfileIncomplete = Boolean(
+        currentUser && (!currentUser.gender || !currentUser.birth_date || !currentUser.display_name?.trim())
+    );
+
+    useEffect(() => {
+        if (isProfileIncomplete) {
+            setIsProfileSettingsOpen(true);
+        }
+    }, [isProfileIncomplete]);
+
     const handleMouseEnterProfile = () => {
         // Clear pending close timer
         if (closeHoverTimeoutRef.current) {
@@ -457,11 +468,17 @@ export default function App() {
                 {/* Profile Settings Modal */}
                 {currentUser && (
                     <ProfileSettingsModal
-                        isOpen={isProfileSettingsOpen}
-                        onClose={() => setIsProfileSettingsOpen(false)}
+                        isOpen={isProfileSettingsOpen || isProfileIncomplete}
+                        onClose={() => {
+                            if (!isProfileIncomplete) {
+                                setIsProfileSettingsOpen(false);
+                            }
+                        }}
                         user={currentUser}
+                        isMandatory={isProfileIncomplete}
                         onUpdateComplete={(updated) => {
                             setCurrentUser(updated);
+                            setIsProfileSettingsOpen(false);
                         }}
                     />
                 )}
