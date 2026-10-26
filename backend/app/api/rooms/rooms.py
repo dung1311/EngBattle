@@ -8,6 +8,8 @@ from app.schemas.room import (
     CreateRoomRequest,
     JoinRoomRequest,
     ReadyRoomRequest,
+    KickPlayerRequest,
+    UpdateRoomPrivacyRequest,
     RoomSummaryResponse,
     RoomDetailResponse,
 )
@@ -105,6 +107,30 @@ async def leave_room(
     """
     return await RoomService.leave_room(db, current_user, room_code)
 
+@room_router.post("/{room_code}/kick", response_model=RoomDetailResponse)
+async def kick_player(
+    room_code: str,
+    payload: KickPlayerRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Host kicks a participant from the waiting room."""
+    room = await RoomService.kick_player(
+        db, current_user, room_code, payload.target_user_id
+    )
+    return RoomService.build_room_detail_response(room)
+
+@room_router.patch("/{room_code}/privacy", response_model=RoomDetailResponse)
+async def update_room_privacy(
+    room_code: str,
+    payload: UpdateRoomPrivacyRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Host updates room privacy (switch between Public and Private with password)."""
+    room = await RoomService.update_room_privacy(db, current_user, room_code, payload)
+    return RoomService.build_room_detail_response(room)
+
 @room_router.post("/{room_code}/heartbeat")
 async def room_heartbeat(
     room_code: str,
@@ -114,3 +140,4 @@ async def room_heartbeat(
     """Heartbeat ping to refresh presence and prevent ghost rooms."""
     alive = await RoomService.record_heartbeat(db, current_user, room_code)
     return {"alive": alive}
+

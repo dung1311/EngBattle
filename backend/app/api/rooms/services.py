@@ -1,7 +1,8 @@
+import uuid
 import secrets
 import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, delete
 
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
@@ -15,6 +16,7 @@ from app.models.exam import Exam
 from app.schemas.room import (
     CreateRoomRequest,
     JoinRoomRequest,
+    UpdateRoomPrivacyRequest,
     ParticipantInfo,
     RoomSummaryResponse,
     RoomDetailResponse,
@@ -50,7 +52,7 @@ class RoomService:
         now = datetime.datetime.now(datetime.timezone.utc)
         stale_threshold_waiting = now - datetime.timedelta(minutes=15)
 
-        # 1. Stale waiting rooms
+        # 1. Stale waiting rooms that never started -> DELETE to save DB storage
         waiting_stmt = select(Room).where(
             Room.status == "waiting",
             Room.created_at < stale_threshold_waiting,
@@ -60,10 +62,20 @@ class RoomService:
 
         cancelled_count = 0
         for r in stale_waiting:
-            r.status = "cancelled"
+            await db.delete(r)
             cancelled_count += 1
 
-        # 2. Abandoned in_progress rooms
+        # Also purge any legacy cancelled rooms that never started
+        legacy_cancelled_stmt = select(Room).where(
+            Room.status == "cancelled",
+            Room.started_at.is_(None),
+        )
+        legacy_res = await db.execute(legacy_cancelled_stmt)
+        for r in legacy_res.scalars().all():
+            await db.delete(r)
+            cancelled_count += 1
+
+        # 2. Abandoned in_progress rooms (actual matches that started)
         in_progress_stmt = select(Room).where(
             Room.status == "in_progress",
             Room.started_at.is_not(None),
@@ -282,11 +294,23 @@ class RoomService:
         # Check if user is already in the room
         existing = next((p for p in room.participants if p.user_id == user.id), None)
         if existing:
-            if existing.status == "left":
+            if existing.status in ("left", "kicked"):
+                if len(active_participants) >= room.max_players:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Phòng đấu đã đủ số lượng người chơi.",
+                    )
                 await check_user_match_quota(user)
                 existing.status = "joined"
                 existing.is_ready = False
                 await db.commit()
+
+                # Set Redis presence
+                try:
+                    redis = await get_redis()
+                    await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+                except Exception:
+                    pass
             return await RoomService.get_room_by_code(db, code)
 
         # New participant: verify daily match quota
@@ -430,12 +454,17 @@ class RoomService:
         if not participant:
             return {"success": True, "message": "Bạn không ở trong phòng này."}
 
-        # If Host leaves -> CANCEL ROOM
+        # If Host leaves -> CANCEL or DELETE ROOM
         if room.host_id == user.id:
-            room.status = "cancelled"
-            for p in room.participants:
-                p.status = "left"
-            await db.commit()
+            # If match never started, DELETE room completely to avoid bloated database!
+            if room.started_at is None:
+                await db.delete(room)
+                await db.commit()
+            else:
+                room.status = "cancelled"
+                for p in room.participants:
+                    p.status = "left"
+                await db.commit()
 
             # Clean Redis keys
             try:
@@ -455,10 +484,13 @@ class RoomService:
         participant.status = "left"
         participant.is_ready = False
 
-        # If all participants have left, cancel room
+        # If all participants have left, cancel or delete room
         remaining = [p for p in room.participants if p.status in ("joined", "ready", "in_battle") and p.user_id != user.id]
         if len(remaining) == 0:
-            room.status = "cancelled"
+            if room.started_at is None:
+                await db.delete(room)
+            else:
+                room.status = "cancelled"
 
         await db.commit()
 
@@ -473,6 +505,95 @@ class RoomService:
             "room_cancelled": len(remaining) == 0,
             "message": "Bạn đã rời khỏi phòng đấu.",
         }
+
+    @staticmethod
+    async def kick_player(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+        target_user_id: uuid.UUID,
+    ) -> Room:
+        code = room_code.strip().upper()
+        room = await RoomService.get_room_by_code(db, code)
+
+        if room.host_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ chủ phòng mới có quyền mời người chơi khác ra khỏi phòng.",
+            )
+
+        if room.status != "waiting":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chỉ có thể mời người chơi ra khi phòng đang ở trạng thái chờ.",
+            )
+
+        if target_user_id == user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chủ phòng không thể tự mời chính mình ra khỏi phòng.",
+            )
+
+        participant = next(
+            (p for p in room.participants if p.user_id == target_user_id and p.status in ("joined", "ready")),
+            None,
+        )
+        if not participant:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy người chơi này trong phòng hoặc người chơi đã rời đi.",
+            )
+
+        participant.status = "kicked"
+        participant.is_ready = False
+        await db.commit()
+
+        # Delete Redis heartbeat for kicked user
+        try:
+            redis = await get_redis()
+            await redis.delete(f"room:heartbeat:{code}:{target_user_id}")
+        except Exception:
+            pass
+
+        return await RoomService.get_room_by_code(db, code)
+
+    @staticmethod
+    async def update_room_privacy(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+        payload: UpdateRoomPrivacyRequest,
+    ) -> Room:
+        code = room_code.strip().upper()
+        room = await RoomService.get_room_by_code(db, code)
+
+        if room.host_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ chủ phòng mới có quyền thay đổi quyền riêng tư của phòng.",
+            )
+
+        if room.status != "waiting":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chỉ có thể thay đổi quyền riêng tư khi phòng đang ở trạng thái chờ.",
+            )
+
+        if payload.has_password:
+            if not payload.password or not payload.password.strip():
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Vui lòng nhập mật khẩu cho phòng riêng tư.",
+                )
+            room.has_password = True
+            room.password_hash = hash_password(payload.password.strip())
+        else:
+            room.has_password = False
+            room.password_hash = None
+
+        await db.commit()
+        return await RoomService.get_room_by_code(db, code)
+
 
     @staticmethod
     async def record_heartbeat(

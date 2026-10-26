@@ -20,6 +20,14 @@ class JoinRoomRequest(BaseModel):
 class ReadyRoomRequest(BaseModel):
     is_ready: bool = Field(description="Trạng thái sẵn sàng")
 
+class KickPlayerRequest(BaseModel):
+    target_user_id: uuid.UUID = Field(description="ID người chơi cần kick khỏi phòng")
+
+class UpdateRoomPrivacyRequest(BaseModel):
+    has_password: bool = Field(description="Bật/tắt yêu cầu mật khẩu")
+    password: str | None = Field(default=None, max_length=50, description="Mật khẩu mới nếu has_password=True")
+
+
 class ParticipantInfo(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

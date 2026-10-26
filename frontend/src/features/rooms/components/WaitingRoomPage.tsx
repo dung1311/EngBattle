@@ -12,9 +12,14 @@ import {
     ArrowRight,
     Users,
     AlertTriangle,
+    UserX,
+    Settings2,
+    Eye,
+    EyeOff,
+    KeyRound,
 } from "lucide-react";
 import type { User } from "../../../types/user";
-import type { RoomDetail } from "../types";
+import type { RoomDetail, ParticipantInfo } from "../types";
 import { roomApi } from "../api/roomApi";
 import { DEFAULT_AVATARS } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
@@ -39,6 +44,18 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
     const [isCancelModalOpen, setIsCancelModalOpen] = useState<boolean>(false);
     const [copiedCode, setCopiedCode] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+
+    // Kick participant state
+    const [kickingParticipant, setKickingParticipant] = useState<ParticipantInfo | null>(null);
+    const [isKicking, setIsKicking] = useState<boolean>(false);
+
+    // Privacy edit state
+    const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState<boolean>(false);
+    const [privacyHasPassword, setPrivacyHasPassword] = useState<boolean>(initialRoom.has_password);
+    const [privacyPassword, setPrivacyPassword] = useState<string>("");
+    const [showPassword, setShowPassword] = useState<boolean>(false);
+    const [isUpdatingPrivacy, setIsUpdatingPrivacy] = useState<boolean>(false);
+    const [privacyError, setPrivacyError] = useState<string | null>(null);
 
     const isHost = room.host_id === currentUser.id;
 
@@ -76,18 +93,26 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                 onStartBattle(latest);
                 return;
             }
+            // Check if current user was kicked
+            const myP = latest.participants?.find((p) => p.user_id === currentUser.id);
+            if (myP?.status === "kicked") {
+                onLeaveRoom("Bạn đã bị chủ phòng mời ra khỏi phòng đấu.");
+                return;
+            }
             setRoom(latest);
         } catch (err: unknown) {
             const errorMsg = getErrorMessage(err);
             if (
                 errorMsg.includes("đã bị hủy") ||
                 errorMsg.includes("không còn tồn tại") ||
-                errorMsg.includes("410")
+                errorMsg.includes("Không tìm thấy") ||
+                errorMsg.includes("410") ||
+                errorMsg.includes("404")
             ) {
                 onLeaveRoom("Phòng đấu này đã bị hủy hoặc không còn tồn tại.");
             }
         }
-    }, [room.room_code, onLeaveRoom, onStartBattle]);
+    }, [room.room_code, currentUser.id, onLeaveRoom, onStartBattle]);
 
     useEffect(() => {
         const interval = setInterval(fetchLatestRoom, 2500);
@@ -174,6 +199,46 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         }
     };
 
+    // Confirm Kick Player
+    const handleConfirmKick = async () => {
+        if (!kickingParticipant) return;
+        setIsKicking(true);
+        setError(null);
+        try {
+            const updated = await roomApi.kickPlayer(room.room_code, kickingParticipant.user_id);
+            setRoom(updated);
+            setKickingParticipant(null);
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setIsKicking(false);
+        }
+    };
+
+    // Save Privacy Changes
+    const handleSavePrivacy = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (privacyHasPassword && (!privacyPassword || !privacyPassword.trim())) {
+            setPrivacyError("Vui lòng nhập mật khẩu cho phòng riêng tư.");
+            return;
+        }
+        setIsUpdatingPrivacy(true);
+        setPrivacyError(null);
+        try {
+            const updated = await roomApi.updatePrivacy(room.room_code, {
+                has_password: privacyHasPassword,
+                password: privacyHasPassword ? privacyPassword.trim() : null,
+            });
+            setRoom(updated);
+            setIsPrivacyModalOpen(false);
+            setPrivacyPassword("");
+        } catch (err) {
+            setPrivacyError(getErrorMessage(err));
+        } finally {
+            setIsUpdatingPrivacy(false);
+        }
+    };
+
     return (
         <div className="flex-1 w-full flex flex-col bg-brand-canvas animate-fadeIn">
             {/* Main Waiting Room Content Container */}
@@ -205,7 +270,30 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                     {/* Row: Status, Room Code & Action Button */}
                     <div className="flex items-center gap-3 flex-wrap">
                         {/* Status Badge */}
-                        {room.has_password ? (
+                        {isHost ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPrivacyHasPassword(room.has_password);
+                                    setPrivacyPassword("");
+                                    setPrivacyError(null);
+                                    setIsPrivacyModalOpen(true);
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-xl font-semibold text-[12px] border shrink-0 transition-all cursor-pointer shadow-2xs group ${room.has_password
+                                    ? "bg-amber-50 hover:bg-amber-100/90 text-amber-800 border-amber-200/80"
+                                    : "bg-emerald-50 hover:bg-emerald-100/90 text-emerald-800 border-emerald-200/80"
+                                    }`}
+                                title="Nhấp để đổi quyền riêng tư phòng (Công khai / Riêng tư)"
+                            >
+                                {room.has_password ? (
+                                    <Lock className="w-3.5 h-3.5 text-amber-600" />
+                                ) : (
+                                    <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                                )}
+                                <span>{room.has_password ? "Riêng tư" : "Công khai"}</span>
+                                <Settings2 className="w-3 h-3 opacity-60 group-hover:opacity-100 ml-0.5 text-gray-500 transition-opacity" />
+                            </button>
+                        ) : room.has_password ? (
                             <span className="inline-flex items-center gap-1.5 px-3 h-10 rounded-xl font-semibold text-[12px] bg-amber-50 text-amber-800 border border-amber-200/80 shrink-0">
                                 <Lock className="w-3.5 h-3.5 text-amber-600" />
                                 <span>Riêng tư</span>
@@ -352,9 +440,23 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                                 </span>
                                             )}
 
-                                            <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                                                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                                                <span>Đã kết nối</span>
+                                            <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                                    <span>Đã kết nối</span>
+                                                </div>
+
+                                                {isHost && !isPlayerHost && !isMe && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setKickingParticipant(p)}
+                                                        title={`Mời ${p.display_name || "người chơi"} ra khỏi phòng`}
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200/80 transition-all cursor-pointer shadow-2xs"
+                                                    >
+                                                        <UserX className="w-3 h-3" />
+                                                        <span>Mời ra</span>
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
 
@@ -568,6 +670,212 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                 )}
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+            {/* Kick Player Confirmation Modal */}
+            {kickingParticipant && (
+                <div
+                    className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+                    onClick={() => !isKicking && setKickingParticipant(null)}
+                >
+                    <div
+                        className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-4 text-left animate-fadeIn"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+                            <UserX className="w-6 h-6 stroke-[2.2]" />
+                        </div>
+
+                        <div className="text-center space-y-2">
+                            <h3 className="text-[18px] font-bold text-gray-900">
+                                Mời người chơi ra khỏi phòng?
+                            </h3>
+                            <p className="text-[13.5px] text-gray-500 leading-relaxed">
+                                Bạn có chắc chắn muốn mời{" "}
+                                <strong className="text-gray-900 font-semibold">
+                                    {kickingParticipant.display_name || "người chơi này"}
+                                </strong>{" "}
+                                ra khỏi phòng chờ thi đấu?
+                            </p>
+                        </div>
+
+                        <div className="pt-2 flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setKickingParticipant(null)}
+                                disabled={isKicking}
+                                className="flex-1 h-10.5 rounded-xl border border-gray-300 text-gray-700 font-semibold text-[13px] hover:bg-gray-100 transition-colors cursor-pointer"
+                            >
+                                Hủy bỏ
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={handleConfirmKick}
+                                disabled={isKicking}
+                                className="flex-1 h-10.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                            >
+                                {isKicking ? (
+                                    <>
+                                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                        <span>Đang mời ra...</span>
+                                    </>
+                                ) : (
+                                    <span>Xác nhận mời ra</span>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Room Privacy Settings Modal */}
+            {isPrivacyModalOpen && (
+                <div
+                    className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+                    onClick={() => !isUpdatingPrivacy && setIsPrivacyModalOpen(false)}
+                >
+                    <div
+                        className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-5 text-left animate-fadeIn"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header */}
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-brand-blue flex items-center justify-center shrink-0">
+                                <KeyRound className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h3 className="text-[17px] font-bold text-gray-900">
+                                    Cài đặt quyền riêng tư phòng
+                                </h3>
+                                <p className="text-[12px] text-gray-500">
+                                    Mã phòng: <span className="font-mono font-bold text-brand-blue">{room.room_code}</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        {privacyError && (
+                            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-[12.5px]">
+                                {privacyError}
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSavePrivacy} className="space-y-4">
+                            {/* Privacy Options */}
+                            <div className="space-y-2.5">
+                                <label
+                                    onClick={() => setPrivacyHasPassword(false)}
+                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                        !privacyHasPassword
+                                            ? "border-emerald-500 bg-emerald-50/50 shadow-xs"
+                                            : "border-gray-200 hover:border-gray-300 bg-white"
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="privacy_type"
+                                        checked={!privacyHasPassword}
+                                        onChange={() => setPrivacyHasPassword(false)}
+                                        className="mt-1 text-emerald-600 focus:ring-emerald-500"
+                                    />
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5 font-bold text-[13.5px] text-gray-900">
+                                            <Globe className="w-4 h-4 text-emerald-600" />
+                                            <span>Công khai</span>
+                                        </div>
+                                        <p className="text-[12px] text-gray-500 mt-0.5">
+                                            Bất kỳ ai có mã phòng đều có thể tham gia trực tiếp mà không cần mật khẩu.
+                                        </p>
+                                    </div>
+                                </label>
+
+                                <label
+                                    onClick={() => setPrivacyHasPassword(true)}
+                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                        privacyHasPassword
+                                            ? "border-amber-500 bg-amber-50/50 shadow-xs"
+                                            : "border-gray-200 hover:border-gray-300 bg-white"
+                                    }`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="privacy_type"
+                                        checked={privacyHasPassword}
+                                        onChange={() => setPrivacyHasPassword(true)}
+                                        className="mt-1 text-amber-600 focus:ring-amber-500"
+                                    />
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5 font-bold text-[13.5px] text-gray-900">
+                                            <Lock className="w-4 h-4 text-amber-600" />
+                                            <span>Riêng tư (Có mật khẩu)</span>
+                                        </div>
+                                        <p className="text-[12px] text-gray-500 mt-0.5">
+                                            Yêu cầu người chơi nhập mật khẩu để tham gia phòng đấu.
+                                        </p>
+                                    </div>
+                                </label>
+                            </div>
+
+                            {/* Password input when Private is selected */}
+                            {privacyHasPassword && (
+                                <div className="space-y-1.5 pt-1 animate-fadeIn">
+                                    <label className="text-[12.5px] font-semibold text-gray-700">
+                                        Mật khẩu phòng:
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type={showPassword ? "text" : "password"}
+                                            value={privacyPassword}
+                                            onChange={(e) => setPrivacyPassword(e.target.value)}
+                                            placeholder="Nhập mật khẩu (ví dụ: 123456)"
+                                            maxLength={50}
+                                            className="w-full h-10.5 pl-3.5 pr-10 rounded-xl border border-gray-300 focus:border-brand-blue focus:ring-2 focus:ring-blue-100 text-[13.5px] transition-all outline-hidden"
+                                            autoFocus
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                                            title={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                                        >
+                                            {showPassword ? (
+                                                <EyeOff className="w-4 h-4" />
+                                            ) : (
+                                                <Eye className="w-4 h-4" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Actions */}
+                            <div className="pt-2 flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPrivacyModalOpen(false)}
+                                    disabled={isUpdatingPrivacy}
+                                    className="flex-1 h-10.5 rounded-xl border border-gray-300 text-gray-700 font-semibold text-[13px] hover:bg-gray-100 transition-colors cursor-pointer"
+                                >
+                                    Hủy bỏ
+                                </button>
+
+                                <button
+                                    type="submit"
+                                    disabled={isUpdatingPrivacy}
+                                    className="flex-1 h-10.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white font-semibold text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                                >
+                                    {isUpdatingPrivacy ? (
+                                        <>
+                                            <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                            <span>Đang lưu...</span>
+                                        </>
+                                    ) : (
+                                        <span>Lưu thay đổi</span>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

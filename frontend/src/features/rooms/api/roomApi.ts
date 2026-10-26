@@ -81,6 +81,31 @@ export const roomApi = {
     },
 
     /**
+     * Host kicks a player from waiting room.
+     */
+    kickPlayer: async (roomCode: string, targetUserId: string): Promise<RoomDetail> => {
+        const response = await apiClient.post<RoomDetail>(
+            `/rooms/${roomCode.toUpperCase()}/kick`,
+            { target_user_id: targetUserId }
+        );
+        return response.data;
+    },
+
+    /**
+     * Host updates room privacy (switch between Public and Private with password).
+     */
+    updatePrivacy: async (
+        roomCode: string,
+        payload: { has_password: boolean; password?: string | null }
+    ): Promise<RoomDetail> => {
+        const response = await apiClient.patch<RoomDetail>(
+            `/rooms/${roomCode.toUpperCase()}/privacy`,
+            payload
+        );
+        return response.data;
+    },
+
+    /**
      * Fetch list of available exam topics.
      */
     getTopics: async (): Promise<RoomTopic[]> => {
