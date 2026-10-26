@@ -26,6 +26,10 @@ const TAB_METADATA: Record<AdminTab, { title: string; subtitle: string }> = {
         title: "AI Exam Studio",
         subtitle: "Biên soạn đề thi dịch thuật tự động theo bài văn ngữ cảnh",
     },
+    payments: {
+        title: "Quản lý Đơn Thanh Toán & Nâng Cấp PRO",
+        subtitle: "Đối soát chuyển khoản VietQR, duyệt nâng cấp tài khoản và cấu hình ngân hàng",
+    },
     "ai-settings": {
         title: "Cấu hình AI & Keys",
         subtitle: "Quản lý mô hình Gemini, danh sách khóa API và trung tâm chấm bù",

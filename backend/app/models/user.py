@@ -1,11 +1,15 @@
 import uuid
 from datetime import date, datetime, timezone
+from typing import TYPE_CHECKING
 from uuid6 import uuid7
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy import String, Boolean, Date, DateTime
 
 from .base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from .payment import PaymentOrder
 
 class User(Base, TimestampMixin):
     __tablename__ = "users"
@@ -75,6 +79,13 @@ class User(Base, TimestampMixin):
     tier_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True
+    )
+
+    payments: Mapped[list["PaymentOrder"]] = relationship(
+        "PaymentOrder",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="PaymentOrder.created_at.desc()"
     )
 
     @property

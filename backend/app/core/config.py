@@ -40,6 +40,8 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://localhost:3000",
         "http://127.0.0.1:5173",
+        "https://engbattle.site",
+        "https://www.engbattle.site",
     ]
 
     # JWT
@@ -69,6 +71,15 @@ class Settings(BaseSettings):
     cloudinary_api_key: str = ""
     cloudinary_api_secret: str = ""
     cloudinary_folder: str = "EngBattle"
+
+    # VietQR Payment
+    vietqr_client_id: str = ""
+    vietqr_api_key: str = ""
+    vietqr_bank_bin: str = ""
+    vietqr_bank_name: str = ""
+    vietqr_account_no: str = ""
+    vietqr_account_name: str = ""
+    vietqr_template: str = "compact2"
 
     model_config = SettingsConfigDict(
         env_file=".env",

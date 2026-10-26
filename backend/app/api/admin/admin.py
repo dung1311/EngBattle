@@ -28,6 +28,14 @@ from app.ai.schemas import (
     UpdateUserTierPayload,
     AdminRoomListResponse,
 )
+from app.models.payment import PaymentOrder
+from app.services.vietqr import VietQRService
+from app.schemas.payment import (
+    AdminPaymentOrderItem,
+    AdminPaymentOrderListResponse,
+    AdminVietQRConfigPayload,
+    AdminVietQRConfigResponse,
+)
 from app.ai.services import AISettingsService, AIExamGeneratorService
 from app.api.battles.services import BattleService
 
@@ -507,4 +515,195 @@ async def list_rooms(
         limit=limit,
         items=items,
     )
+
+
+# ------------------------------------------------------------------------------
+# Payment Orders Management
+# ------------------------------------------------------------------------------
+@admin_router.get("/payments/orders", response_model=AdminPaymentOrderListResponse)
+async def list_payment_orders(
+    page: int = 1,
+    limit: int = 20,
+    search: str | None = None,
+    status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminPaymentOrderListResponse:
+    query = select(PaymentOrder).options(selectinload(PaymentOrder.user))
+    count_query = select(func.count(PaymentOrder.id))
+
+    if status and status.strip():
+        query = query.where(PaymentOrder.status == status.strip())
+        count_query = count_query.where(PaymentOrder.status == status.strip())
+
+    if search and search.strip():
+        term = f"%{search.strip().lower()}%"
+        query = query.join(PaymentOrder.user).where(
+            or_(
+                func.lower(PaymentOrder.order_code).like(term),
+                func.lower(User.email).like(term),
+                func.lower(User.display_name).like(term),
+            )
+        )
+        count_query = count_query.join(PaymentOrder.user).where(
+            or_(
+                func.lower(PaymentOrder.order_code).like(term),
+                func.lower(User.email).like(term),
+                func.lower(User.display_name).like(term),
+            )
+        )
+
+    total_res = await db.execute(count_query)
+    total = total_res.scalar() or 0
+
+    offset = max(0, (page - 1) * limit)
+    query = query.order_by(PaymentOrder.created_at.desc()).offset(offset).limit(limit)
+    res = await db.execute(query)
+    orders = res.scalars().all()
+
+    items = [
+        AdminPaymentOrderItem(
+            id=str(o.id),
+            order_code=o.order_code,
+            user_id=str(o.user_id),
+            user_email=o.user.email if o.user else "",
+            user_display_name=o.user.display_name if o.user else None,
+            plan_id=o.plan_id,
+            plan_name=o.plan_name,
+            duration_days=o.duration_days,
+            amount=o.amount,
+            bank_account_no=o.bank_account_no,
+            transfer_content=o.transfer_content,
+            status=o.status,
+            expires_at=o.expires_at.isoformat(),
+            completed_at=o.completed_at.isoformat() if o.completed_at else None,
+            created_at=o.created_at.isoformat(),
+        )
+        for o in orders
+    ]
+
+    return AdminPaymentOrderListResponse(
+        total=total,
+        page=page,
+        limit=limit,
+        items=items,
+    )
+
+
+@admin_router.post("/payments/orders/{order_id}/approve", response_model=dict)
+async def approve_payment_order(
+    order_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    stmt = select(PaymentOrder).options(selectinload(PaymentOrder.user)).where(PaymentOrder.id == order_id)
+    res = await db.execute(stmt)
+    order = res.scalar_one_or_none()
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn hàng.",
+        )
+
+    if order.status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Đơn hàng này đã được phê duyệt trước đó.",
+        )
+
+    now = datetime.now(timezone.utc)
+    order.status = "completed"
+    order.completed_at = now
+
+    user = order.user
+    if user:
+        user.tier = "pro"
+        if user.tier_expires_at and user.tier_expires_at > now:
+            user.tier_expires_at = user.tier_expires_at + timedelta(days=order.duration_days)
+        else:
+            user.tier_expires_at = now + timedelta(days=order.duration_days)
+
+    await db.commit()
+
+    return {
+        "success": True,
+        "order_code": order.order_code,
+        "status": order.status,
+        "plan_name": order.plan_name,
+        "user_email": user.email if user else None,
+        "tier_expires_at": user.tier_expires_at.isoformat() if user and user.tier_expires_at else None,
+        "message": f"Đã duyệt đơn {order.order_code} và kích hoạt gói {order.plan_name} thành công!",
+    }
+
+
+@admin_router.post("/payments/orders/{order_id}/cancel", response_model=dict)
+async def cancel_payment_order(
+    order_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    stmt = select(PaymentOrder).where(PaymentOrder.id == order_id)
+    res = await db.execute(stmt)
+    order = res.scalar_one_or_none()
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn hàng.",
+        )
+
+    order.status = "cancelled"
+    await db.commit()
+
+    return {
+        "success": True,
+        "order_code": order.order_code,
+        "status": order.status,
+        "message": f"Đã hủy đơn hàng {order.order_code}.",
+    }
+
+
+@admin_router.get("/payments/vietqr-settings", response_model=AdminVietQRConfigResponse)
+async def get_vietqr_settings(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminVietQRConfigResponse:
+    cfg = await VietQRService.get_config(db)
+    client_id = cfg.get("client_id", "")
+    api_key = cfg.get("api_key", "")
+
+    client_id_masked = f"{client_id[:4]}***{client_id[-4:]}" if len(client_id) > 8 else ("***" if client_id else "")
+    api_key_masked = f"{api_key[:4]}***{api_key[-4:]}" if len(api_key) > 8 else ("***" if api_key else "")
+
+    return AdminVietQRConfigResponse(
+        client_id_masked=client_id_masked,
+        api_key_masked=api_key_masked,
+        bank_bin=cfg.get("bank_bin", "970422"),
+        bank_name=cfg.get("bank_name", "MBBank"),
+        account_no=cfg.get("account_no", ""),
+        account_name=cfg.get("account_name", ""),
+        template=cfg.get("template", "compact2"),
+    )
+
+
+@admin_router.put("/payments/vietqr-settings", response_model=AdminVietQRConfigResponse)
+async def update_vietqr_settings(
+    payload: AdminVietQRConfigPayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminVietQRConfigResponse:
+    current_cfg = await VietQRService.get_config(db)
+    new_cfg = {
+        "bank_bin": payload.bank_bin.strip(),
+        "bank_name": payload.bank_name.strip(),
+        "account_no": payload.account_no.strip(),
+        "account_name": payload.account_name.strip().upper(),
+        "template": payload.template or "compact2",
+        "client_id": payload.client_id.strip() if payload.client_id is not None else current_cfg.get("client_id", ""),
+        "api_key": payload.api_key.strip() if payload.api_key is not None else current_cfg.get("api_key", ""),
+    }
+    await VietQRService.save_config(db, new_cfg)
+    return await get_vietqr_settings(db, admin)
+
 

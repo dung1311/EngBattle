@@ -8,11 +8,12 @@ import {
     ArrowLeft,
     Shield,
     X,
+    CreditCard,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import { DEFAULT_AVATARS } from "../../../constants/avatars";
 
-export type AdminTab = "dashboard" | "users" | "battles" | "exam-studio" | "ai-settings";
+export type AdminTab = "dashboard" | "users" | "battles" | "exam-studio" | "payments" | "ai-settings";
 
 interface AdminSidebarProps {
     currentTab: AdminTab;
@@ -43,6 +44,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { id: "users", label: "Quản lý Người dùng", icon: Users },
         { id: "battles", label: "Quản lý Trận đấu", icon: Swords },
         { id: "exam-studio", label: "AI Exam Studio", icon: Sparkles },
+        { id: "payments", label: "Đơn Thanh Toán", icon: CreditCard },
         {
             id: "ai-settings",
             label: "Cấu hình AI & Keys",

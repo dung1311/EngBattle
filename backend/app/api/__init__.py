@@ -5,6 +5,7 @@ from .exams.exams import exam_router
 from .rooms.rooms import room_router
 from .battles.battles import battle_router
 from .admin.admin import admin_router
+from .payments.payments import payment_router
 
 __all__ = [
     "health_router",
@@ -14,6 +15,7 @@ __all__ = [
     "room_router",
     "battle_router",
     "admin_router",
+    "payment_router",
 ]
 
 

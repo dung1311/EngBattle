@@ -19,6 +19,7 @@ import {
 import { RoomListPage, WaitingRoomPage, roomApi } from "./features/rooms";
 import { BattlePage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
+import { UpgradeProModal } from "./features/subscription";
 import type { RoomDetail } from "./features/rooms";
 import type { User } from "./types/user";
 import type { UserQuotasResponse } from "./features/profile/types";
@@ -118,9 +119,10 @@ export default function App() {
         }
     };
 
-    // Profile modals
+    // Profile & Subscription modals
     const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
     const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState(false);
+    const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
     const openHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const closeHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -262,9 +264,10 @@ export default function App() {
         }
     };
 
-    // Upgrade to Pro (Admin manages pro accounts directly; placeholder for future payment flow)
+    // Upgrade to Pro (VietQR subscription modal)
     const handleUpgradePro = () => {
-        // Temporarily do nothing on click as requested
+        setIsProfileDropdownOpen(false);
+        setIsUpgradeModalOpen(true);
     };
 
     if (currentUser && isAdminView && currentUser.role === "admin") {
@@ -281,11 +284,23 @@ export default function App() {
             <Header
                 rightAction={
                     currentUser ? (
-                        <div
-                            className="relative flex items-center"
-                            onMouseEnter={handleMouseEnterProfile}
-                            onMouseLeave={handleMouseLeaveProfile}
-                        >
+                        <div className="flex items-center gap-2">
+                            {!currentUser.is_pro && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsUpgradeModalOpen(true)}
+                                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-950 bg-linear-to-r from-amber-400 via-amber-300 to-yellow-400 hover:from-amber-500 hover:to-yellow-500 rounded-xl shadow-xs hover:shadow-sm transition-all cursor-pointer border border-amber-300/80 mr-1"
+                                >
+                                    <Crown className="w-3.5 h-3.5 fill-amber-950" />
+                                    <span>Nâng cấp PRO</span>
+                                </button>
+                            )}
+
+                            <div
+                                className="relative flex items-center"
+                                onMouseEnter={handleMouseEnterProfile}
+                                onMouseLeave={handleMouseLeaveProfile}
+                            >
                             {/* Profile trigger button pushed right */}
                             <button
                                 type="button"
@@ -337,6 +352,7 @@ export default function App() {
                                 onLogout={handleLogout}
                                 onOpenAdmin={handleNavigateToAdmin}
                             />
+                        </div>
                         </div>
                     ) : null
                 }
@@ -446,6 +462,23 @@ export default function App() {
                         user={currentUser}
                         onUpdateComplete={(updated) => {
                             setCurrentUser(updated);
+                        }}
+                    />
+                )}
+
+                {/* Subscription Upgrade VietQR Modal */}
+                {currentUser && (
+                    <UpgradeProModal
+                        isOpen={isUpgradeModalOpen}
+                        onClose={() => setIsUpgradeModalOpen(false)}
+                        currentUser={currentUser}
+                        onUpgradeSuccess={(updatedUser) => {
+                            if (updatedUser) {
+                                setCurrentUser(updatedUser);
+                            } else {
+                                profileApi.getMe().then(setCurrentUser).catch(() => {});
+                                profileApi.getQuotas().then(setQuotas).catch(() => {});
+                            }
                         }}
                     />
                 )}

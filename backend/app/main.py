@@ -13,6 +13,7 @@ from app.api import (
     room_router,
     battle_router,
     admin_router,
+    payment_router,
 )
 
 logger = logging.getLogger("engbattle")
@@ -55,4 +56,5 @@ app.include_router(exam_router, prefix="/api")
 app.include_router(room_router, prefix="/api")
 app.include_router(battle_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
+app.include_router(payment_router, prefix="/api")
 
