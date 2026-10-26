@@ -22,6 +22,7 @@ interface RoomListPageProps {
     onEnterRoom?: (room: RoomDetail) => void;
     roomAlertMessage?: string | null;
     onClearRoomAlert?: () => void;
+    onUpgradePro?: () => void;
 }
 
 const TOPIC_NAMES: Record<string, string> = {
@@ -52,6 +53,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     onEnterRoom,
     roomAlertMessage,
     onClearRoomAlert,
+    onUpgradePro,
 }) => {
     const [rooms, setRooms] = useState<RoomSummary[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -284,11 +286,22 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                             role="alert"
                             className="p-4 bg-red-50 border border-red-200 text-red-600 text-[13px] rounded-xl flex items-center justify-between"
                         >
-                            <span>{error}</span>
+                            <div className="flex flex-col gap-1">
+                                <span>{error}</span>
+                                {(error.includes("PRO") || error.includes("lượt thi đấu")) && onUpgradePro && (
+                                    <button
+                                        type="button"
+                                        onClick={onUpgradePro}
+                                        className="text-amber-700 hover:text-amber-800 font-bold underline text-[12px] text-left cursor-pointer"
+                                    >
+                                        Nâng cấp tài khoản PRO ngay →
+                                    </button>
+                                )}
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => setError(null)}
-                                className="text-red-500 hover:text-red-700 font-bold ml-3"
+                                className="text-red-500 hover:text-red-700 font-bold ml-3 self-start cursor-pointer"
                             >
                                 ×
                             </button>
@@ -416,6 +429,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                 isOpen={isCreateModalOpen}
                 onClose={() => setIsCreateModalOpen(false)}
                 currentUser={currentUser}
+                onUpgradePro={onUpgradePro}
                 onRoomCreated={(createdRoom) => {
                     setIsCreateModalOpen(false);
                     fetchRooms();

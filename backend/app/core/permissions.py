@@ -1,3 +1,5 @@
+import uuid
+import logging
 from typing import Callable
 from fastapi import Depends, HTTPException, status
 
@@ -10,6 +12,8 @@ from app.utils.date import (
     get_vietnam_today_str,
     get_seconds_until_midnight_vn,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def require_tier(required_tier: str = "pro") -> Callable:
@@ -92,6 +96,54 @@ def check_daily_quota(
         }
 
     return quota_checker
+
+async def check_user_match_quota(user: User) -> None:
+    """
+    Check if the user has remaining match quota for today.
+    Raises HTTPException 429 if a free user has reached the 5-match daily limit.
+    PRO users are unlimited.
+    """
+    if user.is_pro:
+        return
+
+    try:
+        today_str = get_vietnam_today_str()
+        redis_key = f"quota:match_play:{user.id}:{today_str}"
+        val = await redis_client.get(redis_key)
+        used_count = int(val) if val else 0
+
+        if used_count >= 5:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Bạn đã sử dụng hết 5 lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error checking user match quota in Redis: {e}")
+
+async def deduct_user_match_quota(user_id: str | uuid.UUID, is_pro: bool) -> int:
+    """
+    Increment daily match play count for non-pro user.
+    Sets expiration to midnight Vietnam time (UTC+7) on the first play.
+    Returns the updated count, or 0 if user is PRO.
+    """
+    if is_pro:
+        return 0
+
+    try:
+        today_str = get_vietnam_today_str()
+        redis_key = f"quota:match_play:{user_id}:{today_str}"
+
+        used_count = await redis_client.incr(redis_key)
+        if used_count == 1:
+            seconds_left = get_seconds_until_midnight_vn()
+            await redis_client.expire(redis_key, seconds_left)
+
+        return used_count
+    except Exception as e:
+        logger.error(f"Error deducting user match quota in Redis: {e}")
+        return 0
 
 async def get_user_quota_status(
     user: User,

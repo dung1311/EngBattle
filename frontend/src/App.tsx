@@ -16,7 +16,7 @@ import {
     ProfileDropdownModal,
     ProfileSettingsModal,
 } from "./features/profile";
-import { RoomListPage, WaitingRoomPage, roomApi } from "./features/rooms";
+import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./features/rooms";
 import { BattlePage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
 import { UpgradeProModal } from "./features/subscription";
@@ -116,6 +116,67 @@ export default function App() {
         setCurrentRoom(null);
         if (message) {
             setRoomAlertMessage(message);
+        }
+        profileApi.getQuotas().then(setQuotas).catch(() => {});
+    };
+
+    // Exit room confirmation modal states
+    const [isExitConfirmModalOpen, setIsExitConfirmModalOpen] = useState(false);
+    const [isExitConfirmLoading, setIsExitConfirmLoading] = useState(false);
+
+    // Central Home navigation handler (Logo & Avatar click)
+    const handleNavigateHome = () => {
+        setIsProfileDropdownOpen(false);
+
+        // 1. If currently in Admin view -> return to room list
+        if (isAdminView) {
+            setIsAdminView(false);
+            return;
+        }
+
+        // 2. If currently in an active room
+        if (currentRoom) {
+            // If in waiting room, or actively in battle / evaluating -> prompt confirmation modal
+            if (["waiting", "in_progress", "evaluating"].includes(currentRoom.status)) {
+                setIsExitConfirmModalOpen(true);
+                return;
+            }
+
+            // If match is finished -> return directly
+            if (currentRoom.status === "finished") {
+                handleLeaveRoom("Bạn đã quay về danh sách phòng thi.");
+                return;
+            }
+        }
+
+        // 3. Already on RoomListPage -> smooth scroll to top
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    // User confirms leaving room from confirmation modal
+    const handleConfirmExit = async () => {
+        if (!currentRoom) {
+            setIsExitConfirmModalOpen(false);
+            return;
+        }
+
+        setIsExitConfirmLoading(true);
+        try {
+            const isHost = currentRoom.host_id === currentUser?.id;
+            const result = await roomApi.leaveRoom(currentRoom.room_code);
+            const msg =
+                isHost && currentRoom.status === "waiting"
+                    ? "Đã hủy phòng thành công."
+                    : result?.message ||
+                      (currentRoom.status === "waiting"
+                          ? "Bạn đã rời khỏi phòng chờ."
+                          : "Bạn đã rời khỏi trận đấu.");
+            handleLeaveRoom(msg);
+        } catch {
+            handleLeaveRoom("Bạn đã rời khỏi phòng.");
+        } finally {
+            setIsExitConfirmLoading(false);
+            setIsExitConfirmModalOpen(false);
         }
     };
 
@@ -293,6 +354,7 @@ export default function App() {
     return (
         <div className="min-h-screen bg-brand-canvas flex flex-col">
             <Header
+                onLogoClick={handleNavigateHome}
                 rightAction={
                     currentUser ? (
                         <div className="flex items-center gap-2">
@@ -312,58 +374,83 @@ export default function App() {
                                 onMouseEnter={handleMouseEnterProfile}
                                 onMouseLeave={handleMouseLeaveProfile}
                             >
-                            {/* Profile trigger button pushed right */}
-                            <button
-                                type="button"
-                                onClick={handleClickProfile}
-                                title="Xem hồ sơ & thông tin tài khoản"
-                                className="flex items-center gap-2 py-1 px-1 rounded-xl hover:bg-gray-100/80 transition-colors cursor-pointer text-left group"
-                            >
-                                <div className="w-9 h-9 rounded-full bg-blue-50 text-white font-bold text-[13px] flex items-center justify-center shadow-xs overflow-hidden border border-gray-100">
-                                    <img
-                                        src={currentUser.avatar_url || DEFAULT_AVATARS[0].url}
-                                        alt={currentUser.display_name || "Avatar"}
-                                        className="w-full h-full object-cover"
-                                        referrerPolicy="no-referrer"
-                                    />
-                                </div>
-                                <div className="hidden sm:block">
-                                    <div className="text-[13px] font-semibold text-brand-slate leading-tight group-hover:text-brand-blue transition-colors">
-                                        {currentUser.display_name}
+                                {/* Unified Profile block: Click navigates to Room List (with confirm modal if in progress) */}
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={handleNavigateHome}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            handleNavigateHome();
+                                        }
+                                    }}
+                                    title="Về danh sách phòng thi"
+                                    className="flex items-center gap-2 py-1 px-1.5 rounded-xl hover:bg-gray-100/80 transition-colors cursor-pointer text-left group select-none"
+                                >
+                                    <div className="w-9 h-9 rounded-full bg-blue-50 text-white font-bold text-[13px] flex items-center justify-center shadow-xs overflow-hidden border border-gray-100 group-hover:ring-2 group-hover:ring-brand-blue/30 transition-all">
+                                        <img
+                                            src={currentUser.avatar_url || DEFAULT_AVATARS[0].url}
+                                            alt={currentUser.display_name || "Avatar"}
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                            referrerPolicy="no-referrer"
+                                        />
                                     </div>
-                                    <div className="mt-0.5">
-                                        {currentUser.is_pro ? (
-                                            <span className="px-1.5 py-0.2 text-[9px] font-black uppercase rounded bg-linear-to-r from-amber-500 via-amber-400 to-yellow-500 text-white shadow-xs tracking-wider inline-flex items-center gap-0.5 border border-amber-300/80">
-                                                <Crown className="w-2.5 h-2.5 fill-current" />
-                                                PRO
-                                            </span>
-                                        ) : (
-                                            <span className="px-1.5 py-0.2 text-[9px] font-semibold uppercase rounded bg-gray-100 text-gray-500 border border-gray-200 tracking-wider inline-block">
-                                                FREE
-                                            </span>
-                                        )}
+                                    <div className="hidden sm:block">
+                                        <div className="text-[13px] font-semibold text-brand-slate leading-tight group-hover:text-brand-blue transition-colors">
+                                            {currentUser.display_name}
+                                        </div>
+                                        <div className="mt-0.5">
+                                            {currentUser.is_pro ? (
+                                                <span className="px-1.5 py-0.2 text-[9px] font-black uppercase rounded bg-linear-to-r from-amber-500 via-amber-400 to-yellow-500 text-white shadow-xs tracking-wider inline-flex items-center gap-0.5 border border-amber-300/80">
+                                                    <Crown className="w-2.5 h-2.5 fill-current" />
+                                                    PRO
+                                                </span>
+                                            ) : (
+                                                <span className="px-1.5 py-0.2 text-[9px] font-semibold uppercase rounded bg-gray-100 text-gray-500 border border-gray-200 tracking-wider inline-block">
+                                                    FREE
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="p-1 rounded-md text-brand-muted group-hover:text-brand-blue hidden sm:block ml-0.5 transition-colors">
-                                    <Settings className="w-4 h-4 transition-transform duration-500 ease-in-out group-hover:rotate-180 hover:rotate-360" />
-                                </div>
-                            </button>
 
-                            {/* Profile Dropdown Popover on hover */}
-                            <ProfileDropdownModal
-                                isOpen={isProfileDropdownOpen}
-                                onClose={() => setIsProfileDropdownOpen(false)}
-                                user={currentUser}
-                                quotas={quotas}
-                                onOpenSettings={() => {
-                                    setIsProfileDropdownOpen(false);
-                                    setIsProfileSettingsOpen(true);
-                                }}
-                                onUpgradePro={handleUpgradePro}
-                                onLogout={handleLogout}
-                                onOpenAdmin={handleNavigateToAdmin}
-                            />
-                        </div>
+                                    {/* Settings Cog Icon: rotates on group-hover, click opens profile dropdown */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleClickProfile();
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                handleClickProfile();
+                                            }
+                                        }}
+                                        title="Mở menu hồ sơ & cài đặt"
+                                        className="p-1 rounded-md text-brand-muted group-hover:text-brand-blue hidden sm:block ml-0.5 transition-colors cursor-pointer hover:bg-gray-200/60"
+                                    >
+                                        <Settings className="w-4 h-4 transition-transform duration-500 ease-in-out group-hover:rotate-180 hover:rotate-360" />
+                                    </div>
+                                </div>
+
+                                {/* Profile Dropdown Popover on hover */}
+                                <ProfileDropdownModal
+                                    isOpen={isProfileDropdownOpen}
+                                    onClose={() => setIsProfileDropdownOpen(false)}
+                                    user={currentUser}
+                                    quotas={quotas}
+                                    onOpenSettings={() => {
+                                        setIsProfileDropdownOpen(false);
+                                        setIsProfileSettingsOpen(true);
+                                    }}
+                                    onUpgradePro={handleUpgradePro}
+                                    onLogout={handleLogout}
+                                    onOpenAdmin={handleNavigateToAdmin}
+                                />
+                            </div>
                         </div>
                     ) : null
                 }
@@ -387,6 +474,7 @@ export default function App() {
                             onLeaveRoom={handleLeaveRoom}
                             onStartBattle={(startedRoom) => {
                                 setCurrentRoom(startedRoom);
+                                profileApi.getQuotas().then(setQuotas).catch(() => {});
                             }}
                         />
                     )
@@ -396,6 +484,7 @@ export default function App() {
                         onEnterRoom={handleEnterRoom}
                         roomAlertMessage={roomAlertMessage}
                         onClearRoomAlert={() => setRoomAlertMessage(null)}
+                        onUpgradePro={() => setIsUpgradeModalOpen(true)}
                     />
                 )
             ) : (
@@ -497,6 +586,18 @@ export default function App() {
                                 profileApi.getQuotas().then(setQuotas).catch(() => {});
                             }
                         }}
+                    />
+                )}
+
+                {/* Room Exit Confirmation Modal (When navigating home from active room) */}
+                {currentRoom && (
+                    <RoomExitConfirmModal
+                        isOpen={isExitConfirmModalOpen}
+                        onClose={() => setIsExitConfirmModalOpen(false)}
+                        onConfirm={handleConfirmExit}
+                        isLoading={isExitConfirmLoading}
+                        roomStatus={currentRoom.status}
+                        isHost={currentRoom.host_id === currentUser?.id}
                     />
                 )}
             </div>

@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 
 from app.core.redis import get_redis
 from app.core.security import hash_password, verify_password
+from app.core.permissions import check_user_match_quota, deduct_user_match_quota
 from app.models.room import Room, RoomParticipant
 from app.models.user import User
 from app.models.exam import Exam
@@ -94,7 +95,10 @@ class RoomService:
                 detail="Chỉ tài khoản Pro mới có quyền tạo phòng thi đấu nhiều người chơi.",
             )
 
-        # 2. Cleanup stale rooms before proceeding
+        # 2. Daily match quota check for host
+        await check_user_match_quota(user)
+
+        # 3. Cleanup stale rooms before proceeding
         await RoomService.cleanup_stale_rooms(db)
 
         # 3. Resolve Exam
@@ -163,6 +167,7 @@ class RoomService:
             select(
                 Room,
                 User.display_name,
+                User.email,
                 User.avatar_url,
                 User.tier,
                 User.tier_expires_at,
@@ -192,15 +197,16 @@ class RoomService:
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         summaries = []
-        for room, d_name, u_name, av_url, tier, t_exp, role, topic, diff, e_title, p_count in rows:
+        for room, d_name, email, av_url, tier, t_exp, role, topic, diff, e_title, p_count in rows:
             is_pro = (role == "admin") or (tier == "pro" and (t_exp is None or t_exp > now_utc))
+            fallback_name = email.split("@")[0] if email else "Chủ phòng"
             summaries.append(
                 RoomSummaryResponse(
                     id=room.id,
                     room_code=room.room_code,
                     name=room.name,
                     host_id=room.host_id,
-                    host_name=d_name or u_name or "Chủ phòng",
+                    host_name=d_name or fallback_name,
                     host_avatar_url=av_url,
                     host_is_pro=bool(is_pro),
                     topic=topic,
@@ -272,15 +278,19 @@ class RoomService:
         active_participants = [
             p for p in room.participants if p.status in ("joined", "ready", "in_battle")
         ]
-        
+
         # Check if user is already in the room
         existing = next((p for p in room.participants if p.user_id == user.id), None)
         if existing:
             if existing.status == "left":
+                await check_user_match_quota(user)
                 existing.status = "joined"
                 existing.is_ready = False
                 await db.commit()
             return await RoomService.get_room_by_code(db, code)
+
+        # New participant: verify daily match quota
+        await check_user_match_quota(user)
 
         if len(active_participants) >= room.max_players:
             raise HTTPException(
@@ -379,12 +389,26 @@ class RoomService:
                 detail="Vẫn còn người chơi chưa bấm Sẵn sàng.",
             )
 
+        # Quota check: Verify all participants have remaining daily quota
+        for p in active_participants:
+            if p.user and not p.user.is_pro:
+                try:
+                    await check_user_match_quota(p.user)
+                except HTTPException:
+                    p_name = p.user.display_name or "Người chơi"
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Người chơi '{p_name}' đã sử dụng hết 5 lượt thi đấu miễn phí hôm nay.",
+                    )
+
         # Start match
         room.status = "in_progress"
         room.started_at = datetime.datetime.now(datetime.timezone.utc)
         for p in active_participants:
             p.status = "in_battle"
             p.current_sentence_index = 0
+            is_pro = p.user.is_pro if p.user else False
+            await deduct_user_match_quota(p.user_id, is_pro)
 
         await db.commit()
         return await RoomService.get_room_by_code(db, room_code)

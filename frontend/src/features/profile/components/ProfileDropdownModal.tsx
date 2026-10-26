@@ -127,7 +127,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                             <Zap className="w-3.5 h-3.5 text-brand-blue" />
                             <span>Hạn mức hôm nay</span>
                         </span>
-                        <span className="text-[10px] font-normal text-gray-400">Reset 00:00</span>
+                        <span className="text-[10px] font-normal text-gray-400">Reset lúc 00:00 hằng ngày</span>
                     </div>
 
                     <div className="space-y-1.5">
@@ -139,7 +139,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                                 <span className="text-gray-600 font-medium">{q.name}</span>
                                 <span className="font-mono font-bold">
                                     {q.is_unlimited ? (
-                                        <span className="text-emerald-600">∞ Không giới hạn</span>
+                                        <span className="text-emerald-600">Không giới hạn</span>
                                     ) : (
                                         <span
                                             className={
@@ -148,7 +148,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                                                     : "text-brand-blue"
                                             }
                                         >
-                                            {q.used} / {q.limit} lượt
+                                            {q.used} / {q.limit} lượt{q.remaining === 0 ? " (Hết)" : ""}
                                         </span>
                                     )}
                                 </span>
@@ -167,7 +167,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                         className="w-full h-10 bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
                     >
                         <Crown className="w-3.5 h-3.5 fill-current" />
-                        <span>Nâng cấp PRO (Mở khóa toàn bộ)</span>
+                        <span>Nâng cấp PRO</span>
                     </button>
                 </div>
             )}

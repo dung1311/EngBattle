@@ -8,24 +8,13 @@ from app.schemas.profile import QuotaDetail, UserQuotasResponse, UpdateProfileRe
 
 
 # System standard quota definitions
+# Note: AI vocab assist is not yet implemented, and custom multiplayer room is a PRO tier entitlement (not a daily quota).
 SYSTEM_QUOTAS = [
     {
         "feature_key": "match_play",
-        "name": "Đấu trận xếp hạng",
+        "name": "Lượt thi đấu trong ngày",
         "free_limit": 5,
-        "pro_limit": None, # Unlimited
-    },
-    {
-        "feature_key": "ai_vocab_assist",
-        "name": "Giải thích & Gợi ý từ vựng AI",
-        "free_limit": 10,
-        "pro_limit": None, # Unlimited
-    },
-    {
-        "feature_key": "vip_custom_room",
-        "name": "Tạo phòng đấu giải riêng (VIP)",
-        "free_limit": 0, # Pro Exclusive
-        "pro_limit": None, # Unlimited
+        "pro_limit": None,  # Unlimited
     },
 ]
 

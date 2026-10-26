@@ -448,7 +448,7 @@ export const AdminPaymentsTab: React.FC = () => {
                                                 {order.status === "completed" && (
                                                     <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10.5px] inline-flex items-center gap-1">
                                                         <CheckCircle2 className="w-3 h-3" />
-                                                        <span>Đã duyệt (PRO)</span>
+                                                        <span>Đã duyệt</span>
                                                     </span>
                                                 )}
                                                 {order.status === "pending" && (

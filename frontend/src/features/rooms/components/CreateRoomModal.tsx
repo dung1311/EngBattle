@@ -21,6 +21,7 @@ interface CreateRoomModalProps {
     onClose: () => void;
     currentUser: User;
     onRoomCreated: (room: RoomDetail) => void;
+    onUpgradePro?: () => void;
 }
 
 // Fallback topic metadata if API is unreachable
@@ -52,6 +53,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     onClose,
     currentUser,
     onRoomCreated,
+    onUpgradePro,
 }) => {
     const isPro = Boolean(currentUser.is_pro);
 
@@ -230,11 +232,25 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                             role="alert"
                             className="p-3.5 bg-red-50 border border-red-200 text-red-600 text-[13px] rounded-xl font-medium animate-fadeIn flex items-center justify-between"
                         >
-                            <span>{error}</span>
+                            <div className="flex flex-col gap-1">
+                                <span>{error}</span>
+                                {(error.includes("PRO") || error.includes("lượt thi đấu")) && onUpgradePro && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onClose();
+                                            onUpgradePro();
+                                        }}
+                                        className="text-amber-700 hover:text-amber-800 font-bold underline text-[12px] text-left cursor-pointer"
+                                    >
+                                        Nâng cấp tài khoản PRO ngay →
+                                    </button>
+                                )}
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => setError(null)}
-                                className="text-red-500 hover:text-red-700 font-bold ml-2 cursor-pointer"
+                                className="text-red-500 hover:text-red-700 font-bold ml-2 cursor-pointer self-start"
                             >
                                 ×
                             </button>
