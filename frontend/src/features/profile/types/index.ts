@@ -15,12 +15,6 @@ export interface UserQuotasResponse {
   quotas: QuotaDetail[];
 }
 
-export interface DemoFeatureResponse {
-  message: string;
-  quota?: QuotaDetail | null;
-  user_tier: string;
-}
-
 export interface UpdateProfileRequest {
   display_name?: string | null;
   gender?: string | null;

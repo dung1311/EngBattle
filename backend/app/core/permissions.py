@@ -27,6 +27,21 @@ def require_tier(required_tier: str = "pro") -> Callable:
 
     return tier_checker
 
+def require_admin() -> Callable:
+    """
+    FastAPI dependency guard that checks if the authenticated user has the admin role.
+    Raises HTTP 403 Forbidden if user is not an admin.
+    """
+    async def admin_checker(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chức năng này yêu cầu quyền quản trị viên (Admin).",
+            )
+        return current_user
+
+    return admin_checker
+
 def check_daily_quota(
     feature_key: str,
     free_limit: int,

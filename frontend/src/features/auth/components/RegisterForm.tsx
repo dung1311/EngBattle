@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { User as UserIcon, Mail, Lock, Eye, EyeOff, Check } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, Check } from "lucide-react";
 import type { UserRegisterRequest } from "../types";
 
 interface RegisterFormProps {
@@ -19,7 +19,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     serverError,
     onSwitchToLogin,
 }) => {
-    const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
@@ -28,7 +27,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
     // Track fields that user has interacted with (touched/blurred)
     const [touched, setTouched] = useState({
-        username: false,
         email: false,
         password: false,
         confirmPassword: false,
@@ -36,16 +34,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
     // Track which field is currently active (focused)
     const [focused, setFocused] = useState({
-        username: false,
         email: false,
         password: false,
         confirmPassword: false,
     });
-
-    // Real-time validations
-    const usernameRegex = /^[a-zA-Z0-9_]{3,30}$/;
-    const isUsernameValid = usernameRegex.test(username.trim());
-    const showUsernameError = !focused.username && touched.username && username.length > 0 && !isUsernameValid;
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const isEmailValid = emailRegex.test(email.trim());
@@ -63,16 +55,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
         // Mark all fields as touched upon submission attempt
         setTouched({
-            username: true,
             email: true,
             password: true,
             confirmPassword: true,
         });
-
-        const trimmedUsername = username.trim();
-        if (!trimmedUsername || !isUsernameValid) {
-            return;
-        }
 
         const trimmedEmail = email.trim().toLowerCase();
         if (!trimmedEmail || !isEmailValid) {
@@ -89,7 +75,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
         if (onSubmit && !isLoading) {
             onSubmit({
-                username: trimmedUsername,
                 email: trimmedEmail,
                 password,
             });
@@ -110,43 +95,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
             {/* Form Fields */}
             <form onSubmit={handleSubmit} className="space-y-4">
-                {/* 1. Username Field */}
-                <div>
-                    <label
-                        htmlFor="register-username"
-                        className="block text-[13px] font-semibold text-brand-slate mb-1"
-                    >
-                        Tên người dùng
-                    </label>
-                    <div
-                        className={`h-12 border rounded-[8px] px-3.5 flex items-center gap-2.5 transition-all bg-white ${showUsernameError
-                            ? "border-red-400 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500"
-                            : "border-gray-300 focus-within:border-brand-blue focus-within:ring-1 focus-within:ring-brand-blue"
-                            }`}
-                    >
-                        <UserIcon className={`w-4.5 h-4.5 shrink-0 ${showUsernameError ? "text-red-400" : "text-brand-muted"}`} />
-                        <input
-                            id="register-username"
-                            type="text"
-                            required
-                            autoComplete="username"
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                            onFocus={() => setFocused(prev => ({ ...prev, username: true }))}
-                            onBlur={() => {
-                                setFocused(prev => ({ ...prev, username: false }));
-                                setTouched(prev => ({ ...prev, username: true }));
-                            }}
-                            placeholder="Nhập tên người dùng"
-                            className="w-full h-full text-[14px] text-brand-slate placeholder:text-gray-400 outline-none bg-transparent"
-                        />
-                    </div>
-                    {showUsernameError && (
-                        <p className="text-[12px] text-red-500 mt-1.5 font-medium animate-fadeIn">
-                            Tên đăng nhập từ 3-30 ký tự, chỉ gồm chữ cái, chữ số và dấu gạch dưới.
-                        </p>
-                    )}
-                </div>
 
                 {/* 2. Email Field */}
                 <div>

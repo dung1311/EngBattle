@@ -12,6 +12,7 @@ from app.api import (
     exam_router,
     room_router,
     battle_router,
+    admin_router,
 )
 
 logger = logging.getLogger("engbattle")
@@ -23,6 +24,16 @@ app = FastAPI(
     redoc_url="/redoc" if settings.debug_mode else None,
     openapi_url="/openapi.json" if settings.debug_mode else None,
 )
+
+@app.on_event("startup")
+async def startup_event():
+    try:
+        from app.core.database import AsyncSessionLocal
+        from app.ai.services import AISettingsService
+        async with AsyncSessionLocal() as db:
+            await AISettingsService.sync_key_pool_from_db(db)
+    except Exception as e:
+        logger.warning("Could not sync AI settings on startup: %s", e)
 
 app.state.limiter = limiter
 
@@ -43,4 +54,5 @@ app.include_router(profile_router, prefix="/api")
 app.include_router(exam_router, prefix="/api")
 app.include_router(room_router, prefix="/api")
 app.include_router(battle_router, prefix="/api")
+app.include_router(admin_router, prefix="/api")
 

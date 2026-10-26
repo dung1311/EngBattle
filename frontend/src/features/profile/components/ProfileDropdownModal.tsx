@@ -22,7 +22,7 @@ interface ProfileDropdownModalProps {
     onOpenSettings: () => void;
     onUpgradePro: () => void;
     onLogout: () => void;
-    isUpgrading?: boolean;
+    onOpenAdmin?: () => void;
 }
 
 export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
@@ -33,7 +33,7 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
     onOpenSettings,
     onUpgradePro,
     onLogout,
-    isUpgrading = false,
+    onOpenAdmin,
 }) => {
     if (!isOpen) return null;
 
@@ -45,8 +45,21 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
             {/* Header with Avatar & Basic Info */}
             <div className="p-5 border-b border-gray-100 flex items-start justify-between bg-linear-to-b from-blue-50/50 to-white">
                 <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <div className="w-13 h-13 rounded-2xl bg-blue-50 text-white font-bold text-[16px] flex items-center justify-center overflow-hidden shadow-xs border-2 border-white">
+                    <div className="relative pt-1.5 flex flex-col items-center">
+                        {/* FREE / PRO badge directly above avatar */}
+                        <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-10">
+                            {user.is_pro ? (
+                                <span className="px-2 py-0.2 text-[8.5px] font-black uppercase rounded-full bg-linear-to-r from-amber-500 via-amber-400 to-yellow-500 text-white flex items-center gap-0.5 shadow-xs border border-white tracking-wider">
+                                    <Crown className="w-2.5 h-2.5 fill-current" />
+                                    PRO
+                                </span>
+                            ) : (
+                                <span className="px-2 py-0.2 text-[8.5px] font-bold uppercase rounded-full bg-gray-100 text-gray-600 border border-gray-300 shadow-2xs tracking-wider">
+                                    FREE
+                                </span>
+                            )}
+                        </div>
+                        <div className="w-13 h-13 rounded-2xl bg-blue-50 text-white font-bold text-[16px] flex items-center justify-center overflow-hidden shadow-xs border-2 border-white mt-1">
                             <img
                                 src={user.avatar_url || DEFAULT_AVATARS[0].url}
                                 alt="Avatar"
@@ -54,34 +67,13 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                                 referrerPolicy="no-referrer"
                             />
                         </div>
-                        {user.is_pro && (
-                            <div
-                                title="Thành viên PRO"
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-linear-to-r from-amber-400 to-amber-500 text-white flex items-center justify-center shadow-xs border border-white"
-                            >
-                                <Crown className="w-3 h-3 fill-current" />
-                            </div>
-                        )}
                     </div>
 
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                            <h3 className="text-[15px] font-bold text-gray-900 truncate">
-                                {user.display_name || user.username}
-                            </h3>
-                            {user.is_pro ? (
-                                <span className="px-1.5 py-0.2 text-[9px] font-black uppercase rounded bg-amber-500 text-white flex items-center gap-0.5 shadow-2xs">
-                                    <Crown className="w-2.5 h-2.5 fill-current" />
-                                    PRO
-                                </span>
-                            ) : (
-                                <span className="px-1.5 py-0.2 text-[9px] font-semibold uppercase rounded bg-gray-100 text-gray-600 border border-gray-200">
-                                    FREE
-                                </span>
-                            )}
-                        </div>
+                    <div className="min-w-0 pt-1">
+                        <h3 className="text-[15px] font-bold text-gray-900 truncate">
+                            {user.display_name}
+                        </h3>
                         <div className="text-[12px] text-gray-500 truncate">{user.email}</div>
-                        <div className="text-[11px] text-gray-400">@{user.username}</div>
                     </div>
                 </div>
 
@@ -171,12 +163,28 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                 <div className="p-4 pb-2">
                     <button
                         type="button"
-                        disabled={isUpgrading}
                         onClick={onUpgradePro}
                         className="w-full h-10 bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
                     >
                         <Crown className="w-3.5 h-3.5 fill-current" />
-                        <span>{isUpgrading ? "Đang kích hoạt..." : "Nâng cấp PRO (Mở khóa toàn bộ)"}</span>
+                        <span>Nâng cấp PRO (Mở khóa toàn bộ)</span>
+                    </button>
+                </div>
+            )}
+
+            {/* Admin Portal shortcut if role is admin */}
+            {user.role === "admin" && onOpenAdmin && (
+                <div className="p-3 pb-0">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onClose();
+                            onOpenAdmin();
+                        }}
+                        className="w-full h-9 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-[12px] rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>Trang Quản trị</span>
                     </button>
                 </div>
             )}

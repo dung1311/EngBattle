@@ -20,7 +20,6 @@ export const useRegister = (options?: UseRegisterOptions) => {
 
         try {
             const cleanPayload: UserRegisterRequest = {
-                username: payload.username.trim().toLowerCase(),
                 email: cleanEmail,
                 password: payload.password,
             };

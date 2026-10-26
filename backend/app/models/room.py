@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy import String, Boolean, Integer, DateTime, ForeignKey, UniqueConstraint, func
 from .base import Base, TimestampMixin
+from app.models import *
 
 class Room(Base, TimestampMixin):
     __tablename__ = "rooms"
@@ -72,9 +73,9 @@ class Room(Base, TimestampMixin):
         # waiting, in_progress, evaluating, finished, cancelled
     )
 
-    time_per_sentence_sec: Mapped[int] = mapped_column(
+    match_duration_minutes: Mapped[int] = mapped_column(
         Integer,
-        default=120,
+        default=15,
         nullable=False
     )
 
@@ -85,6 +86,11 @@ class Room(Base, TimestampMixin):
 
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
+        nullable=True
+    )
+
+    evaluation_error: Mapped[str | None] = mapped_column(
+        String(500),
         nullable=True
     )
 

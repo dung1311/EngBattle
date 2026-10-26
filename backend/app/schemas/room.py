@@ -11,7 +11,7 @@ class CreateRoomRequest(BaseModel):
     sentence_count: int | None = Field(default=None, ge=3, le=20, description="Số câu mong muốn nếu random")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
     max_players: int = Field(default=2, ge=2, le=10, description="Số người tối đa (chỉ Pro mới được > 2)")
-    time_per_sentence_sec: int = Field(default=120, ge=60, le=600, description="Thời gian làm mỗi câu (giây)")
+    match_duration_minutes: int = Field(default=15, ge=5, le=60, description="Thời gian làm bài thi đấu cả trận (phút, 5-60)")
 
 class JoinRoomRequest(BaseModel):
     room_code: str = Field(min_length=6, max_length=6, description="Mã phòng 6 ký tự")
@@ -25,7 +25,6 @@ class ParticipantInfo(BaseModel):
 
     id: uuid.UUID
     user_id: uuid.UUID
-    username: str | None = None
     display_name: str | None = None
     avatar_url: str | None = None
     avatar_initials: str
@@ -55,6 +54,7 @@ class RoomSummaryResponse(BaseModel):
     current_players: int
     has_password: bool
     status: str
+    match_duration_minutes: int = 15
     created_at: datetime.datetime
 
 class RoomDetailResponse(BaseModel):
@@ -69,7 +69,7 @@ class RoomDetailResponse(BaseModel):
     max_players: int
     has_password: bool
     status: str
-    time_per_sentence_sec: int
+    match_duration_minutes: int
     started_at: datetime.datetime | None = None
     finished_at: datetime.datetime | None = None
     created_at: datetime.datetime

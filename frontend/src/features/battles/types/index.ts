@@ -11,7 +11,9 @@ export interface BattleExam {
     room_name: string;
     context_text: string;
     total_sentences: number;
-    time_per_sentence_sec: number;
+    match_duration_minutes: number;
+    started_at?: string | null;
+    remaining_seconds?: number | null;
     sentences: ExamSentence[];
 }
 
@@ -20,6 +22,7 @@ export interface SubmitSentencePayload {
     sentence_id: string;
     translated_text: string;
     time_spent_seconds: number;
+    is_completed?: boolean;
 }
 
 export interface ParticipantProgress {
@@ -37,6 +40,7 @@ export interface BattleProgress {
     room_code: string;
     status: string;
     participants: ParticipantProgress[];
+    remaining_seconds?: number | null;
 }
 
 export interface SentenceEvaluationItem {

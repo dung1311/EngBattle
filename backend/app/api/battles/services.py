@@ -1,7 +1,8 @@
+import asyncio
 import datetime
 from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
@@ -21,6 +22,8 @@ from app.schemas.battle import (
 )
 from app.schemas.exam import ExamSentencePublic
 from .evaluator import AIEvaluator
+from app.ai.services import AIEvaluationService, AISettingsService
+from app.ai.key_pool import gemini_key_pool
 
 class BattleService:
     @staticmethod
@@ -75,12 +78,23 @@ class BattleService:
             for s in room.exam.sentences
         ]
 
+        now = datetime.datetime.now(datetime.timezone.utc)
+        remaining_seconds = None
+        if room.started_at:
+            elapsed = (now - room.started_at).total_seconds()
+            total_sec = room.match_duration_minutes * 60
+            remaining_seconds = max(0, int(total_sec - elapsed))
+        else:
+            remaining_seconds = room.match_duration_minutes * 60
+
         return BattleExamResponse(
             room_code=room.room_code,
             room_name=room.name,
             context_text=room.exam.context_text,
             total_sentences=len(sentences),
-            time_per_sentence_sec=room.time_per_sentence_sec,
+            match_duration_minutes=room.match_duration_minutes,
+            started_at=room.started_at,
+            remaining_seconds=remaining_seconds,
             sentences=sentences,
         )
 
@@ -104,7 +118,22 @@ class BattleService:
         res = await db.execute(stmt)
         room = res.scalars().first()
 
-        if not room or room.status != "in_progress":
+        if not room:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Phòng đấu không tồn tại.",
+            )
+
+        if room.status in ("evaluating", "finished"):
+            return {
+                "success": True,
+                "sentence_index": payload.sentence_index,
+                "is_all_completed": True,
+                "user_completed": True,
+                "message": "Trận đấu đã kết thúc hoặc đang chấm điểm AI.",
+            }
+
+        if room.status != "in_progress":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Phòng đấu không ở trạng thái thi đấu.",
@@ -126,10 +155,11 @@ class BattleService:
         res_sub = await db.execute(stmt_sub)
         submission = res_sub.scalar_one_or_none()
 
+        now = datetime.datetime.now(datetime.timezone.utc)
         if submission:
             submission.translated_text = payload.translated_text.strip()
             submission.time_spent_seconds = payload.time_spent_seconds
-            submission.submitted_at = datetime.datetime.now(datetime.timezone.utc)
+            submission.submitted_at = now
         else:
             submission = BattleSubmission(
                 room_id=room.id,
@@ -141,26 +171,42 @@ class BattleService:
             )
             db.add(submission)
 
-        # 2. Update participant progress
-        participant.current_sentence_index = max(participant.current_sentence_index, payload.sentence_index)
+        await db.flush()
+
+        # 2. Update participant progress based on total answered sentences
+        answered_stmt = select(func.count(BattleSubmission.id)).where(
+            BattleSubmission.room_id == room.id,
+            BattleSubmission.user_id == user.id,
+        )
+        res_count = await db.execute(answered_stmt)
+        answered_count = res_count.scalar() or 0
+        participant.current_sentence_index = answered_count
         total_sents = room.sentence_count
 
-        if participant.current_sentence_index >= total_sents:
+        time_is_up = False
+        if room.started_at:
+            time_is_up = (now - room.started_at).total_seconds() >= (room.match_duration_minutes * 60)
+
+        if payload.is_completed or answered_count >= total_sents or time_is_up:
             participant.status = "submitted"
-            participant.submitted_at = datetime.datetime.now(datetime.timezone.utc)
+            participant.submitted_at = now
 
         await db.commit()
 
-        # 3. Check if ALL active participants have submitted all sentences
+        # 3. Check if ALL active participants have submitted all sentences OR time is up
         active_participants = [p for p in room.participants if p.status in ("in_battle", "submitted")]
-        all_completed = len(active_participants) > 0 and all(
+        all_completed = (len(active_participants) > 0 and all(
             p.status == "submitted" or p.current_sentence_index >= total_sents
             for p in active_participants
-        )
+        )) or time_is_up
 
         if all_completed:
             room.status = "evaluating"
-            room.finished_at = datetime.datetime.now(datetime.timezone.utc)
+            room.finished_at = now
+            for p in active_participants:
+                if p.status != "submitted":
+                    p.status = "submitted"
+                    p.submitted_at = now
             await db.commit()
             # Trigger AI evaluation
             await BattleService.run_evaluation(db, room)
@@ -193,6 +239,23 @@ class BattleService:
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
 
+        now = datetime.datetime.now(datetime.timezone.utc)
+        remaining_seconds: int | None = None
+        if room.started_at:
+            elapsed = (now - room.started_at).total_seconds()
+            total_duration = room.match_duration_minutes * 60
+            remaining_seconds = max(0, int(total_duration - elapsed))
+
+            if room.status == "in_progress" and elapsed >= total_duration:
+                room.status = "evaluating"
+                room.finished_at = now
+                for p in room.participants:
+                    if p.status in ("in_battle", "joined", "ready"):
+                        p.status = "submitted"
+                        p.submitted_at = now
+                await db.commit()
+                await BattleService.run_evaluation(db, room)
+
         progress_items = []
         for p in room.participants:
             if p.status == "left":
@@ -201,7 +264,7 @@ class BattleService:
             progress_items.append(
                 ParticipantProgress(
                     user_id=p.user_id,
-                    display_name=u.display_name or u.username or "Người chơi",
+                    display_name=u.display_name or (u.email.split('@')[0] if u and u.email else "Người chơi"),
                     avatar_url=u.avatar_url,
                     avatar_initials=u.avatar_initials,
                     current_sentence_index=p.current_sentence_index,
@@ -215,6 +278,7 @@ class BattleService:
             room_code=room.room_code,
             status=room.status,
             participants=progress_items,
+            remaining_seconds=remaining_seconds,
         )
 
     @staticmethod
@@ -237,47 +301,69 @@ class BattleService:
             return
 
         exam_sentences = full_room.exam.sentences
+        context_text = full_room.exam.context_text or ""
         active_participants = [p for p in full_room.participants if p.status in ("submitted", "in_battle")]
 
+        # Sync key pool if currently empty
+        if gemini_key_pool.key_count == 0:
+            await AISettingsService.sync_key_pool_from_db(db)
+
         evaluated_scores = []
-        for p in active_participants:
-            user_subs = [s for s in full_room.submissions if s.user_id == p.user_id]
-            eval_data = AIEvaluator.evaluate_player_submission(user_subs, exam_sentences)
-
-            # Check existing result
-            existing_res = next((r for r in full_room.results if r.user_id == p.user_id), None)
-            if existing_res:
-                existing_res.total_score = eval_data["total_score"]
-                existing_res.accuracy_score = eval_data["accuracy_score"]
-                existing_res.grammar_score = eval_data["grammar_score"]
-                existing_res.vocabulary_score = eval_data["vocabulary_score"]
-                existing_res.naturalness_score = eval_data["naturalness_score"]
-                existing_res.ai_feedback = eval_data["ai_feedback"]
-                existing_res.sentence_evaluations = eval_data["sentence_evaluations"]
-                res_obj = existing_res
-            else:
-                res_obj = BattleResult(
-                    room_id=full_room.id,
-                    user_id=p.user_id,
-                    total_score=eval_data["total_score"],
-                    accuracy_score=eval_data["accuracy_score"],
-                    grammar_score=eval_data["grammar_score"],
-                    vocabulary_score=eval_data["vocabulary_score"],
-                    naturalness_score=eval_data["naturalness_score"],
-                    ai_feedback=eval_data["ai_feedback"],
-                    sentence_evaluations=eval_data["sentence_evaluations"],
+        try:
+            # Concurrently evaluate each active participant's submission batch
+            eval_tasks = [
+                AIEvaluationService.evaluate_player_submission(
+                    submissions=[s for s in full_room.submissions if s.user_id == p.user_id],
+                    sentences=exam_sentences,
+                    context_text=context_text,
                 )
-                db.add(res_obj)
+                for p in active_participants
+            ]
+            eval_results = await asyncio.gather(*eval_tasks)
 
-            evaluated_scores.append(res_obj)
+            for p, eval_data in zip(active_participants, eval_results):
+                # Check existing result
+                existing_res = next((r for r in full_room.results if r.user_id == p.user_id), None)
+                if existing_res:
+                    existing_res.total_score = eval_data["total_score"]
+                    existing_res.accuracy_score = eval_data["accuracy_score"]
+                    existing_res.grammar_score = eval_data["grammar_score"]
+                    existing_res.vocabulary_score = eval_data["vocabulary_score"]
+                    existing_res.naturalness_score = eval_data["naturalness_score"]
+                    existing_res.ai_feedback = eval_data["ai_feedback"]
+                    existing_res.sentence_evaluations = eval_data["sentence_evaluations"]
+                    res_obj = existing_res
+                else:
+                    res_obj = BattleResult(
+                        room_id=full_room.id,
+                        user_id=p.user_id,
+                        total_score=eval_data["total_score"],
+                        accuracy_score=eval_data["accuracy_score"],
+                        grammar_score=eval_data["grammar_score"],
+                        vocabulary_score=eval_data["vocabulary_score"],
+                        naturalness_score=eval_data["naturalness_score"],
+                        ai_feedback=eval_data["ai_feedback"],
+                        sentence_evaluations=eval_data["sentence_evaluations"],
+                    )
+                    db.add(res_obj)
 
-        # Sort and assign ranks
-        evaluated_scores.sort(key=lambda r: r.total_score, reverse=True)
-        for idx, r in enumerate(evaluated_scores):
-            r.rank = idx + 1
+                evaluated_scores.append(res_obj)
 
-        full_room.status = "finished"
-        await db.commit()
+            # Sort and assign ranks
+            evaluated_scores.sort(key=lambda r: r.total_score, reverse=True)
+            for idx, r in enumerate(evaluated_scores):
+                r.rank = idx + 1
+
+            full_room.status = "finished"
+            full_room.evaluation_error = None
+            await db.commit()
+
+        except Exception as e:
+            # Overloaded or no key: Set pending_evaluation, record internal error
+            full_room.status = "pending_evaluation"
+            full_room.evaluation_error = str(e)[:500]
+            await db.commit()
+            raise e
 
     @staticmethod
     async def get_results(
@@ -302,12 +388,19 @@ class BattleService:
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
 
-        # If evaluating and results not generated yet, trigger now
-        if room.status == "evaluating" or (room.status == "finished" and not room.results):
-            await BattleService.run_evaluation(db, room)
-            # Re-fetch
-            res = await db.execute(stmt.execution_options(populate_existing=True))
-            room = res.scalars().first()
+        # If evaluating or pending_evaluation and results not generated yet, attempt evaluation
+        if room.status in ("evaluating", "pending_evaluation") or (room.status == "finished" and not room.results):
+            try:
+                await BattleService.run_evaluation(db, room)
+                # Re-fetch
+                res = await db.execute(stmt.execution_options(populate_existing=True))
+                room = res.scalars().first()
+            except Exception:
+                if room and room.status == "pending_evaluation":
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Hệ thống AI hiện đang quá tải. Bài làm của bạn đã được ghi nhận an toàn và sẽ được tự động chấm điểm ngay khi hệ thống ổn định.",
+                    )
 
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
@@ -328,13 +421,15 @@ class BattleService:
 
         for idx, r in enumerate(results_by_score):
             u = r.user
-            d_name = u.display_name or u.username or "Người chơi"
+            d_name = u.display_name or (u.email.split('@')[0] if u and u.email else "Người chơi")
             if idx == 0 and not is_tie:
                 winner_name = d_name
 
             # Map sentence evaluations
             sentence_items = []
             for s in (r.sentence_evaluations or []):
+                if not isinstance(s, dict):
+                    continue
                 sentence_items.append(
                     SentenceEvaluationItem(
                         sentence_index=s.get("sentence_index", 1),
@@ -347,7 +442,21 @@ class BattleService:
                     )
                 )
 
-            ai_fb = r.ai_feedback or {}
+            # Safely extract ai_feedback whether stored as a JSON dict or plain text string
+            ai_fb = r.ai_feedback
+            if isinstance(ai_fb, dict):
+                ai_fb_summary = ai_fb.get("summary") or ai_fb.get("ai_feedback_summary") or ""
+                strengths = ai_fb.get("strengths") or []
+                areas = ai_fb.get("areas_for_improvement") or []
+            elif isinstance(ai_fb, str):
+                ai_fb_summary = ai_fb
+                strengths = []
+                areas = []
+            else:
+                ai_fb_summary = ""
+                strengths = []
+                areas = []
+
             player_items.append(
                 PlayerResultItem(
                     user_id=r.user_id,
@@ -361,9 +470,9 @@ class BattleService:
                     grammar_score=r.grammar_score,
                     vocabulary_score=r.vocabulary_score,
                     naturalness_score=r.naturalness_score,
-                    ai_feedback_summary=ai_fb.get("summary", ""),
-                    strengths=ai_fb.get("strengths", []),
-                    areas_for_improvement=ai_fb.get("areas_for_improvement", []),
+                    ai_feedback_summary=ai_fb_summary,
+                    strengths=strengths,
+                    areas_for_improvement=areas,
                     sentence_evaluations=sentence_items,
                 )
             )

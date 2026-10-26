@@ -10,7 +10,6 @@ logger = logging.getLogger("engbattle")
 
 # Dictionary mapping technical field names to friendly Vietnamese labels
 FIELD_NAMES_VI: dict[str, str] = {
-    "username": "Tên đăng nhập",
     "email": "Địa chỉ email",
     "password": "Mật khẩu",
     "new_password": "Mật khẩu mới",
@@ -68,8 +67,6 @@ def format_single_pydantic_error(error: dict[str, Any]) -> dict[str, str]:
     elif err_type == "string_pattern_mismatch":
         if raw_field == "otp":
             message = "Mã xác thực OTP phải gồm đúng 6 chữ số."
-        elif raw_field == "username":
-            message = "Tên đăng nhập chỉ được chứa chữ cái, số và dấu gạch dưới (_)."
         else:
             message = f"{field_display} chứa ký tự không hợp lệ."
     elif "email" in err_type or "email" in raw_msg.lower():

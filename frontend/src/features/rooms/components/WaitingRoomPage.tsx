@@ -9,7 +9,6 @@ import {
     CheckCircle2,
     Clock,
     BookOpen,
-    Sparkles,
     ArrowRight,
     Users,
     AlertTriangle,
@@ -365,7 +364,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                                 <div className="w-12 h-12 rounded-xl bg-blue-100 overflow-hidden border border-gray-200 shadow-2xs flex items-center justify-center">
                                                     <img
                                                         src={p.avatar_url || DEFAULT_AVATARS[0].url}
-                                                        alt={p.display_name || p.username || "Avatar"}
+                                                        alt={p.display_name || "Avatar"}
                                                         className="w-full h-full object-cover"
                                                         referrerPolicy="no-referrer"
                                                         onError={(e) => {
@@ -386,7 +385,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
 
                                             <div className="min-w-0 flex-1">
                                                 <div className="text-[14.5px] font-bold text-gray-900 truncate">
-                                                    {p.display_name || p.username || "Người chơi"}
+                                                    {p.display_name || "Người chơi"}
                                                 </div>
                                                 <div className="text-[11.5px] text-gray-500">
                                                     {isMe ? (
@@ -394,7 +393,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                                             (Bạn)
                                                         </span>
                                                     ) : (
-                                                        <span>@{p.username || "player"}</span>
+                                                        <span>{p.is_pro ? "Thành viên PRO" : "Người chơi"}</span>
                                                     )}
                                                 </div>
                                             </div>
@@ -505,13 +504,9 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                 <span className="font-semibold text-brand-blue">Việt → Anh</span>
                             </div> */}
                             <div className="py-2.5 flex items-center justify-between">
-                                <span className="text-gray-500">Thời gian mỗi câu</span>
+                                <span className="text-gray-500">Thời gian trận đấu</span>
                                 <span className="font-semibold text-gray-900">
-                                    {Math.floor(room.time_per_sentence_sec / 60)
-                                        .toString()
-                                        .padStart(2, "0")}
-                                    :
-                                    {(room.time_per_sentence_sec % 60).toString().padStart(2, "0")}
+                                    {room.match_duration_minutes} phút
                                 </span>
                             </div>
                         </div>

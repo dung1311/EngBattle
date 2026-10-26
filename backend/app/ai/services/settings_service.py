@@ -1,0 +1,131 @@
+import logging
+from datetime import datetime, timezone
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+
+from app.models.setting import SystemSetting
+from ..config import DEFAULT_MODEL_NAME, DEFAULT_TEMPERATURE_EVAL, DEFAULT_TEMPERATURE_GEN, AI_SETTINGS_DB_KEY
+from ..key_pool import gemini_key_pool
+from ..client import gemini_client
+from ..schemas import AdminAISettingsResponse, UpdateAdminAISettingsPayload
+
+logger = logging.getLogger("engbattle.ai.settings_service")
+
+
+class AISettingsService:
+    """Service to persist, retrieve, and synchronize AI model & API keys in the database."""
+
+    @staticmethod
+    async def get_raw_settings(db: AsyncSession) -> dict:
+        """Fetch raw AI settings dictionary from the database."""
+        stmt = select(SystemSetting).where(SystemSetting.key == AI_SETTINGS_DB_KEY)
+        res = await db.execute(stmt)
+        setting = res.scalars().first()
+
+        if not setting or not isinstance(setting.value, dict):
+            # Default structure if not yet initialized in DB
+            default_data = {
+                "model_name": DEFAULT_MODEL_NAME,
+                "api_keys": [],
+                "temperature_eval": DEFAULT_TEMPERATURE_EVAL,
+                "temperature_gen": DEFAULT_TEMPERATURE_GEN,
+                "updated_at": None,
+            }
+            return default_data
+
+        return setting.value
+
+    @staticmethod
+    async def sync_key_pool_from_db(db: AsyncSession) -> None:
+        """Synchronize the runtime GeminiKeyPool and GeminiClient with the DB settings."""
+        settings = await AISettingsService.get_raw_settings(db)
+        keys = settings.get("api_keys", [])
+        model_name = settings.get("model_name", DEFAULT_MODEL_NAME)
+
+        gemini_key_pool.set_keys(keys)
+        gemini_client.default_model = model_name
+        logger.info(
+            "AI KeyPool synchronized from DB: %d keys loaded, model=%s",
+            len(keys),
+            model_name,
+        )
+
+    @staticmethod
+    async def get_admin_settings_view(db: AsyncSession) -> AdminAISettingsResponse:
+        """Get sanitized AI settings view for Admin UI with masked keys."""
+        settings = await AISettingsService.get_raw_settings(db)
+        keys: list[str] = settings.get("api_keys", [])
+
+        # Mask keys
+        masked = []
+        for key in keys:
+            if len(key) <= 8:
+                masked.append("*" * len(key))
+            else:
+                masked.append(f"{key[:6]}***{key[-4:]}")
+
+        return AdminAISettingsResponse(
+            model_name=settings.get("model_name", DEFAULT_MODEL_NAME),
+            key_count=len(keys),
+            api_keys_masked=masked,
+            temperature_eval=float(settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
+            temperature_gen=float(settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
+            updated_at=settings.get("updated_at"),
+        )
+
+    @staticmethod
+    async def update_settings(
+        db: AsyncSession,
+        payload: UpdateAdminAISettingsPayload,
+    ) -> AdminAISettingsResponse:
+        """Update AI settings in database and immediately apply to active runtime key pool."""
+        stmt = select(SystemSetting).where(SystemSetting.key == AI_SETTINGS_DB_KEY)
+        res = await db.execute(stmt)
+        setting = res.scalars().first()
+
+        current_data = setting.value if (setting and isinstance(setting.value, dict)) else {}
+
+        now_str = datetime.now(timezone.utc).isoformat()
+
+        # Update fields if provided
+        if payload.model_name is not None and payload.model_name.strip():
+            current_data["model_name"] = payload.model_name.strip()
+        else:
+            current_data.setdefault("model_name", DEFAULT_MODEL_NAME)
+
+        if payload.api_keys is not None:
+            # Clean and deduplicate keys
+            cleaned_keys = list(dict.fromkeys([k.strip() for k in payload.api_keys if k and k.strip()]))
+            current_data["api_keys"] = cleaned_keys
+        else:
+            current_data.setdefault("api_keys", [])
+
+        if payload.temperature_eval is not None:
+            current_data["temperature_eval"] = float(payload.temperature_eval)
+        else:
+            current_data.setdefault("temperature_eval", DEFAULT_TEMPERATURE_EVAL)
+
+        if payload.temperature_gen is not None:
+            current_data["temperature_gen"] = float(payload.temperature_gen)
+        else:
+            current_data.setdefault("temperature_gen", DEFAULT_TEMPERATURE_GEN)
+
+        current_data["updated_at"] = now_str
+
+        if setting:
+            setting.value = current_data
+        else:
+            setting = SystemSetting(
+                key=AI_SETTINGS_DB_KEY,
+                value=current_data,
+                description="Google Gemini AI model name, multi-key pool, and hyperparameters",
+            )
+            db.add(setting)
+
+        await db.commit()
+
+        # Apply immediately to runtime
+        gemini_key_pool.set_keys(current_data["api_keys"])
+        gemini_client.default_model = current_data["model_name"]
+
+        return await AISettingsService.get_admin_settings_view(db)

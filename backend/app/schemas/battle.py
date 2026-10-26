@@ -9,14 +9,17 @@ class BattleExamResponse(BaseModel):
     room_name: str
     context_text: str
     total_sentences: int
-    time_per_sentence_sec: int
+    match_duration_minutes: int
+    started_at: datetime.datetime | None = None
+    remaining_seconds: int | None = None
     sentences: list[ExamSentencePublic]
 
 class SubmitSentenceRequest(BaseModel):
     sentence_index: int = Field(ge=1, description="Thứ tự câu vừa dịch (1-based)")
     sentence_id: uuid.UUID = Field(description="ID của câu trong đề thi")
-    translated_text: str = Field(min_length=1, max_length=2000, description="Bản dịch tiếng Anh của người chơi")
+    translated_text: str = Field(default="", max_length=2000, description="Bản dịch tiếng Anh của người chơi")
     time_spent_seconds: int = Field(default=0, ge=0, description="Thời gian thực hiện câu này (giây)")
+    is_completed: bool = Field(default=False, description="Người chơi xác nhận nộp toàn bộ bài thi")
 
 class ParticipantProgress(BaseModel):
     user_id: uuid.UUID
@@ -32,6 +35,7 @@ class BattleProgressResponse(BaseModel):
     room_code: str
     status: str # in_progress, evaluating, finished
     participants: list[ParticipantProgress]
+    remaining_seconds: int | None = None
 
 class SentenceEvaluationItem(BaseModel):
     sentence_index: int
@@ -50,10 +54,10 @@ class PlayerResultItem(BaseModel):
     tier: str
     rank: int # 1, 2, 3...
     total_score: float # 0 - 100
-    accuracy_score: float # Đúng ý
-    grammar_score: float # Ngữ pháp
-    vocabulary_score: float # Từ vựng
-    naturalness_score: float # Tự nhiên
+    accuracy_score: float  # Accuracy criterion (weight: 35%)
+    grammar_score: float   # Grammar criterion (weight: 25%)
+    vocabulary_score: float  # Vocabulary criterion (weight: 20%)
+    naturalness_score: float  # Naturalness criterion (weight: 20%)
     ai_feedback_summary: str
     strengths: list[str] = Field(default_factory=list)
     areas_for_improvement: list[str] = Field(default_factory=list)

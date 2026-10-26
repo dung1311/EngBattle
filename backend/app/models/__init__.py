@@ -3,6 +3,7 @@ from .user import User
 from .exam import Exam, ExamSentence
 from .room import Room, RoomParticipant
 from .battle import BattleSubmission, BattleResult
+from .setting import SystemSetting
 
 __all__ = [
     "Base",
@@ -14,4 +15,5 @@ __all__ = [
     "RoomParticipant",
     "BattleSubmission",
     "BattleResult",
+    "SystemSetting",
 ]

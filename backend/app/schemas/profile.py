@@ -30,10 +30,4 @@ class UserQuotasResponse(BaseModel):
     reset_at: str = "00:00:00 (UTC+7)"
     quotas: list[QuotaDetail]
 
-class UpgradeProRequest(BaseModel):
-    days: int = Field(default=30, ge=1, le=365, description="Số ngày nâng cấp Pro (mặc định 30 ngày)")
 
-class DemoFeatureResponse(BaseModel):
-    message: str
-    quota: dict | None = None
-    user_tier: str

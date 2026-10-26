@@ -187,7 +187,7 @@ export function getFieldErrors(error: unknown): Record<string, string> {
             return error.response.data.errors as Record<string, string>;
         }
 
-        // Structured detail list: [{ field: "username", message: "..." }]
+        // Structured detail list: [{ field: "email", message: "..." }]
         const detail = error.response?.data?.detail;
         if (Array.isArray(detail)) {
             const map: Record<string, string> = {};

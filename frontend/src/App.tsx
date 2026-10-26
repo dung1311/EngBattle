@@ -18,11 +18,11 @@ import {
 } from "./features/profile";
 import { RoomListPage, WaitingRoomPage, roomApi } from "./features/rooms";
 import { BattlePage } from "./features/battles";
+import { AdminDashboardPage } from "./features/admin";
 import type { RoomDetail } from "./features/rooms";
 import type { User } from "./types/user";
 import type { UserQuotasResponse } from "./features/profile/types";
 
-import { getErrorMessage } from "./lib/apiClient";
 import {
     Crown,
     Settings,
@@ -52,6 +52,38 @@ export default function App() {
     // Active Room State
     const [currentRoom, setCurrentRoom] = useState<RoomDetail | null>(null);
     const [roomAlertMessage, setRoomAlertMessage] = useState<string | null>(null);
+
+    // Admin Portal View State (URL /admin or toggle)
+    const [isAdminView, setIsAdminView] = useState<boolean>(() => {
+        return typeof window !== "undefined" && window.location.pathname === "/admin";
+    });
+
+    useEffect(() => {
+        const handlePopState = () => {
+            setIsAdminView(window.location.pathname === "/admin");
+        };
+        window.addEventListener("popstate", handlePopState);
+        return () => window.removeEventListener("popstate", handlePopState);
+    }, []);
+
+    // Guard: Redirect non-admin users if attempting to access /admin
+    useEffect(() => {
+        if (isAdminView && currentUser && currentUser.role !== "admin") {
+            setIsAdminView(false);
+            window.history.pushState({}, "", "/");
+            setRoomAlertMessage("Bạn không có quyền truy cập trang quản trị Admin.");
+        }
+    }, [isAdminView, currentUser]);
+
+    const handleNavigateToAdmin = () => {
+        setIsAdminView(true);
+        window.history.pushState({}, "", "/admin");
+    };
+
+    const handleBackFromAdmin = () => {
+        setIsAdminView(false);
+        window.history.pushState({}, "", "/");
+    };
 
     // Restore active room from session storage on mount or login
     useEffect(() => {
@@ -136,9 +168,8 @@ export default function App() {
         };
     }, []);
 
-    // Quotas and Upgrade
+    // Quotas and Membership
     const [quotas, setQuotas] = useState<UserQuotasResponse | null>(null);
-    const [isUpgrading, setIsUpgrading] = useState(false);
 
     // Refresh user profile in background if token exists
     useEffect(() => {
@@ -231,24 +262,19 @@ export default function App() {
         }
     };
 
-    // Upgrade to Pro demo
-    const handleUpgradePro = async () => {
-        setIsUpgrading(true);
-        try {
-            const updated = await profileApi.upgradePro(30);
-            setCurrentUser(updated);
-            if (localStorage.getItem("user"))
-                localStorage.setItem("user", JSON.stringify(updated));
-            if (sessionStorage.getItem("user"))
-                sessionStorage.setItem("user", JSON.stringify(updated));
-            const q = await profileApi.getQuotas();
-            setQuotas(q);
-        } catch (err) {
-            alert(getErrorMessage(err));
-        } finally {
-            setIsUpgrading(false);
-        }
+    // Upgrade to Pro (Admin manages pro accounts directly; placeholder for future payment flow)
+    const handleUpgradePro = () => {
+        // Temporarily do nothing on click as requested
     };
+
+    if (currentUser && isAdminView && currentUser.role === "admin") {
+        return (
+            <AdminDashboardPage
+                currentUser={currentUser}
+                onBackToApp={handleBackFromAdmin}
+            />
+        );
+    }
 
     return (
         <div className="min-h-screen bg-brand-canvas flex flex-col">
@@ -270,16 +296,14 @@ export default function App() {
                                 <div className="w-9 h-9 rounded-full bg-blue-50 text-white font-bold text-[13px] flex items-center justify-center shadow-xs overflow-hidden border border-gray-100">
                                     <img
                                         src={currentUser.avatar_url || DEFAULT_AVATARS[0].url}
-                                        alt={currentUser.display_name || currentUser.username || "Avatar"}
+                                        alt={currentUser.display_name || "Avatar"}
                                         className="w-full h-full object-cover"
                                         referrerPolicy="no-referrer"
                                     />
                                 </div>
                                 <div className="hidden sm:block">
                                     <div className="text-[13px] font-semibold text-brand-slate leading-tight group-hover:text-brand-blue transition-colors">
-                                        {currentUser.display_name ||
-                                            currentUser.username ||
-                                            currentUser.email.split("@")[0]}
+                                        {currentUser.display_name}
                                     </div>
                                     <div className="mt-0.5">
                                         {currentUser.is_pro ? (
@@ -311,7 +335,7 @@ export default function App() {
                                 }}
                                 onUpgradePro={handleUpgradePro}
                                 onLogout={handleLogout}
-                                isUpgrading={isUpgrading}
+                                onOpenAdmin={handleNavigateToAdmin}
                             />
                         </div>
                     ) : null
@@ -320,7 +344,7 @@ export default function App() {
 
             {currentUser ? (
                 currentRoom ? (
-                    currentRoom.status === "in_progress" ? (
+                    ["in_progress", "evaluating", "finished"].includes(currentRoom.status) ? (
                         <BattlePage
                             room={currentRoom}
                             currentUser={currentUser}

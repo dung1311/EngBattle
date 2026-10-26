@@ -22,13 +22,6 @@ class User(Base, TimestampMixin):
         index=True
     )
 
-    username: Mapped[str | None] = mapped_column(
-        String(50),
-        unique=True,
-        nullable=True,
-        index=True
-    )
-
     display_name: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True
@@ -96,7 +89,7 @@ class User(Base, TimestampMixin):
 
     @property
     def avatar_initials(self) -> str:
-        name = self.display_name or self.username or self.email
+        name = self.display_name or self.email
         if not name:
             return "U"
         parts = name.split()

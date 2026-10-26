@@ -55,23 +55,12 @@ class AuthService:
         payload: UserRegisterRequest,
         background_tasks: BackgroundTasks,
     ) -> MessageResponse:
-        """Register a new user account with unique username, email & OTP verification."""
+        """Register a new user account with email & OTP verification."""
         clean_email = payload.email.lower().strip()
-        clean_username = payload.username.lower().strip()
+        default_display_name = clean_email.split('@')[0]
 
         # Step 1: Distributed Redis Lock to prevent duplicate concurrent registration
         async with acquire_redis_lock(f"lock:register:{clean_email}", timeout=10):
-            # Check if username is already taken by an active user
-            stmt_u = select(User).where(User.username == clean_username)
-            res_u = await self.db.execute(stmt_u)
-            existing_username_user = res_u.scalar_one_or_none()
-
-            if existing_username_user and existing_username_user.email != clean_email:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Tên người dùng này đã được sử dụng.",
-                )
-
             # Check existing user by email in DB
             stmt = select(User).where(User.email == clean_email)
             result = await self.db.execute(stmt)
@@ -83,17 +72,16 @@ class AuthService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Tài khoản email đã được đăng ký. Vui lòng đăng nhập để sử dụng.",
                     )
-                # If unverified account exists, update username, display_name, password and re-issue OTP
-                existing_user.username = clean_username
-                existing_user.display_name = payload.username.strip()
+                # If unverified account exists, update password and re-issue OTP
+                if not existing_user.display_name:
+                    existing_user.display_name = default_display_name
                 existing_user.hashed_password = hash_password(payload.password)
                 if not existing_user.avatar_url:
                     existing_user.avatar_url = get_random_default_avatar()
                 await self.db.commit()
             else:
                 new_user = User(
-                    username=clean_username,
-                    display_name=payload.username.strip(),
+                    display_name=default_display_name,
                     email=clean_email,
                     avatar_url=get_random_default_avatar(),
                     hashed_password=hash_password(payload.password),
@@ -106,7 +94,7 @@ class AuthService:
                     await self.db.rollback()
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
-                        detail="Email hoặc tên người dùng đã được đăng ký.",
+                        detail="Email đã được đăng ký.",
                     )
 
             # Step 2: Generate 6-digit numeric OTP and store in Redis with TTL
@@ -365,16 +353,8 @@ class AuthService:
 
         # 3. If user still does not exist, create new user
         if not user:
-            base_username = re.sub(r'[^a-zA-Z0-9_]', '_', email.split('@')[0])[:20]
-            candidate_username = base_username
-            stmt_check = select(User).where(User.username == candidate_username)
-            res_check = await self.db.execute(stmt_check)
-            if res_check.scalar_one_or_none():
-                candidate_username = f"{base_username}_{secrets.randbelow(9000) + 1000}"
-
             user = User(
-                username=candidate_username,
-                display_name=full_name or candidate_username,
+                display_name=full_name or email.split('@')[0],
                 email=email,
                 google_id=google_id,
                 avatar_url=avatar_url or get_random_default_avatar(),

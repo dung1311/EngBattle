@@ -37,12 +37,14 @@ const DEFAULT_FALLBACK_TOPICS: RoomTopic[] = [
     { topic: "crime_law", name_vi: "Tội phạm & Luật pháp", name_en: "Crime & Law", exam_count: 0 },
 ];
 
-const TIME_OPTIONS = [
-    { label: "1 phút", sec: 60 },
-    { label: "2 phút", sec: 120 },
-    { label: "3 phút", sec: 180 },
-    { label: "5 phút", sec: 300 },
-    { label: "10 phút", sec: 600 },
+const MATCH_DURATION_OPTIONS = [
+    { label: "5 phút", minutes: 5 },
+    { label: "10 phút", minutes: 10 },
+    { label: "15 phút (Chuẩn)", minutes: 15 },
+    { label: "20 phút", minutes: 20 },
+    { label: "30 phút", minutes: 30 },
+    { label: "45 phút", minutes: 45 },
+    { label: "60 phút", minutes: 60 },
 ];
 
 export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
@@ -67,9 +69,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
     const [isAiTopicMode, setIsAiTopicMode] = useState<boolean>(false);
     const [customAiPrompt, setCustomAiPrompt] = useState<string>("");
-    const [customSentenceCount, setCustomSentenceCount] = useState<number>(5);
-    const [maxPlayers, setMaxPlayers] = useState<number>(2);
-    const [timePerSentenceSec, setTimePerSentenceSec] = useState<number>(120);
+    const [customSentenceCount, setCustomSentenceCount] = useState<number | "">(5);
+    const [maxPlayers, setMaxPlayers] = useState<number | "">(2);
+    const [matchDurationMinutes, setMatchDurationMinutes] = useState<number>(15);
 
     // Visibility & Password
     const [isPublic, setIsPublic] = useState<boolean>(true);
@@ -150,6 +152,23 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             return;
         }
 
+        if (matchDurationMinutes < 5 || matchDurationMinutes > 60) {
+            setError("Thời gian trận đấu phải từ 5 đến 60 phút.");
+            return;
+        }
+
+        const finalSentenceCount = isPro
+            ? typeof customSentenceCount === "number"
+                ? Math.min(20, Math.max(3, customSentenceCount))
+                : 5
+            : 5;
+
+        const finalMaxPlayers = isPro
+            ? typeof maxPlayers === "number"
+                ? Math.min(10, Math.max(2, maxPlayers))
+                : 2
+            : 2;
+
         setIsLoading(true);
 
         try {
@@ -161,10 +180,10 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             const payload: CreateRoomPayload = {
                 name: trimmedName,
                 topic: finalTopic,
-                sentence_count: isPro ? customSentenceCount : 5,
+                sentence_count: finalSentenceCount,
                 password: isPublic ? undefined : password.trim(),
-                max_players: isPro ? maxPlayers : 2,
-                time_per_sentence_sec: timePerSentenceSec,
+                max_players: finalMaxPlayers,
+                match_duration_minutes: matchDurationMinutes,
             };
 
             const created = await roomApi.createRoom(payload);
@@ -374,19 +393,23 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                         </div>
                     </div>
 
-                    {/* Time Per Sentence Field (Dropdown) */}
+                    {/* Match Duration Field (5 - 60 minutes) */}
                     <div>
                         <div className="flex items-center justify-between mb-1.5">
                             <label
-                                htmlFor="time-per-sentence-select"
+                                htmlFor="match-duration-select"
                                 className="block text-[13px] font-semibold text-gray-800"
                             >
-                                Thời gian mỗi câu
+                                Thời gian trận đấu
                             </label>
+                            <span className="text-[12px] text-gray-500">
+                                5 - 60 phút
+                            </span>
                         </div>
+
                         <div className="relative" ref={timeDropdownRef}>
                             <button
-                                id="time-per-sentence-select"
+                                id="match-duration-select"
                                 type="button"
                                 onClick={() => {
                                     setIsTopicDropdownOpen(false);
@@ -395,7 +418,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                 className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer font-medium"
                             >
                                 <span className="truncate">
-                                    {TIME_OPTIONS.find((t) => t.sec === timePerSentenceSec)?.label || `${timePerSentenceSec} giây`}
+                                    {MATCH_DURATION_OPTIONS.find((t) => t.minutes === matchDurationMinutes)?.label || `${matchDurationMinutes} phút`}
                                 </span>
                                 <ChevronDown
                                     className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${isTimeDropdownOpen ? "rotate-180" : ""}`}
@@ -403,15 +426,15 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                             </button>
 
                             {isTimeDropdownOpen && (
-                                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-48 overflow-y-auto overscroll-contain py-1 animate-fadeIn">
-                                    {TIME_OPTIONS.map((opt) => {
-                                        const isSelected = timePerSentenceSec === opt.sec;
+                                <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-52 overflow-y-auto overscroll-contain py-1 animate-fadeIn">
+                                    {MATCH_DURATION_OPTIONS.map((opt) => {
+                                        const isSelected = matchDurationMinutes === opt.minutes;
                                         return (
                                             <button
-                                                key={opt.sec}
+                                                key={opt.minutes}
                                                 type="button"
                                                 onClick={() => {
-                                                    setTimePerSentenceSec(opt.sec);
+                                                    setMatchDurationMinutes(opt.minutes);
                                                     setIsTimeDropdownOpen(false);
                                                 }}
                                                 className={`w-full px-3.5 py-2 text-[13px] text-left flex items-center justify-between transition-colors cursor-pointer ${isSelected
@@ -532,15 +555,21 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             value={isPro ? customSentenceCount : 5}
                                             disabled={!isPro}
                                             onChange={(e) => {
-                                                const val = parseInt(e.target.value, 10);
-                                                if (isNaN(val)) {
-                                                    setCustomSentenceCount(3);
-                                                } else if (val > 20) {
-                                                    setCustomSentenceCount(20);
-                                                } else if (val < 1) {
-                                                    setCustomSentenceCount(3);
-                                                } else {
+                                                const raw = e.target.value;
+                                                if (raw === "") {
+                                                    setCustomSentenceCount("");
+                                                    return;
+                                                }
+                                                const val = parseInt(raw, 10);
+                                                if (!isNaN(val)) {
                                                     setCustomSentenceCount(val);
+                                                }
+                                            }}
+                                            onBlur={() => {
+                                                if (customSentenceCount === "" || customSentenceCount < 3) {
+                                                    setCustomSentenceCount(3);
+                                                } else if (customSentenceCount > 20) {
+                                                    setCustomSentenceCount(20);
                                                 }
                                             }}
                                             className={`w-full h-10.5 px-3.5 pr-12 border rounded-xl text-[14px] font-semibold transition-all outline-none ${isPro
@@ -585,15 +614,21 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             value={isPro ? maxPlayers : 2}
                                             disabled={!isPro}
                                             onChange={(e) => {
-                                                const val = parseInt(e.target.value, 10);
-                                                if (isNaN(val)) {
-                                                    setMaxPlayers(2);
-                                                } else if (val > 10) {
-                                                    setMaxPlayers(10);
-                                                } else if (val < 2) {
-                                                    setMaxPlayers(2);
-                                                } else {
+                                                const raw = e.target.value;
+                                                if (raw === "") {
+                                                    setMaxPlayers("");
+                                                    return;
+                                                }
+                                                const val = parseInt(raw, 10);
+                                                if (!isNaN(val)) {
                                                     setMaxPlayers(val);
+                                                }
+                                            }}
+                                            onBlur={() => {
+                                                if (maxPlayers === "" || maxPlayers < 2) {
+                                                    setMaxPlayers(2);
+                                                } else if (maxPlayers > 10) {
+                                                    setMaxPlayers(10);
                                                 }
                                             }}
                                             className={`w-full h-10.5 px-3.5 pr-14 border rounded-xl text-[14px] font-semibold transition-all outline-none ${isPro

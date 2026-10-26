@@ -3,7 +3,6 @@ import type { User } from "../../../types/user";
 export type {
   QuotaDetail,
   UserQuotasResponse,
-  DemoFeatureResponse,
   UpdateProfileRequest,
 } from "../../profile/types";
 
@@ -20,7 +19,6 @@ export interface UserLoginRequest {
 }
 
 export interface UserRegisterRequest {
-  username: string;
   email: string;
   password: string;
 }

@@ -14,6 +14,7 @@ export interface RoomSummary {
     current_players: number;
     has_password: boolean;
     status: string;
+    match_duration_minutes: number;
     created_at: string;
 }
 
@@ -22,7 +23,7 @@ export interface CreateRoomPayload {
     sentence_count?: number;
     password?: string;
     max_players?: number;
-    time_per_sentence_sec?: number;
+    match_duration_minutes?: number;
     topic?: string;
     difficulty?: string;
     exam_id?: string;
@@ -36,7 +37,6 @@ export interface JoinRoomPayload {
 export interface ParticipantInfo {
     id: string;
     user_id: string;
-    username?: string | null;
     display_name?: string | null;
     avatar_url?: string | null;
     avatar_initials: string;
@@ -59,7 +59,7 @@ export interface RoomDetail {
     max_players: number;
     has_password: boolean;
     status: string;
-    time_per_sentence_sec: number;
+    match_duration_minutes: number;
     started_at?: string | null;
     finished_at?: string | null;
     created_at: string;

@@ -14,7 +14,7 @@ interface ProfileSetupProps {
 }
 
 export const ProfileSetup: React.FC<ProfileSetupProps> = ({ user, onComplete, onClose }) => {
-    const [displayName, setDisplayName] = useState(user.display_name || user.username || "");
+    const [displayName, setDisplayName] = useState(user.display_name || "");
     const [gender, setGender] = useState<string>(normalizeGender(user.gender));
     const [birthDate, setBirthDate] = useState<string>(formatToDdMmYyyy(user.birth_date));
     const [selectedAvatar, setSelectedAvatar] = useState<string>(

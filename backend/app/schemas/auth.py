@@ -6,19 +6,8 @@ from app.utils.date import format_dd_mm_yyyy
 
 
 class UserRegisterRequest(BaseModel):
-    username: str
     email: EmailStr
     password: str = Field(min_length=8, max_length=100)
-
-    @field_validator("username")
-    @classmethod
-    def validate_username_format(cls, v: str) -> str:
-        v = v.strip()
-        if len(v) < 3 or len(v) > 30:
-            raise ValueError("Tên đăng nhập phải có từ 3 đến 30 ký tự.")
-        if not re.match(r"^[a-zA-Z0-9_]+$", v):
-            raise ValueError("Tên đăng nhập chỉ được chứa chữ cái, số và dấu gạch dưới (_).")
-        return v
 
     @field_validator("password")
     @classmethod
@@ -52,7 +41,6 @@ class UserResponse(BaseModel):
 
     id: uuid.UUID
     email: EmailStr
-    username: str | None = None
     display_name: str | None = None
     gender: str | None = None
     birth_date: datetime.date | None = None

@@ -72,7 +72,7 @@ class RoomService:
 
         for r in active_rooms:
             if r.started_at:
-                max_seconds = (r.sentence_count * r.time_per_sentence_sec) + 300
+                max_seconds = (r.match_duration_minutes * 60) + 300
                 if (now - r.started_at).total_seconds() > max_seconds:
                     r.status = "cancelled"
                     cancelled_count += 1
@@ -123,7 +123,7 @@ class RoomService:
             has_password=bool(payload.password),
             password_hash=pwd_hash,
             status="waiting",
-            time_per_sentence_sec=payload.time_per_sentence_sec,
+            match_duration_minutes=payload.match_duration_minutes,
         )
         db.add(room)
         await db.flush()
@@ -163,7 +163,6 @@ class RoomService:
             select(
                 Room,
                 User.display_name,
-                User.username,
                 User.avatar_url,
                 User.tier,
                 User.tier_expires_at,
@@ -212,6 +211,7 @@ class RoomService:
                     current_players=p_count or 1,
                     has_password=room.has_password,
                     status=room.status,
+                    match_duration_minutes=room.match_duration_minutes,
                     created_at=room.created_at,
                 )
             )
@@ -477,7 +477,6 @@ class RoomService:
                 ParticipantInfo(
                     id=p.id,
                     user_id=p.user_id,
-                    username=u.username if u else None,
                     display_name=u.display_name if u else None,
                     avatar_url=u.avatar_url if u else None,
                     avatar_initials=u.avatar_initials if u else "U",
@@ -505,7 +504,7 @@ class RoomService:
             max_players=room.max_players,
             has_password=room.has_password,
             status=room.status,
-            time_per_sentence_sec=room.time_per_sentence_sec,
+            match_duration_minutes=room.match_duration_minutes,
             started_at=room.started_at,
             finished_at=room.finished_at,
             created_at=room.created_at,

@@ -1,0 +1,510 @@
+import uuid
+import logging
+from datetime import datetime, timezone, timedelta
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, or_
+from sqlalchemy.orm import selectinload
+
+from app.core.database import get_db
+from app.core.permissions import require_admin
+from app.models.user import User
+from app.models.room import Room, RoomParticipant
+from app.models.exam import Exam
+from app.ai.key_pool import gemini_key_pool
+from app.ai.client import gemini_client
+from app.ai.schemas import (
+    AdminAISettingsResponse,
+    UpdateAdminAISettingsPayload,
+    ExamGenerationAIResponse,
+    AdminStatsResponse,
+    AdminRecentRoomItem,
+    AdminUserItem,
+    AdminUserListResponse,
+    AdminUserDetailResponse,
+    UpdateUserStatusPayload,
+    UpdateUserRolePayload,
+    UpdateUserTierPayload,
+    AdminRoomListResponse,
+)
+from app.ai.services import AISettingsService, AIExamGeneratorService
+from app.api.battles.services import BattleService
+
+logger = logging.getLogger("engbattle.api.admin")
+
+admin_router = APIRouter(prefix="/v1/admin", tags=["Admin"])
+
+
+@admin_router.get("/stats", response_model=AdminStatsResponse)
+async def get_admin_stats(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminStatsResponse:
+    """Aggregate high-level overview metrics for the Admin Dashboard."""
+    # 1. User metrics
+    total_users_res = await db.execute(select(func.count(User.id)))
+    total_users = total_users_res.scalar() or 0
+
+    pro_users_res = await db.execute(select(func.count(User.id)).where(User.tier == "pro"))
+    pro_users = pro_users_res.scalar() or 0
+    free_users = max(0, total_users - pro_users)
+
+    # 2. Exam metrics
+    total_exams_res = await db.execute(select(func.count(Exam.id)))
+    total_exams = total_exams_res.scalar() or 0
+
+    # 3. Room metrics
+    total_rooms_res = await db.execute(select(func.count(Room.id)))
+    total_rooms = total_rooms_res.scalar() or 0
+
+    active_rooms_res = await db.execute(
+        select(func.count(Room.id)).where(Room.status.in_(["waiting", "in_progress", "evaluating"]))
+    )
+    active_rooms = active_rooms_res.scalar() or 0
+
+    pending_rooms_res = await db.execute(
+        select(func.count(Room.id)).where(Room.status == "pending_evaluation")
+    )
+    pending_rooms = pending_rooms_res.scalar() or 0
+
+    # 4. Recent rooms
+    recent_rooms_res = await db.execute(
+        select(Room)
+        .options(selectinload(Room.participants))
+        .order_by(Room.created_at.desc())
+        .limit(10)
+    )
+    recent_rooms_list = recent_rooms_res.scalars().all()
+
+    recent_items = [
+        AdminRecentRoomItem(
+            id=str(r.id),
+            room_code=r.room_code,
+            name=r.name,
+            status=r.status,
+            sentence_count=r.sentence_count,
+            participant_count=len(r.participants),
+            created_at=r.created_at.isoformat() if r.created_at else None,
+            evaluation_error=r.evaluation_error,
+        )
+        for r in recent_rooms_list
+    ]
+
+    # 5. AI Engine status
+    if gemini_key_pool.key_count == 0:
+        await AISettingsService.sync_key_pool_from_db(db)
+
+    ai_status = {
+        "model_name": gemini_client.default_model,
+        "key_count": gemini_key_pool.key_count,
+        "has_keys": gemini_key_pool.key_count > 0,
+        "pending_evaluations": pending_rooms,
+    }
+
+    return AdminStatsResponse(
+        total_users=total_users,
+        pro_users_count=pro_users,
+        free_users_count=free_users,
+        total_exams=total_exams,
+        total_rooms=total_rooms,
+        active_rooms_count=active_rooms,
+        pending_rooms_count=pending_rooms,
+        recent_rooms=recent_items,
+        ai_status=ai_status,
+    )
+
+
+@admin_router.get("/ai-settings", response_model=AdminAISettingsResponse)
+async def get_ai_settings(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminAISettingsResponse:
+    """Get current AI configuration with masked API keys. Requires Admin role."""
+    if gemini_key_pool.key_count == 0:
+        await AISettingsService.sync_key_pool_from_db(db)
+    return await AISettingsService.get_admin_settings_view(db)
+
+
+@admin_router.put("/ai-settings", response_model=AdminAISettingsResponse)
+async def update_ai_settings(
+    payload: UpdateAdminAISettingsPayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminAISettingsResponse:
+    """Update AI model and API keys list. Requires Admin role."""
+    updated = await AISettingsService.update_settings(db, payload)
+    return updated
+
+
+@admin_router.post("/exams/generate", response_model=dict)
+async def generate_exam_with_ai(
+    topic: str,
+    difficulty: str = "B2",
+    sentence_count: int = 5,
+    save_to_db: bool = True,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Generate a complete exam using AI. Optionally persist immediately to DB."""
+    if gemini_key_pool.key_count == 0:
+        await AISettingsService.sync_key_pool_from_db(db)
+
+    try:
+        raw_settings = await AISettingsService.get_raw_settings(db)
+        model_name = raw_settings.get("model_name") or None
+        temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+
+        generated = await AIExamGeneratorService.generate_exam(
+            topic=topic,
+            difficulty=difficulty,
+            sentence_count=sentence_count,
+            model=model_name,
+            temperature=temp_gen,
+        )
+
+        exam_id = None
+        if save_to_db:
+            exam_obj = await AIExamGeneratorService.save_exam_to_db(
+                db=db,
+                generated=generated,
+                creator_id=admin.id,
+            )
+            exam_id = str(exam_obj.id)
+
+        return {
+            "success": True,
+            "exam_id": exam_id,
+            "data": generated.model_dump(),
+        }
+    except Exception as e:
+        logger.error("AI Exam generation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Sinh đề bằng AI thất bại: {str(e)}",
+        )
+
+
+@admin_router.post("/battles/retry-pending", response_model=dict)
+async def retry_pending_evaluations(
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Scans and re-evaluates all rooms currently in pending_evaluation status."""
+    stmt = (
+        select(Room)
+        .where(Room.status == "pending_evaluation")
+        .options(
+            selectinload(Room.participants),
+            selectinload(Room.submissions),
+            selectinload(Room.results),
+        )
+    )
+    res = await db.execute(stmt)
+    pending_rooms = res.scalars().all()
+
+    success_count = 0
+    failed_count = 0
+
+    for room in pending_rooms:
+        try:
+            await BattleService.run_evaluation(db, room)
+            success_count += 1
+        except Exception as e:
+            logger.warning("Retry evaluation for room %s failed: %s", room.room_code, e)
+            failed_count += 1
+
+    return {
+        "total_pending": len(pending_rooms),
+        "success_count": success_count,
+        "failed_count": failed_count,
+    }
+
+
+@admin_router.get("/users", response_model=AdminUserListResponse)
+async def list_users(
+    page: int = 1,
+    limit: int = 20,
+    search: str | None = None,
+    tier: str | None = None,
+    role: str | None = None,
+    is_active: bool | None = None,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminUserListResponse:
+    """List and filter users for Admin dashboard with pagination."""
+    query = select(User)
+    count_query = select(func.count(User.id))
+
+    filters = []
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        filters.append(
+            or_(
+                User.email.ilike(term),
+                User.display_name.ilike(term),
+            )
+        )
+
+    if tier and tier in ("pro", "free"):
+        filters.append(User.tier == tier)
+
+    if role and role in ("admin", "user"):
+        filters.append(User.role == role)
+
+    if is_active is not None:
+        filters.append(User.is_active == is_active)
+
+    if filters:
+        query = query.where(*filters)
+        count_query = count_query.where(*filters)
+
+    total_res = await db.execute(count_query)
+    total = total_res.scalar() or 0
+
+    offset = max(0, (page - 1) * limit)
+    query = query.order_by(User.created_at.desc()).offset(offset).limit(limit)
+    res = await db.execute(query)
+    users = res.scalars().all()
+
+    items = [
+        AdminUserItem(
+            id=str(u.id),
+            email=u.email,
+            display_name=u.display_name,
+            avatar_url=u.avatar_url,
+            role=u.role,
+            tier=u.tier,
+            is_pro=u.is_pro,
+            is_active=u.is_active,
+            created_at=u.created_at.isoformat() if u.created_at else None,
+        )
+        for u in users
+    ]
+
+    return AdminUserListResponse(
+        total=total,
+        page=page,
+        limit=limit,
+        items=items,
+    )
+
+
+@admin_router.get("/users/{user_id}", response_model=AdminUserDetailResponse)
+async def get_user_detail(
+    user_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminUserDetailResponse:
+    """Retrieve full details of a specific user including battle activity stats."""
+    stmt = select(User).where(User.id == user_id)
+    res = await db.execute(stmt)
+    u = res.scalar_one_or_none()
+    if not u:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy người dùng.",
+        )
+
+    b_stmt = select(func.count(RoomParticipant.id)).where(RoomParticipant.user_id == user_id)
+    b_res = await db.execute(b_stmt)
+    battles_count = b_res.scalar() or 0
+
+    return AdminUserDetailResponse(
+        id=str(u.id),
+        email=u.email,
+        display_name=u.display_name,
+        avatar_url=u.avatar_url,
+        role=u.role,
+        tier=u.tier,
+        is_pro=u.is_pro,
+        is_active=u.is_active,
+        gender=u.gender,
+        birth_date=u.birth_date.isoformat() if u.birth_date else None,
+        tier_expires_at=u.tier_expires_at.isoformat() if u.tier_expires_at else None,
+        is_google_linked=u.google_id is not None,
+        has_password=u.hashed_password is not None,
+        battles_count=battles_count,
+        created_at=u.created_at.isoformat() if u.created_at else None,
+        updated_at=u.updated_at.isoformat() if u.updated_at else None,
+    )
+
+
+@admin_router.patch("/users/{user_id}/status", response_model=dict)
+async def update_user_status(
+    user_id: uuid.UUID,
+    payload: UpdateUserStatusPayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Toggle or update active status (disable/enable) of a user account."""
+    if user_id == admin.id and not payload.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể tự vô hiệu hóa tài khoản của chính bạn.",
+        )
+
+    stmt = select(User).where(User.id == user_id)
+    res = await db.execute(stmt)
+    u = res.scalar_one_or_none()
+    if not u:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy người dùng.",
+        )
+
+    u.is_active = payload.is_active
+    await db.commit()
+
+    return {
+        "success": True,
+        "user_id": str(u.id),
+        "is_active": u.is_active,
+        "message": "Đã kích hoạt tài khoản thành công." if u.is_active else "Đã vô hiệu hóa tài khoản thành công.",
+    }
+
+
+@admin_router.patch("/users/{user_id}/role", response_model=dict)
+async def update_user_role(
+    user_id: uuid.UUID,
+    payload: UpdateUserRolePayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Update system role of a user (user or admin)."""
+    target_role = payload.role.strip().lower()
+    if target_role not in ("user", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Vai trò không hợp lệ. Chỉ chấp nhận 'user' hoặc 'admin'.",
+        )
+
+    if user_id == admin.id and target_role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Không thể tự hạ quyền quản trị viên của chính bạn.",
+        )
+
+    stmt = select(User).where(User.id == user_id)
+    res = await db.execute(stmt)
+    u = res.scalar_one_or_none()
+    if not u:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy người dùng.",
+        )
+
+    u.role = target_role
+    await db.commit()
+
+    return {
+        "success": True,
+        "user_id": str(u.id),
+        "role": u.role,
+        "message": f"Cập nhật vai trò thành công: {target_role.upper()}.",
+    }
+
+
+@admin_router.patch("/users/{user_id}/tier", response_model=dict)
+async def update_user_tier(
+    user_id: uuid.UUID,
+    payload: UpdateUserTierPayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Grant or revoke PRO membership tier for a user."""
+    target_tier = payload.tier.strip().lower()
+    if target_tier not in ("free", "pro"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Gói dịch vụ không hợp lệ. Chỉ chấp nhận 'free' hoặc 'pro'.",
+        )
+
+    stmt = select(User).where(User.id == user_id)
+    res = await db.execute(stmt)
+    u = res.scalar_one_or_none()
+    if not u:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy người dùng.",
+        )
+
+    if target_tier == "pro":
+        u.tier = "pro"
+        if payload.days and payload.days > 0:
+            now = datetime.now(timezone.utc)
+            if u.tier_expires_at and u.tier_expires_at > now:
+                u.tier_expires_at = u.tier_expires_at + timedelta(days=payload.days)
+            else:
+                u.tier_expires_at = now + timedelta(days=payload.days)
+        else:
+            u.tier_expires_at = None  # Permanent
+    else:
+        u.tier = "free"
+        u.tier_expires_at = None
+
+    await db.commit()
+    await db.refresh(u)
+
+    expires_str = (
+        u.tier_expires_at.strftime("%d/%m/%Y")
+        if u.tier_expires_at
+        else "Vĩnh viễn"
+    )
+    detail_msg = f"PRO ({expires_str})" if target_tier == "pro" else "FREE"
+
+    return {
+        "success": True,
+        "user_id": str(u.id),
+        "tier": u.tier,
+        "tier_expires_at": u.tier_expires_at.isoformat() if u.tier_expires_at else None,
+        "is_pro": u.is_pro,
+        "message": f"Cập nhật gói thành viên thành công: {detail_msg}.",
+    }
+
+
+@admin_router.get("/rooms", response_model=AdminRoomListResponse)
+async def list_rooms(
+    page: int = 1,
+    limit: int = 20,
+    status: str | None = None,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminRoomListResponse:
+    """Paginated list of battle rooms for Admin monitor."""
+    query = select(Room).options(selectinload(Room.participants))
+    count_query = select(func.count(Room.id))
+
+    if status and status.strip():
+        query = query.where(Room.status == status.strip())
+        count_query = count_query.where(Room.status == status.strip())
+
+    total_res = await db.execute(count_query)
+    total = total_res.scalar() or 0
+
+    offset = max(0, (page - 1) * limit)
+    query = query.order_by(Room.created_at.desc()).offset(offset).limit(limit)
+    res = await db.execute(query)
+    rooms = res.scalars().all()
+
+    items = [
+        AdminRecentRoomItem(
+            id=str(r.id),
+            room_code=r.room_code,
+            name=r.name,
+            status=r.status,
+            sentence_count=r.sentence_count,
+            participant_count=len(r.participants),
+            created_at=r.created_at.isoformat() if r.created_at else None,
+            evaluation_error=r.evaluation_error,
+        )
+        for r in rooms
+    ]
+
+    return AdminRoomListResponse(
+        total=total,
+        page=page,
+        limit=limit,
+        items=items,
+    )
+

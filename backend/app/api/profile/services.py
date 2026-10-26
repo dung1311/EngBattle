@@ -1,4 +1,3 @@
-from datetime import datetime, timezone, timedelta
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,19 +68,6 @@ class ProfileService:
             reset_at="00:00:00 (UTC+7)",
             quotas=quotas,
         )
-
-    async def upgrade_pro(self, user: User, days: int = 30) -> User:
-        """Activate or extend Pro subscription for user."""
-        now = datetime.now(timezone.utc)
-        if user.is_pro and user.tier_expires_at and user.tier_expires_at > now:
-            user.tier_expires_at = user.tier_expires_at + timedelta(days=days)
-        else:
-            user.tier = "pro"
-            user.tier_expires_at = now + timedelta(days=days)
-
-        await self.db.commit()
-        await self.db.refresh(user)
-        return user
 
 
 def get_profile_service(db: AsyncSession = Depends(get_db)) -> ProfileService:
