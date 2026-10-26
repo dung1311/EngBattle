@@ -273,7 +273,7 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
 
                                 <div className="text-left sm:text-right">
                                     <div className="text-[10px] uppercase font-mono text-gray-400">ID Người dùng</div>
-                                    <div className="text-[11px] font-mono text-gray-600 truncate max-w-[200px]">
+                                    <div className="text-[11px] font-mono text-gray-600 truncate max-w-50">
                                         {user.id}
                                     </div>
                                 </div>

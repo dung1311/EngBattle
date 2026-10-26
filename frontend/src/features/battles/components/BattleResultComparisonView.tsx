@@ -157,14 +157,14 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
             {/* Section 1: Hero Victory Celebratory Banner or Podium */}
             {sortedPlayers.length <= 2 ? (
                 /* 1v1 Hero Banner */
-                <div className="relative overflow-hidden bg-gradient-to-br from-indigo-900 via-blue-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-blue-900/40 text-center">
+                <div className="relative overflow-hidden bg-linear-to-br from-indigo-900 via-blue-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-blue-900/40 text-center">
                     {/* Background glow effects */}
                     <div className="absolute -top-16 -left-16 w-48 h-48 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
                     <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
 
                     <div className="relative z-10 flex flex-col items-center space-y-3">
                         <div className="relative">
-                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-amber-400 to-yellow-200 text-amber-950 flex items-center justify-center shadow-lg shadow-amber-500/30">
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-linear-to-tr from-amber-400 to-yellow-200 text-amber-950 flex items-center justify-center shadow-lg shadow-amber-500/30">
                                 <Trophy className="w-8 h-8 sm:w-10 sm:h-10 stroke-[2.2]" />
                             </div>
                             <span className="absolute -bottom-1 -right-1 flex h-6 w-6">
@@ -184,7 +184,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                             ) : (
                                 <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center justify-center gap-2 flex-wrap">
                                     <span>Chiến Thắng Thuộc Về:</span>
-                                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-yellow-100 underline decoration-amber-400/50 decoration-wavy">
+                                    <span className="text-transparent bg-clip-text bg-linear-to-r from-amber-300 to-yellow-100 underline decoration-amber-400/50 decoration-wavy">
                                         {winnerPlayer?.display_name || "Đối thủ"}
                                     </span>
                                 </h2>
@@ -286,7 +286,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                     </p>
                                 </div>
                                 {/* Podium Block */}
-                                <div className="w-full h-20 sm:h-24 bg-gradient-to-t from-slate-200 to-slate-100 rounded-t-2xl border-t-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg sm:text-xl">
+                                <div className="w-full h-20 sm:h-24 bg-linear-to-t from-slate-200 to-slate-100 rounded-t-2xl border-t-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg sm:text-xl">
                                     2
                                 </div>
                             </div>
@@ -317,7 +317,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                     </p>
                                 </div>
                                 {/* Podium Block */}
-                                <div className="w-full h-28 sm:h-32 bg-gradient-to-t from-amber-200 via-amber-100 to-yellow-100 rounded-t-2xl border-t-4 border-amber-400 flex flex-col items-center justify-center shadow-xs">
+                                <div className="w-full h-28 sm:h-32 bg-linear-to-t from-amber-200 via-amber-100 to-yellow-100 rounded-t-2xl border-t-4 border-amber-400 flex flex-col items-center justify-center shadow-xs">
                                     <Trophy className="w-5 h-5 text-amber-600 mb-0.5" />
                                     <span className="font-black text-amber-800 text-xl sm:text-2xl">1</span>
                                 </div>
@@ -346,7 +346,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                     </p>
                                 </div>
                                 {/* Podium Block */}
-                                <div className="w-full h-16 sm:h-18 bg-gradient-to-t from-amber-100 to-orange-50 rounded-t-2xl border-t-2 border-amber-500/60 flex items-center justify-center font-black text-amber-700/60 text-lg sm:text-xl">
+                                <div className="w-full h-16 sm:h-18 bg-linear-to-t from-amber-100 to-orange-50 rounded-t-2xl border-t-2 border-amber-500/60 flex items-center justify-center font-black text-amber-700/60 text-lg sm:text-xl">
                                     3
                                 </div>
                             </div>
@@ -451,7 +451,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                             <div className="space-y-1.5">
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {primaryPlayer.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-brand-blue">
@@ -467,7 +467,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 </div>
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {selectedOpponent.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-amber-600">
@@ -493,7 +493,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                             <div className="space-y-1.5">
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {primaryPlayer.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-emerald-600">
@@ -509,7 +509,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 </div>
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {selectedOpponent.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-amber-600">
@@ -535,7 +535,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                             <div className="space-y-1.5">
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {primaryPlayer.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-purple-600">
@@ -551,7 +551,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 </div>
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {selectedOpponent.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-amber-600">
@@ -577,7 +577,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                             <div className="space-y-1.5">
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {primaryPlayer.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-brand-blue">
@@ -593,7 +593,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 </div>
                                 <div>
                                     <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-[120px]">
+                                        <span className="text-gray-700 truncate max-w-30">
                                             {selectedOpponent.display_name}
                                         </span>
                                         <span className="font-mono font-bold text-amber-600">

@@ -63,7 +63,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     const sentenceStartTimeRef = useRef<number>(Date.now());
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const targetEndTimeRef = useRef<number>(Date.now() + totalMatchSeconds * 1000);
-    const handleMatchTimeoutRef = useRef<() => void>(() => {});
+    const handleMatchTimeoutRef = useRef<() => void>(() => { });
     const hasTimedOutRef = useRef<boolean>(false);
 
     // Opponent progress polling
@@ -442,7 +442,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setViewMode("result")}
-                                className="inline-flex items-center justify-center gap-2 px-4 h-9 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-xs transition-all cursor-pointer shadow-sm animate-bounce"
+                                className="inline-flex items-center justify-center gap-2 px-4 h-9 rounded-xl bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-xs transition-all cursor-pointer shadow-sm animate-bounce"
                             >
                                 <Trophy className="w-4 h-4" />
                                 <span>Xem kết quả & so sánh</span>

@@ -207,11 +207,11 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                                                 <span>
                                                     {room.created_at
                                                         ? new Date(room.created_at).toLocaleString("vi-VN", {
-                                                              hour: "2-digit",
-                                                              minute: "2-digit",
-                                                              day: "2-digit",
-                                                              month: "2-digit",
-                                                          })
+                                                            hour: "2-digit",
+                                                            minute: "2-digit",
+                                                            day: "2-digit",
+                                                            month: "2-digit",
+                                                        })
                                                         : "--"}
                                                 </span>
                                             </div>
@@ -219,7 +219,7 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                                         <td className="py-3.5 px-6 text-right">
                                             {room.evaluation_error ? (
                                                 <div
-                                                    className="inline-block max-w-[200px] truncate text-[11px] text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
+                                                    className="inline-block max-w-50 truncate text-[11px] text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
                                                     title={room.evaluation_error}
                                                 >
                                                     {room.evaluation_error}

@@ -123,11 +123,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
             {/* Action Feedback Banner */}
             {actionMsg && (
                 <div
-                    className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between border shadow-2xs ${
-                        actionMsg.type === "success"
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : "bg-rose-50 text-rose-800 border-rose-200"
-                    }`}
+                    className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between border shadow-2xs ${actionMsg.type === "success"
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-rose-50 text-rose-800 border-rose-200"
+                        }`}
                 >
                     <span>{actionMsg.text}</span>
                     <button
@@ -280,7 +279,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                                                         className="w-full h-full object-cover"
                                                     />
                                                 </div>
-                                                <div className="overflow-hidden max-w-[160px]">
+                                                <div className="overflow-hidden max-w-40">
                                                     <div className="font-bold text-gray-900 truncate">
                                                         {user.display_name}
                                                     </div>
@@ -292,7 +291,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                                         </td>
 
                                         {/* Email */}
-                                        <td className="py-3.5 px-4 font-mono text-gray-700 max-w-[180px] truncate">
+                                        <td className="py-3.5 px-4 font-mono text-gray-700 max-w-45 truncate">
                                             {user.email}
                                         </td>
 
@@ -382,11 +381,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                                                     type="button"
                                                     onClick={() => handleQuickToggleStatus(user)}
                                                     disabled={user.id === currentAdminId}
-                                                    className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 ${
-                                                        user.is_active
-                                                            ? "text-gray-600 hover:text-rose-600 hover:bg-rose-50"
-                                                            : "text-emerald-600 hover:bg-emerald-50"
-                                                    }`}
+                                                    className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 ${user.is_active
+                                                        ? "text-gray-600 hover:text-rose-600 hover:bg-rose-50"
+                                                        : "text-emerald-600 hover:bg-emerald-50"
+                                                        }`}
                                                     title={
                                                         user.is_active
                                                             ? "Vô hiệu hóa (Khóa tài khoản)"
