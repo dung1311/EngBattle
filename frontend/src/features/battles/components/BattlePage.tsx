@@ -60,9 +60,9 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     const totalMatchSeconds = totalMatchMinutes * 60;
     const [timeRemaining, setTimeRemaining] = useState<number>(totalMatchSeconds);
 
-    const sentenceStartTimeRef = useRef<number>(Date.now());
+    const sentenceStartTimeRef = useRef<number>(0);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-    const targetEndTimeRef = useRef<number>(Date.now() + totalMatchSeconds * 1000);
+    const targetEndTimeRef = useRef<number>(0);
     const handleMatchTimeoutRef = useRef<() => void>(() => { });
     const hasTimedOutRef = useRef<boolean>(false);
 
@@ -79,8 +79,6 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     // Fetch initial exam data
     useEffect(() => {
         let isMounted = true;
-        setIsLoadingExam(true);
-        setError(null);
 
         battleApi
             .getBattleExam(room.room_code)
@@ -272,10 +270,20 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         }
     }, [exam, isWaitingForResults, viewMode, battleResult, translations, currentIndex, submitSentenceDraft]);
 
-    handleMatchTimeoutRef.current = handleMatchTimeout;
+    useEffect(() => {
+        handleMatchTimeoutRef.current = handleMatchTimeout;
+    }, [handleMatchTimeout]);
+
+    // Auto-scroll passage to keep active sentence visible within the ~5-sentence scrollable view
+    useEffect(() => {
+        const sentenceEl = document.getElementById(`passage-sentence-${currentIndex}`);
+        if (sentenceEl) {
+            sentenceEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+    }, [currentIndex]);
 
     // Navigate to a specific question (auto-save current draft if edited)
-    const handleSelectQuestion = (targetIdx: number) => {
+    const handleSelectQuestion = useCallback((targetIdx: number) => {
         if (targetIdx === currentIndex || !exam) return;
 
         const currentText = translations[currentIndex] || "";
@@ -285,10 +293,10 @@ export const BattlePage: React.FC<BattlePageProps> = ({
 
         setCurrentIndex(targetIdx);
         sentenceStartTimeRef.current = Date.now();
-    };
+    }, [currentIndex, exam, translations, submittedSentences, submitSentenceDraft]);
 
     // Move to next question
-    const handleNextSentence = () => {
+    const handleNextSentence = useCallback(() => {
         if (!exam) return;
         const currentText = translations[currentIndex] || "";
         submitSentenceDraft(currentIndex, currentText, false);
@@ -297,10 +305,10 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             setCurrentIndex((prev) => prev + 1);
             sentenceStartTimeRef.current = Date.now();
         }
-    };
+    }, [currentIndex, exam, translations, submitSentenceDraft]);
 
     // Move to previous question
-    const handlePrevSentence = () => {
+    const handlePrevSentence = useCallback(() => {
         if (currentIndex <= 0 || !exam) return;
         const currentText = translations[currentIndex] || "";
         if (currentText.trim() && currentText.trim() !== submittedSentences[currentIndex]) {
@@ -309,7 +317,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
 
         setCurrentIndex((prev) => prev - 1);
         sentenceStartTimeRef.current = Date.now();
-    };
+    }, [currentIndex, exam, translations, submittedSentences, submitSentenceDraft]);
 
     // Save draft for current question explicitly
     const handleSaveCurrentDraft = async () => {
@@ -499,28 +507,31 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                 </div>
                             </div>
 
-                            {/* Entire Continuous Story with Active Sentence Highlighted (Clickable) */}
-                            <p className="text-[15.5px] sm:text-[16.5px] leading-[1.85] text-gray-800 text-justify">
-                                {exam?.sentences?.map((sentence, sIdx) => {
-                                    const isCurrent = sIdx === currentIndex;
-                                    const isCompleted = Boolean(translations[sIdx]?.trim());
+                            {/* Scrollable Story with ~5 sentences visible, preventing translation card from shifting */}
+                            <div className="max-h-40 sm:max-h-44 overflow-y-auto pr-2 overscroll-contain rounded-lg">
+                                <p className="text-[15px] sm:text-[16px] leading-[1.8] text-gray-800 text-justify">
+                                    {exam?.sentences?.map((sentence, sIdx) => {
+                                        const isCurrent = sIdx === currentIndex;
+                                        const isCompleted = Boolean(translations[sIdx]?.trim());
 
-                                    return (
-                                        <span
-                                            key={sentence.id}
-                                            onClick={() => handleSelectQuestion(sIdx)}
-                                            className={`transition-all duration-200 inline cursor-pointer ${isCurrent
-                                                ? "bg-blue-100 text-brand-blue font-bold px-1.5 py-0.5 rounded-md ring-1 ring-blue-300 shadow-2xs"
-                                                : isCompleted
-                                                    ? "text-emerald-800/80 hover:bg-emerald-50 rounded px-0.5"
-                                                    : "text-gray-800 hover:bg-gray-100 rounded px-0.5"
-                                                }`}
-                                        >
-                                            {sentence.content_vi}{" "}
-                                        </span>
-                                    );
-                                })}
-                            </p>
+                                        return (
+                                            <span
+                                                key={sentence.id}
+                                                id={`passage-sentence-${sIdx}`}
+                                                onClick={() => handleSelectQuestion(sIdx)}
+                                                className={`transition-all duration-200 inline cursor-pointer ${isCurrent
+                                                    ? "bg-blue-100 text-brand-blue font-bold px-1.5 py-0.5 rounded-md ring-1 ring-blue-300 shadow-2xs"
+                                                    : isCompleted
+                                                        ? "text-emerald-800/80 hover:bg-emerald-50 rounded px-0.5"
+                                                        : "text-gray-800 hover:bg-gray-100 rounded px-0.5"
+                                                    }`}
+                                            >
+                                                {sentence.content_vi}{" "}
+                                            </span>
+                                        );
+                                    })}
+                                </p>
+                            </div>
                         </div>
 
                         {/* Translation Editor Area */}

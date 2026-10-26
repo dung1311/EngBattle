@@ -12,6 +12,7 @@ class CreateRoomRequest(BaseModel):
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
     max_players: int = Field(default=2, ge=2, le=10, description="Số người tối đa (chỉ Pro mới được > 2)")
     match_duration_minutes: int = Field(default=15, ge=5, le=60, description="Thời gian làm bài thi đấu cả trận (phút, 5-60)")
+    is_ai_generated: bool = Field(default=False, description="Tự tạo đề thi bằng AI theo chủ đề")
 
 class JoinRoomRequest(BaseModel):
     room_code: str = Field(min_length=6, max_length=6, description="Mã phòng 6 ký tự")
@@ -26,6 +27,12 @@ class KickPlayerRequest(BaseModel):
 class UpdateRoomPrivacyRequest(BaseModel):
     has_password: bool = Field(description="Bật/tắt yêu cầu mật khẩu")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu mới nếu has_password=True")
+    match_duration_minutes: int | None = Field(default=None, ge=5, le=60, description="Thời gian thi đấu mới (5-60 phút)")
+
+class UpdateRoomSettingsRequest(BaseModel):
+    has_password: bool | None = Field(default=None, description="Bật/tắt yêu cầu mật khẩu")
+    password: str | None = Field(default=None, max_length=50, description="Mật khẩu mới nếu has_password=True")
+    match_duration_minutes: int | None = Field(default=None, ge=5, le=60, description="Thời gian thi đấu mới (5-60 phút)")
 
 
 class ParticipantInfo(BaseModel):

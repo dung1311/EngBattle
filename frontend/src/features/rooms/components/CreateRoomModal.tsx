@@ -10,6 +10,7 @@ import {
     SlidersHorizontal,
     ChevronDown,
     Check,
+    Sparkles,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import type { RoomDetail, CreateRoomPayload, RoomTopic } from "../types";
@@ -174,8 +175,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
         setIsLoading(true);
 
         try {
+            const isUsingAi = Boolean(isAiTopicMode && isPro && customAiPrompt.trim());
             const finalTopic =
-                isAiTopicMode && isPro
+                isUsingAi
                     ? customAiPrompt.trim()
                     : selectedTopic || undefined;
 
@@ -186,6 +188,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                 password: isPublic ? undefined : password.trim(),
                 max_players: finalMaxPlayers,
                 match_duration_minutes: matchDurationMinutes,
+                is_ai_generated: isUsingAi,
             };
 
             const created = await roomApi.createRoom(payload);
@@ -202,7 +205,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     return (
         <div
             className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
-            onClick={onClose}
+            onClick={isLoading ? undefined : onClose}
         >
             <div
                 className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden text-left my-8 max-h-[92vh] flex flex-col"
@@ -218,7 +221,8 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="text-gray-400 hover:text-gray-600 p-2 rounded-xl hover:bg-gray-100 transition-colors cursor-pointer"
+                        disabled={isLoading}
+                        className={`text-gray-400 hover:text-gray-600 p-2 rounded-xl hover:bg-gray-100 transition-colors ${isLoading ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
                     >
                         <X className="w-5 h-5" />
                     </button>
@@ -531,7 +535,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             className="w-full h-10.5 px-3.5 border border-amber-300 rounded-xl text-[13.5px] text-gray-900 placeholder:text-gray-400 bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none"
                                         />
                                         <p className="text-[11.5px] text-gray-500">
-                                            AI sẽ tự động soạn ngữ cảnh và các câu thi đấu tiếng Anh dựa theo chủ đề bạn nhập.
+                                            AI sẽ tự động soạn ngữ cảnh và các câu thi đấu tiếng Anh dựa theo chủ đề bạn nhập (Hạn mức PRO: 5 lượt tạo đề AI/ngày, chỉ tính lượt thành công).
                                         </p>
                                     </div>
                                 ) : (
@@ -758,12 +762,23 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                         )}
                     </div>
 
+                    {/* AI Generation In-Progress Banner */}
+                    {isLoading && isAiTopicMode && isPro && (
+                        <div className="p-3.5 rounded-xl bg-linear-to-r from-amber-50 to-blue-50 border border-amber-200 text-amber-900 text-[12.5px] flex items-center gap-2.5 animate-pulse shadow-2xs">
+                            <Sparkles className="w-4 h-4 text-amber-600 shrink-0 animate-spin" />
+                            <span>
+                                Hệ thống đang biên soạn bài văn... Vui lòng đợi trong giây lát.
+                            </span>
+                        </div>
+                    )}
+
                     {/* Action Buttons */}
                     <div className="pt-2 flex items-center justify-end gap-3 shrink-0">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-5 h-10.5 border border-gray-200 hover:bg-gray-100 text-gray-700 font-semibold text-[13px] rounded-xl transition-colors cursor-pointer"
+                            disabled={isLoading}
+                            className="px-5 h-10.5 border border-gray-200 hover:bg-gray-100 disabled:opacity-50 text-gray-700 font-semibold text-[13px] rounded-xl transition-colors cursor-pointer disabled:cursor-not-allowed"
                         >
                             Hủy
                         </button>
@@ -771,12 +786,16 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="px-6 h-10.5 bg-brand-blue hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold text-[13px] rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+                            className="px-6 h-10.5 bg-brand-blue hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold text-[13px] rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-sm disabled:cursor-not-allowed"
                         >
                             {isLoading ? (
                                 <>
                                     <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                    <span>Đang tạo phòng...</span>
+                                    <span>
+                                        {isAiTopicMode && isPro
+                                            ? "AI đang tạo bài thi..."
+                                            : "Đang tạo phòng..."}
+                                    </span>
                                 </>
                             ) : (
                                 <>

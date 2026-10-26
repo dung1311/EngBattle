@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Key, Save, Cpu, RefreshCw, AlertCircle, CheckCircle, ShieldAlert } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { AdminAISettings } from "../types";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 interface AdminAISettingsTabProps {
     pendingRoomsCount: number;
@@ -96,7 +97,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
             );
             onPendingRetried();
         } catch (err: unknown) {
-            const errorMsg = err instanceof Error ? err.message : "Chấm bù thất bại";
+            const errorMsg = getErrorMessage(err);
             setRetryResult(`Lỗi: ${errorMsg}`);
         } finally {
             setIsRetrying(false);

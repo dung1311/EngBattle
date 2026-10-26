@@ -31,6 +31,8 @@ interface WaitingRoomPageProps {
     onStartBattle?: (room: RoomDetail) => void;
 }
 
+const MATCH_DURATIONS = [5, 10, 15, 20, 30, 45, 60];
+
 export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
     room: initialRoom,
     currentUser,
@@ -49,13 +51,14 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
     const [kickingParticipant, setKickingParticipant] = useState<ParticipantInfo | null>(null);
     const [isKicking, setIsKicking] = useState<boolean>(false);
 
-    // Privacy edit state
-    const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState<boolean>(false);
+    // Room settings edit state (Duration & Privacy)
+    const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
+    const [settingsDuration, setSettingsDuration] = useState<number>(initialRoom.match_duration_minutes || 15);
     const [privacyHasPassword, setPrivacyHasPassword] = useState<boolean>(initialRoom.has_password);
     const [privacyPassword, setPrivacyPassword] = useState<string>("");
     const [showPassword, setShowPassword] = useState<boolean>(false);
-    const [isUpdatingPrivacy, setIsUpdatingPrivacy] = useState<boolean>(false);
-    const [privacyError, setPrivacyError] = useState<string | null>(null);
+    const [isUpdatingSettings, setIsUpdatingSettings] = useState<boolean>(false);
+    const [settingsError, setSettingsError] = useState<string | null>(null);
 
     const isHost = room.host_id === currentUser.id;
 
@@ -215,27 +218,37 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         }
     };
 
-    // Save Privacy Changes
-    const handleSavePrivacy = async (e: React.FormEvent) => {
+    // Open Room Settings modal
+    const handleOpenSettings = () => {
+        setSettingsDuration(room.match_duration_minutes || 15);
+        setPrivacyHasPassword(room.has_password);
+        setPrivacyPassword("");
+        setSettingsError(null);
+        setIsSettingsModalOpen(true);
+    };
+
+    // Save Room Settings (Duration and/or Privacy)
+    const handleSaveSettings = async (e: React.FormEvent) => {
         e.preventDefault();
         if (privacyHasPassword && (!privacyPassword || !privacyPassword.trim())) {
-            setPrivacyError("Vui lòng nhập mật khẩu cho phòng riêng tư.");
+            setSettingsError("Vui lòng nhập mật khẩu cho phòng riêng tư.");
             return;
         }
-        setIsUpdatingPrivacy(true);
-        setPrivacyError(null);
+        setIsUpdatingSettings(true);
+        setSettingsError(null);
         try {
-            const updated = await roomApi.updatePrivacy(room.room_code, {
+            const updated = await roomApi.updateSettings(room.room_code, {
+                match_duration_minutes: settingsDuration,
                 has_password: privacyHasPassword,
                 password: privacyHasPassword ? privacyPassword.trim() : null,
             });
             setRoom(updated);
-            setIsPrivacyModalOpen(false);
+            setIsSettingsModalOpen(false);
             setPrivacyPassword("");
         } catch (err) {
-            setPrivacyError(getErrorMessage(err));
+            setSettingsError(getErrorMessage(err));
         } finally {
-            setIsUpdatingPrivacy(false);
+            setIsUpdatingSettings(false);
         }
     };
 
@@ -273,17 +286,12 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                         {isHost ? (
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setPrivacyHasPassword(room.has_password);
-                                    setPrivacyPassword("");
-                                    setPrivacyError(null);
-                                    setIsPrivacyModalOpen(true);
-                                }}
+                                onClick={handleOpenSettings}
                                 className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-xl font-semibold text-[12px] border shrink-0 transition-all cursor-pointer shadow-2xs group ${room.has_password
                                     ? "bg-amber-50 hover:bg-amber-100/90 text-amber-800 border-amber-200/80"
                                     : "bg-emerald-50 hover:bg-emerald-100/90 text-emerald-800 border-emerald-200/80"
                                     }`}
-                                title="Nhấp để đổi quyền riêng tư phòng (Công khai / Riêng tư)"
+                                title="Nhấp để thay đổi cài đặt phòng đấu (Thời gian thi đấu & Quyền riêng tư)"
                             >
                                 {room.has_password ? (
                                     <Lock className="w-3.5 h-3.5 text-amber-600" />
@@ -607,9 +615,23 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             </div> */}
                             <div className="py-2.5 flex items-center justify-between">
                                 <span className="text-gray-500">Thời gian trận đấu</span>
-                                <span className="font-semibold text-gray-900">
-                                    {room.match_duration_minutes} phút
-                                </span>
+                                {isHost ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenSettings}
+                                        className="inline-flex items-center gap-1.5 font-semibold text-brand-blue hover:text-blue-700 bg-blue-50/80 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer group"
+                                        title="Nhấp để thay đổi thời gian thi đấu"
+                                    >
+                                        <Clock className="w-3.5 h-3.5 text-brand-blue" />
+                                        <span>{room.match_duration_minutes} phút</span>
+                                        <Settings2 className="w-3 h-3 opacity-70 group-hover:opacity-100 ml-0.5" />
+                                    </button>
+                                ) : (
+                                    <span className="font-semibold text-gray-900 flex items-center gap-1.5">
+                                        <Clock className="w-3.5 h-3.5 text-gray-400" />
+                                        <span>{room.match_duration_minutes} phút</span>
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -730,11 +752,11 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                 </div>
             )}
 
-            {/* Room Privacy Settings Modal */}
-            {isPrivacyModalOpen && (
+            {/* Room Settings Modal */}
+            {isSettingsModalOpen && (
                 <div
                     className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
-                    onClick={() => !isUpdatingPrivacy && setIsPrivacyModalOpen(false)}
+                    onClick={() => !isUpdatingSettings && setIsSettingsModalOpen(false)}
                 >
                     <div
                         className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-5 text-left animate-fadeIn"
@@ -743,11 +765,11 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                         {/* Header */}
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-brand-blue flex items-center justify-center shrink-0">
-                                <KeyRound className="w-5 h-5" />
+                                <Settings2 className="w-5 h-5" />
                             </div>
                             <div>
                                 <h3 className="text-[17px] font-bold text-gray-900">
-                                    Cài đặt quyền riêng tư phòng
+                                    Cài đặt phòng đấu
                                 </h3>
                                 <p className="text-[12px] text-gray-500">
                                     Mã phòng: <span className="font-mono font-bold text-brand-blue">{room.room_code}</span>
@@ -755,15 +777,49 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             </div>
                         </div>
 
-                        {privacyError && (
+                        {settingsError && (
                             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-[12.5px]">
-                                {privacyError}
+                                {settingsError}
                             </div>
                         )}
 
-                        <form onSubmit={handleSavePrivacy} className="space-y-4">
+                        <form onSubmit={handleSaveSettings} className="space-y-5">
+                            {/* Match Duration Selection */}
+                            <div className="space-y-2">
+                                <label className="text-[13px] font-bold text-gray-800 flex items-center gap-1.5">
+                                    <Clock className="w-4 h-4 text-brand-blue" />
+                                    <span>Thời gian thi đấu:</span>
+                                </label>
+                                <div className="grid grid-cols-4 gap-2">
+                                    {MATCH_DURATIONS.map((mins) => (
+                                        <button
+                                            key={mins}
+                                            type="button"
+                                            onClick={() => setSettingsDuration(mins)}
+                                            className={`py-2 px-1.5 rounded-xl text-[12.5px] font-semibold border transition-all cursor-pointer flex flex-col items-center justify-center ${
+                                                settingsDuration === mins
+                                                    ? "bg-brand-blue text-white border-brand-blue shadow-xs"
+                                                    : "bg-white text-gray-700 border-gray-200 hover:border-blue-200 hover:bg-blue-50/40"
+                                            }`}
+                                        >
+                                            <span>{mins} phút</span>
+                                            {mins === 15 && (
+                                                <span className={`text-[10px] ${settingsDuration === mins ? "text-blue-100" : "text-gray-400"}`}>
+                                                    Chuẩn
+                                                </span>
+                                            )}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
                             {/* Privacy Options */}
                             <div className="space-y-2.5">
+                                <label className="text-[13px] font-bold text-gray-800 flex items-center gap-1.5">
+                                    <KeyRound className="w-4 h-4 text-brand-blue" />
+                                    <span>Quyền riêng tư phòng:</span>
+                                </label>
+
                                 <label
                                     onClick={() => setPrivacyHasPassword(false)}
                                     className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
@@ -853,8 +909,8 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             <div className="pt-2 flex items-center gap-3">
                                 <button
                                     type="button"
-                                    onClick={() => setIsPrivacyModalOpen(false)}
-                                    disabled={isUpdatingPrivacy}
+                                    onClick={() => setIsSettingsModalOpen(false)}
+                                    disabled={isUpdatingSettings}
                                     className="flex-1 h-10.5 rounded-xl border border-gray-300 text-gray-700 font-semibold text-[13px] hover:bg-gray-100 transition-colors cursor-pointer"
                                 >
                                     Hủy bỏ
@@ -862,10 +918,10 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
 
                                 <button
                                     type="submit"
-                                    disabled={isUpdatingPrivacy}
+                                    disabled={isUpdatingSettings}
                                     className="flex-1 h-10.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white font-semibold text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
                                 >
-                                    {isUpdatingPrivacy ? (
+                                    {isUpdatingSettings ? (
                                         <>
                                             <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                                             <span>Đang lưu...</span>

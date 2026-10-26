@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Sparkles, BookOpen, CheckCircle, AlertCircle, Lightbulb, Languages, Tag } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { GenerateExamResponse } from "../types";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 const SUGGESTED_TOPICS = [
     "Trí tuệ nhân tạo & Tương lai việc làm",
@@ -46,7 +47,7 @@ export const AdminExamStudioTab: React.FC = () => {
             });
             setGeneratedExam(res);
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Sinh đề bằng AI thất bại";
+            const msg = getErrorMessage(err);
             setErrorMsg(msg);
         } finally {
             setIsGenerating(false);

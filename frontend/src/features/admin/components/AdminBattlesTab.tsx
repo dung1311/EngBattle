@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Users, Clock, AlertTriangle, RefreshCw, CheckCircle2, Filter } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { AdminRecentRoomItem } from "../types";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 interface AdminBattlesTabProps {
     initialRooms?: AdminRecentRoomItem[];
@@ -51,7 +52,7 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
             loadRooms();
             if (onRefreshParent) onRefreshParent();
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Chấm bù thất bại";
+            const msg = getErrorMessage(err);
             setActionMsg(`Lỗi: ${msg}`);
         } finally {
             setIsRetrying(false);

@@ -51,6 +51,7 @@ export const adminApi = {
                     sentence_count: params.sentence_count || 5,
                     save_to_db: params.save_to_db ?? true,
                 },
+                timeout: 120000,
             }
         );
         return response.data;
@@ -60,7 +61,13 @@ export const adminApi = {
      * Retry evaluation for all rooms in pending_evaluation status.
      */
     async retryPendingEvaluations(): Promise<RetryPendingResponse> {
-        const response = await apiClient.post<RetryPendingResponse>("/v1/admin/battles/retry-pending");
+        const response = await apiClient.post<RetryPendingResponse>(
+            "/v1/admin/battles/retry-pending",
+            null,
+            {
+                timeout: 120000,
+            }
+        );
         return response.data;
     },
 

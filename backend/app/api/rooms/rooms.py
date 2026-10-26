@@ -10,6 +10,7 @@ from app.schemas.room import (
     ReadyRoomRequest,
     KickPlayerRequest,
     UpdateRoomPrivacyRequest,
+    UpdateRoomSettingsRequest,
     RoomSummaryResponse,
     RoomDetailResponse,
 )
@@ -118,6 +119,17 @@ async def kick_player(
     room = await RoomService.kick_player(
         db, current_user, room_code, payload.target_user_id
     )
+    return RoomService.build_room_detail_response(room)
+
+@room_router.patch("/{room_code}/settings", response_model=RoomDetailResponse)
+async def update_room_settings(
+    room_code: str,
+    payload: UpdateRoomSettingsRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RoomDetailResponse:
+    """Host updates room settings (match duration and/or privacy password)."""
+    room = await RoomService.update_room_settings(db, current_user, room_code, payload)
     return RoomService.build_room_detail_response(room)
 
 @room_router.patch("/{room_code}/privacy", response_model=RoomDetailResponse)

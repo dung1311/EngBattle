@@ -22,7 +22,11 @@ export const roomApi = {
      * Create a new battle room.
      */
     createRoom: async (payload: CreateRoomPayload): Promise<RoomDetail> => {
-        const response = await apiClient.post<RoomDetail>("/rooms", payload);
+        const response = await apiClient.post<RoomDetail>(
+            "/rooms",
+            payload,
+            payload.is_ai_generated ? { timeout: 120000 } : undefined
+        );
         return response.data;
     },
 
@@ -96,10 +100,28 @@ export const roomApi = {
      */
     updatePrivacy: async (
         roomCode: string,
-        payload: { has_password: boolean; password?: string | null }
+        payload: { has_password: boolean; password?: string | null; match_duration_minutes?: number }
     ): Promise<RoomDetail> => {
         const response = await apiClient.patch<RoomDetail>(
             `/rooms/${roomCode.toUpperCase()}/privacy`,
+            payload
+        );
+        return response.data;
+    },
+
+    /**
+     * Host updates room settings (match duration and/or privacy with password).
+     */
+    updateSettings: async (
+        roomCode: string,
+        payload: {
+            has_password?: boolean;
+            password?: string | null;
+            match_duration_minutes?: number;
+        }
+    ): Promise<RoomDetail> => {
+        const response = await apiClient.patch<RoomDetail>(
+            `/rooms/${roomCode.toUpperCase()}/settings`,
             payload
         );
         return response.data;

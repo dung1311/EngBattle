@@ -27,6 +27,7 @@ export interface CreateRoomPayload {
     topic?: string;
     difficulty?: string;
     exam_id?: string;
+    is_ai_generated?: boolean;
 }
 
 export interface JoinRoomPayload {

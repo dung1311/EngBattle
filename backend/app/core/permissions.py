@@ -184,3 +184,55 @@ async def get_user_quota_status(
         "remaining": remaining,
         "is_unlimited": False,
     }
+
+
+AI_EXAM_GEN_PRO_DAILY_LIMIT = 5
+
+async def check_user_ai_exam_quota(user: User) -> None:
+    """
+    Check if the user has permission and remaining quota for AI exam generation today.
+    Only PRO users can generate AI exams. PRO users have a daily limit of 5 successful generations.
+    """
+    if not user.is_pro:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chức năng tự tạo đề thi bằng AI chỉ dành cho tài khoản PRO. Vui lòng nâng cấp để trải nghiệm.",
+        )
+
+    try:
+        today_str = get_vietnam_today_str()
+        redis_key = f"quota:ai_exam_gen:{user.id}:{today_str}"
+        val = await redis_client.get(redis_key)
+        used_count = int(val) if val else 0
+
+        if used_count >= AI_EXAM_GEN_PRO_DAILY_LIMIT:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Bạn đã sử dụng hết hạn mức {AI_EXAM_GEN_PRO_DAILY_LIMIT} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error checking user AI exam quota in Redis: {e}")
+
+
+async def deduct_user_ai_exam_quota(user_id: str | uuid.UUID) -> int:
+    """
+    Increment daily AI exam generation count for PRO user.
+    Only called when generation has succeeded.
+    Sets expiration to midnight Vietnam time (UTC+7) on the first usage.
+    """
+    try:
+        today_str = get_vietnam_today_str()
+        redis_key = f"quota:ai_exam_gen:{user_id}:{today_str}"
+
+        used_count = await redis_client.incr(redis_key)
+        if used_count == 1:
+            seconds_left = get_seconds_until_midnight_vn()
+            await redis_client.expire(redis_key, seconds_left)
+
+        return used_count
+    except Exception as e:
+        logger.error(f"Error deducting user AI exam quota in Redis: {e}")
+        return 0
+

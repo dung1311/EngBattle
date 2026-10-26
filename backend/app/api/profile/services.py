@@ -16,6 +16,12 @@ SYSTEM_QUOTAS = [
         "free_limit": 5,
         "pro_limit": None,  # Unlimited
     },
+    {
+        "feature_key": "ai_exam_gen",
+        "name": "Tạo đề bằng AI",
+        "free_limit": 0,
+        "pro_limit": 5,
+    },
 ]
 
 class ProfileService:

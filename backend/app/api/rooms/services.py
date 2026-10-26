@@ -7,9 +7,15 @@ from sqlalchemy import select, func, and_, delete
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
+import logging
 from app.core.redis import get_redis
 from app.core.security import hash_password, verify_password
-from app.core.permissions import check_user_match_quota, deduct_user_match_quota
+from app.core.permissions import (
+    check_user_match_quota,
+    deduct_user_match_quota,
+    check_user_ai_exam_quota,
+    deduct_user_ai_exam_quota,
+)
 from app.models.room import Room, RoomParticipant
 from app.models.user import User
 from app.models.exam import Exam
@@ -17,12 +23,18 @@ from app.schemas.room import (
     CreateRoomRequest,
     JoinRoomRequest,
     UpdateRoomPrivacyRequest,
+    UpdateRoomSettingsRequest,
     ParticipantInfo,
     RoomSummaryResponse,
     RoomDetailResponse,
 )
 from app.schemas.exam import ExamSummary
 from app.api.exams.services import ExamService
+from app.ai.key_pool import gemini_key_pool
+from app.ai.services.settings_service import AISettingsService
+from app.ai.services.exam_generator import AIExamGeneratorService
+
+logger = logging.getLogger("engbattle.rooms")
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
 
@@ -114,7 +126,53 @@ class RoomService:
         await RoomService.cleanup_stale_rooms(db)
 
         # 3. Resolve Exam
-        if payload.exam_id:
+        if payload.is_ai_generated:
+            # 1. Check PRO tier and daily quota (5 successful/day)
+            await check_user_ai_exam_quota(user)
+
+            # 2. Validate topic
+            ai_topic = (payload.topic or "").strip()
+            if not ai_topic:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Vui lòng nhập chủ đề để AI biên soạn đề thi.",
+                )
+
+            # 3. Ensure API keys are synced
+            if gemini_key_pool.key_count == 0:
+                await AISettingsService.sync_key_pool_from_db(db)
+
+            raw_settings = await AISettingsService.get_raw_settings(db)
+            model_name = raw_settings.get("model_name") or None
+            temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+
+            try:
+                target_sentences = payload.sentence_count or 5
+                generated = await AIExamGeneratorService.generate_exam(
+                    topic=ai_topic,
+                    difficulty=payload.difficulty or "B2",
+                    sentence_count=target_sentences,
+                    model=model_name,
+                    temperature=temp_gen,
+                )
+
+                exam = await AIExamGeneratorService.save_exam_to_db(
+                    db=db,
+                    generated=generated,
+                    creator_id=user.id,
+                )
+
+                # Deduct quota ONLY after generation & save succeeds
+                await deduct_user_ai_exam_quota(user.id)
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.error("AI exam generation failed during room creation: %s", e)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Sinh đề bằng AI thất bại: {str(e)}",
+                )
+        elif payload.exam_id:
             exam = await ExamService.get_exam_by_id(db, payload.exam_id)
         else:
             exam = await ExamService.get_random_exam(
@@ -558,11 +616,11 @@ class RoomService:
         return await RoomService.get_room_by_code(db, code)
 
     @staticmethod
-    async def update_room_privacy(
+    async def update_room_settings(
         db: AsyncSession,
         user: User,
         room_code: str,
-        payload: UpdateRoomPrivacyRequest,
+        payload: UpdateRoomSettingsRequest,
     ) -> Room:
         code = room_code.strip().upper()
         room = await RoomService.get_room_by_code(db, code)
@@ -570,29 +628,49 @@ class RoomService:
         if room.host_id != user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Chỉ chủ phòng mới có quyền thay đổi quyền riêng tư của phòng.",
+                detail="Chỉ chủ phòng mới có quyền thay đổi cài đặt phòng đấu.",
             )
 
         if room.status != "waiting":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Chỉ có thể thay đổi quyền riêng tư khi phòng đang ở trạng thái chờ.",
+                detail="Chỉ có thể thay đổi cài đặt khi phòng đang ở trạng thái chờ.",
             )
 
-        if payload.has_password:
-            if not payload.password or not payload.password.strip():
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Vui lòng nhập mật khẩu cho phòng riêng tư.",
-                )
-            room.has_password = True
-            room.password_hash = hash_password(payload.password.strip())
-        else:
-            room.has_password = False
-            room.password_hash = None
+        # Update match duration if provided
+        if payload.match_duration_minutes is not None:
+            room.match_duration_minutes = payload.match_duration_minutes
+
+        # Update password / privacy if provided
+        if payload.has_password is not None:
+            if payload.has_password:
+                if not payload.password or not payload.password.strip():
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Vui lòng nhập mật khẩu cho phòng riêng tư.",
+                    )
+                room.has_password = True
+                room.password_hash = hash_password(payload.password.strip())
+            else:
+                room.has_password = False
+                room.password_hash = None
 
         await db.commit()
         return await RoomService.get_room_by_code(db, code)
+
+    @staticmethod
+    async def update_room_privacy(
+        db: AsyncSession,
+        user: User,
+        room_code: str,
+        payload: UpdateRoomPrivacyRequest,
+    ) -> Room:
+        settings_payload = UpdateRoomSettingsRequest(
+            has_password=payload.has_password,
+            password=payload.password,
+            match_duration_minutes=payload.match_duration_minutes,
+        )
+        return await RoomService.update_room_settings(db, user, room_code, settings_payload)
 
 
     @staticmethod
