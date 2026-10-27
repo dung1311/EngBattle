@@ -23,6 +23,7 @@ import type {
     SubmitSentencePayload,
     BattleResult,
 } from "../types";
+import { battleApi } from "../api/battleApi";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { BattleResultComparisonView } from "./BattleResultComparisonView";
