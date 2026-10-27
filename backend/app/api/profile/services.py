@@ -7,8 +7,7 @@ from app.models.user import User
 from app.schemas.profile import QuotaDetail, UserQuotasResponse, UpdateProfileRequest
 
 
-# System standard quota definitions
-# Note: AI vocab assist is not yet implemented, and custom multiplayer room is a PRO tier entitlement (not a daily quota).
+# Daily feature quota configurations
 SYSTEM_QUOTAS = [
     {
         "feature_key": "match_play",

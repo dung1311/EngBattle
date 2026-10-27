@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-    Swords,
     Search,
     Plus,
     RotateCw,
-    PanelLeft,
-    PanelLeftClose,
     Users,
     Info,
 } from "lucide-react";
@@ -16,6 +13,7 @@ import { CreateRoomModal } from "./CreateRoomModal";
 import { FindRoomModal } from "./FindRoomModal";
 import { RoomInfoModal } from "./RoomInfoModal";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { getTopicDisplayName } from "../constants/topics";
 
 interface RoomListPageProps {
     currentUser: User;
@@ -23,9 +21,8 @@ interface RoomListPageProps {
     roomAlertMessage?: string | null;
     onClearRoomAlert?: () => void;
     onUpgradePro?: () => void;
+    isSidebarOpen?: boolean;
 }
-
-import { getTopicDisplayName } from "../constants/topics";
 
 export const RoomListPage: React.FC<RoomListPageProps> = ({
     currentUser,
@@ -33,6 +30,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     roomAlertMessage,
     onClearRoomAlert,
     onUpgradePro,
+    isSidebarOpen = true,
 }) => {
     const [rooms, setRooms] = useState<RoomSummary[]>([]);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -42,9 +40,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     const [joiningCode, setJoiningCode] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    // Sidebar state: toggled with single button as designed in Figma (#39:447 & #3:5426)
-    const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
-    const [activeNav, setActiveNav] = useState<"battle" | "learning">("battle");
+
 
     // Fetch open waiting rooms
     const fetchRooms = useCallback(async () => {
@@ -61,7 +57,12 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     }, []);
 
     useEffect(() => {
-        fetchRooms();
+        roomApi
+            .getWaitingRooms(50, 0)
+            .then(setRooms)
+            .catch((err) => setError(getErrorMessage(err)))
+            .finally(() => setIsLoading(false));
+
         // Auto refresh room list every 10 seconds when tab is active
         const timer = setInterval(() => {
             if (document.hidden) return;
@@ -116,110 +117,19 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     };
 
     return (
-        <div className="w-full flex-1 flex flex-col bg-brand-canvas animate-fadeIn min-w-0">
-            {/* Main Content Area with Sidebar Layout (Figma Frame #39:466) */}
-            <div className="flex-1 flex w-full min-w-0">
+        <div className="flex-1 flex flex-col min-w-0">
+            {/* Right Main Content (Figma Frame #39:485 - Khám phá phòng) */}
+            <main className={`flex-1 min-w-0 px-4 sm:px-8 pb-8 space-y-6 max-w-7xl mx-auto w-full ${!isSidebarOpen ? "pt-13 sm:pt-14" : "pt-8"}`}>
+                {/* Header Banner (Figma Frame #39:491) */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
+                            Danh sách phòng
+                        </h1>
+                    </div>
 
-                {/* Left Sidebar (Figma Frame #39:467, width: 216px) */}
-                {isSidebarOpen && (
-                    <aside className="w-54 shrink-0 bg-white border-r border-gray-200 py-6 px-4 flex flex-col gap-5 transition-all animate-fadeIn">
-                        {/* Collapse Sidebar Button (Figma Frame #39:468) */}
-                        <div className="flex items-center justify-between">
-                            <div className="relative group inline-flex items-center">
-                                <button
-                                    type="button"
-                                    aria-label="Thu gọn"
-                                    onClick={() => setIsSidebarOpen(false)}
-                                    className="w-8 h-8 rounded-full border border-gray-200 bg-white hover:bg-blue-50 hover:border-brand-blue text-gray-500 hover:text-brand-blue flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                                >
-                                    <PanelLeftClose className="w-4 h-4" />
-                                </button>
-                                {/* Tooltip on hover */}
-                                <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 px-2.5 py-1 bg-brand-blue text-white text-[12px] font-medium rounded-lg whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-all pointer-events-none z-50 flex items-center">
-                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent border-b-brand-blue" />
-                                    <span>Thu gọn</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Navigation Menu Items (Figma Frame #39:471) */}
-                        <nav className="flex flex-col gap-1.5">
-                            {/* Item 1: Thi đấu (2 crossing swords) */}
-                            <button
-                                type="button"
-                                onClick={() => setActiveNav("battle")}
-                                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeNav === "battle"
-                                    ? "bg-blue-50/80 text-brand-blue shadow-2xs"
-                                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                                    }`}
-                            >
-                                <Swords className="w-4 h-4 stroke-[2.2]" />
-                                <span>Thi đấu</span>
-                            </button>
-
-                            {/* Item 2: Học tập (book open) */}
-                            {/* <button
-                                type="button"
-                                onClick={() => setActiveNav("learning")}
-                                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeNav === "learning"
-                                    ? "bg-blue-50/80 text-brand-blue shadow-2xs"
-                                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                                    }`}
-                            >
-                                <BookOpen className="w-4 h-4" />
-                                <span>Học tập</span>
-                            </button> */}
-
-                            {/* Separator Divider */}
-                            {/* <div className="h-px bg-gray-200 my-1.5" /> */}
-
-                            {/* Item 3: Cách chơi (Help info) */}
-                            {/* <button
-                                type="button"
-                                onClick={() => { }}
-                                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition-all cursor-pointer"
-                            >
-                                <CircleHelp className="w-4 h-4 text-gray-400" />
-                                <span>Cách chơi</span>
-                            </button> */}
-                        </nav>
-                    </aside>
-                )}
-
-                {/* Right Main Content (Figma Frame #39:485 - Khám phá phòng) */}
-                <main className="flex-1 min-w-0 px-4 sm:px-8 py-8 space-y-6 max-w-7xl mx-auto w-full">
-                    {/* Header Banner (Figma Frame #39:491) */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div className="flex items-start gap-3.5">
-                            {/* Single toggle button when collapsed */}
-                            {!isSidebarOpen && (
-                                <div className="relative group inline-flex items-center shrink-0 mt-0.5">
-                                    <button
-                                        type="button"
-                                        aria-label="Mở ra"
-                                        onClick={() => setIsSidebarOpen(true)}
-                                        className="w-8 h-8 rounded-full border border-gray-200 bg-white hover:bg-blue-50 hover:border-brand-blue text-gray-500 hover:text-brand-blue flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                                    >
-                                        <PanelLeft className="w-4 h-4" />
-                                    </button>
-                                    {/* Tooltip on hover */}
-                                    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 px-2.5 py-1 bg-brand-blue text-white text-[12px] font-medium rounded-lg whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 transition-all pointer-events-none z-50 flex items-center">
-                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent border-b-brand-blue" />
-                                        <span>Mở ra</span>
-                                    </div>
-                                </div>
-                            )}
-
-                            <div>
-                                <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-                                    Danh sách phòng
-                                </h1>
-                            </div>
-                        </div>
-
-
-                        {/* Action buttons: Refresh, Find Room, Create Room */}
-                        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    {/* Action buttons: Refresh, Find Room, Create Room */}
+                    <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
                             <button
                                 type="button"
                                 onClick={fetchRooms}
@@ -402,7 +312,6 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                         </div>
                     </div>
                 </main>
-            </div>
 
             {/* Find / Join Room Modal */}
             <FindRoomModal

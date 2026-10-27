@@ -1,6 +1,5 @@
 import React from "react";
 import {
-    Trophy,
     Crown,
     Shield,
     Zap,
@@ -10,8 +9,7 @@ import {
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import type { UserQuotasResponse } from "../types";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
-import { formatToDdMmYyyy } from "../../../utils/date";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
 
 
 interface ProfileDropdownModalProps {
@@ -61,10 +59,13 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                         </div>
                         <div className="w-13 h-13 rounded-2xl bg-blue-50 text-white font-bold text-[16px] flex items-center justify-center overflow-hidden shadow-xs border-2 border-white mt-1">
                             <img
-                                src={user.avatar_url || DEFAULT_AVATARS[0].url}
+                                src={getSafeAvatarUrl(user.avatar_url, user.id)}
                                 alt="Avatar"
                                 className="w-full h-full object-cover"
                                 referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                    e.currentTarget.src = getSafeAvatarUrl(null, user.id);
+                                }}
                             />
                         </div>
                     </div>
@@ -84,39 +85,6 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                 >
                     <X className="w-4 h-4" />
                 </button>
-            </div>
-
-            {/* Rank & Tier Summary */}
-            <div className="p-4 grid grid-cols-2 gap-2.5 bg-gray-50/60 border-b border-gray-100">
-                <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
-                    <div className="flex items-center gap-1.5 text-brand-blue font-bold text-[11px] mb-0.5">
-                        <Trophy className="w-3.5 h-3.5" />
-                        <span>Xếp Hạng</span>
-                    </div>
-                    <div className="text-[13px] font-bold text-gray-900">Tân Binh</div>
-                    <div className="text-[10px] text-gray-400">0 Điểm ELO</div>
-                </div>
-
-                <div className="p-2.5 bg-white rounded-xl border border-gray-200/80">
-                    <div className="flex items-center gap-1.5 text-amber-700 font-bold text-[11px] mb-0.5">
-                        {user.is_pro ? (
-                            <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
-                        ) : (
-                            <Shield className="w-3.5 h-3.5 text-gray-500" />
-                        )}
-                        <span>Gói Dịch Vụ</span>
-                    </div>
-                    <div className="text-[13px] font-bold text-gray-900">
-                        {user.is_pro ? "Vô hạn lượt" : "5 trận / ngày"}
-                    </div>
-                    <div className="text-[10px] text-gray-400">
-                        {user.is_pro
-                            ? user.tier_expires_at
-                                ? `Hạn: ${formatToDdMmYyyy(user.tier_expires_at)}`
-                                : "PRO Vĩnh viễn"
-                            : "Tài khoản Free"}
-                    </div>
-                </div>
             </div>
 
             {/* Quotas Snapshot */}

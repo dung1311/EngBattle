@@ -3,7 +3,7 @@ import { User, Calendar, Check } from "lucide-react";
 import { profileApi } from "../api/profileApi";
 import type { User as UserType } from "../../../types/user";
 import { getErrorMessage } from "../../../lib/apiClient";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { DEFAULT_AVATARS, getSafeAvatarUrl } from "../../../constants/avatars";
 import { GENDER_OPTIONS, normalizeGender } from "../../../constants/profile";
 import { formatToDdMmYyyy, maskDateInput, validateDdMmYyyy } from "../../../utils/date";
 
@@ -32,8 +32,7 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({
         if (user.avatar_url && !user.avatar_url.includes("googleusercontent.com")) {
             return user.avatar_url;
         }
-        const randomIndex = Math.floor(Math.random() * DEFAULT_AVATARS.length);
-        return DEFAULT_AVATARS[randomIndex].url;
+        return getSafeAvatarUrl(null, user.id);
     });
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -132,9 +131,12 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({
                     <div className="flex flex-col items-center gap-3">
                         <div className="w-20 h-20 rounded-full border-2 border-brand-blue bg-blue-50 flex items-center justify-center overflow-hidden shadow-xs">
                             <img
-                                src={selectedAvatar || DEFAULT_AVATARS[0].url}
+                                src={getSafeAvatarUrl(selectedAvatar, user.id)}
                                 alt="Avatar Preview"
                                 className="w-full h-full object-cover"
+                                onError={(e) => {
+                                    e.currentTarget.src = getSafeAvatarUrl(null, user.id);
+                                }}
                             />
                         </div>
 

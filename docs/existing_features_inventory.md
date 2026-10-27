@@ -98,14 +98,13 @@ Question bank comprising bilingual reading articles and sentence-level translati
 
 ---
 
-### Feature 6: User Profile & Gamification Stats (`profile`)
-User identity customization, historical performance tracking, and ELO ranking.
+### Feature 6: User Profile & Daily Quotas (`profile`)
+User identity customization, profile settings, and daily feature quota tracking.
 
 * **Backend (`backend/app/api/profile/`)**:
-  - `GET /api/profile/me`: Return authenticated user profile, tier, ELO rating, match win/loss records.
-  - `PATCH /api/profile`: Update display name, bio, target level.
-  - `POST /api/profile/avatar`: Upload custom avatar image via Cloudinary or select preset avatar.
-  - `GET /api/profile/quotas`: Retrieve daily quotas (AI exam generation remaining).
+  - `GET /api/profile/me`: Return authenticated user profile (display_name, gender, birth_date, avatar_url, role, tier, is_pro, tier_expires_at).
+  - `PATCH /api/profile`: Update display name, gender, birth_date, and preset avatar URL.
+  - `GET /api/profile/quotas`: Retrieve daily usage counts and limits across platform features (match play, AI exam generation).
 * **Frontend (`frontend/src/features/profile/`)**:
   - Components: [ProfileSetup.tsx](file:///Users/dungnt/DungNT/EngBattle/frontend/src/features/profile/components/ProfileSetup.tsx), [ProfileSettingsModal.tsx](file:///Users/dungnt/DungNT/EngBattle/frontend/src/features/profile/components/ProfileSettingsModal.tsx), [ProfileDropdownModal.tsx](file:///Users/dungnt/DungNT/EngBattle/frontend/src/features/profile/components/ProfileDropdownModal.tsx).
 

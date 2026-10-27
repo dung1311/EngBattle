@@ -5,7 +5,9 @@ from app.utils.date import parse_dd_mm_yyyy
 
 VALID_GENDERS = {"Nam", "Nữ", "Khác", "nam", "nữ", "khác", "nu", "male", "female", "other"}
 
+
 class UpdateProfileRequest(BaseModel):
+    """Payload schema for updating user profile fields."""
     display_name: str | None = Field(default=None, min_length=2, max_length=50)
     gender: str | None = Field(default=None, max_length=20)
     birth_date: datetime.date | None = None
@@ -14,6 +16,7 @@ class UpdateProfileRequest(BaseModel):
     @field_validator("display_name")
     @classmethod
     def validate_display_name(cls, v: str | None) -> str | None:
+        """Validate and strip display name."""
         if v is not None:
             cleaned = v.strip()
             if not cleaned:
@@ -26,6 +29,7 @@ class UpdateProfileRequest(BaseModel):
     @field_validator("gender")
     @classmethod
     def validate_gender(cls, v: str | None) -> str | None:
+        """Validate and map gender string to canonical value."""
         if v is not None:
             cleaned = v.strip()
             if not cleaned:
@@ -43,10 +47,21 @@ class UpdateProfileRequest(BaseModel):
     @field_validator("birth_date", mode="before")
     @classmethod
     def validate_birth_date(cls, v: Any) -> datetime.date | None:
+        """Parse birth date input to datetime.date object."""
         return parse_dd_mm_yyyy(v)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, v: str | None) -> str | None:
+        """Strip whitespace and normalize blank avatar url to None."""
+        if v is not None:
+            cleaned = v.strip()
+            return cleaned if cleaned else None
+        return None
 
 
 class QuotaDetail(BaseModel):
+    """Schema for individual feature daily usage and limits."""
     feature: str
     name: str
     used: int
@@ -54,7 +69,9 @@ class QuotaDetail(BaseModel):
     remaining: int
     is_unlimited: bool
 
+
 class UserQuotasResponse(BaseModel):
+    """Schema for daily feature quotas status response."""
     tier: str
     is_pro: bool
     tier_expires_at: datetime.datetime | None = None

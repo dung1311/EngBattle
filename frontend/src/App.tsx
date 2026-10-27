@@ -20,6 +20,7 @@ import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./
 import { BattlePage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
 import { UpgradeProModal } from "./features/subscription";
+import { AppSidebar, type MainNavTab } from "./components/layout/AppSidebar";
 import type { RoomDetail } from "./features/rooms";
 import type { User } from "./types/user";
 import type { UserQuotasResponse } from "./features/profile/types";
@@ -49,6 +50,10 @@ export default function App() {
     const [pendingOtpEmail, setPendingOtpEmail] = useState<string | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [currentUser, setCurrentUser] = useState<User | null>(() => getStoredUser());
+
+    // Main Navigation & Sidebar State
+    const [mainNavTab, setMainNavTab] = useState<MainNavTab>("battle");
+    const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
 
     // Active Room State
     const [currentRoom, setCurrentRoom] = useState<RoomDetail | null>(null);
@@ -463,7 +468,7 @@ export default function App() {
                             room={currentRoom}
                             currentUser={currentUser}
                             onLeaveBattle={(msg) => handleLeaveRoom(msg)}
-                            onBattleFinished={(_result) => {
+                            onBattleFinished={() => {
                                 // Result transition
                             }}
                         />
@@ -479,13 +484,25 @@ export default function App() {
                         />
                     )
                 ) : (
-                    <RoomListPage
-                        currentUser={currentUser}
-                        onEnterRoom={handleEnterRoom}
-                        roomAlertMessage={roomAlertMessage}
-                        onClearRoomAlert={() => setRoomAlertMessage(null)}
-                        onUpgradePro={() => setIsUpgradeModalOpen(true)}
-                    />
+                    <div className="w-full flex-1 flex bg-brand-canvas animate-fadeIn min-w-0 relative">
+                        <AppSidebar
+                            activeTab={mainNavTab}
+                            onSelectTab={setMainNavTab}
+                            isOpen={isSidebarOpen}
+                            onClose={() => setIsSidebarOpen(false)}
+                            onOpen={() => setIsSidebarOpen(true)}
+                        />
+                        {mainNavTab === "battle" ? (
+                            <RoomListPage
+                                currentUser={currentUser}
+                                onEnterRoom={handleEnterRoom}
+                                roomAlertMessage={roomAlertMessage}
+                                onClearRoomAlert={() => setRoomAlertMessage(null)}
+                                onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                isSidebarOpen={isSidebarOpen}
+                            />
+                        ) : null}
+                    </div>
                 )
             ) : (
                 <main className="flex-1 flex flex-col items-center justify-center p-4">
