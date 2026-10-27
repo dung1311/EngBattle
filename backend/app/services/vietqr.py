@@ -145,7 +145,7 @@ class VietQRService:
             except Exception as e:
                 logger.error("Error connecting to VietQR API: %s", e)
 
-        # High-reliability Fallback: Generate Quicklink data URL
+        # Generate Quicklink data URL if API v2 response is unavailable
         if not qr_data_url:
             encoded_name = urllib.parse.quote(account_name)
             encoded_info = urllib.parse.quote(order_code)

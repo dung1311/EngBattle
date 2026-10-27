@@ -3,6 +3,7 @@ from typing import Optional
 
 
 class PaymentPlanItem(BaseModel):
+    """Schema for subscription plan definition and pricing."""
     id: str
     name: str
     duration_days: int
@@ -16,10 +17,12 @@ class PaymentPlanItem(BaseModel):
 
 
 class CreatePaymentOrderRequest(BaseModel):
+    """Payload schema to create a new payment order."""
     plan_id: str = Field(..., description="Selected plan: 'pro_1m', 'pro_6m', or 'pro_1y'")
 
 
 class PaymentOrderResponse(BaseModel):
+    """Authoritative server-side payment order response with VietQR data."""
     order_code: str
     plan_id: str
     plan_name: str
@@ -38,6 +41,7 @@ class PaymentOrderResponse(BaseModel):
 
 
 class PaymentOrderStatusResponse(BaseModel):
+    """Order status response for polling and user transfer confirmation."""
     order_code: str
     status: str
     plan_name: str
@@ -48,6 +52,7 @@ class PaymentOrderStatusResponse(BaseModel):
 
 
 class AdminPaymentOrderItem(BaseModel):
+    """Admin representation of a payment order."""
     id: str
     order_code: str
     user_id: str
@@ -66,6 +71,7 @@ class AdminPaymentOrderItem(BaseModel):
 
 
 class AdminPaymentOrderListResponse(BaseModel):
+    """Paginated list of payment orders for administrative portal."""
     total: int
     page: int
     limit: int
@@ -73,6 +79,7 @@ class AdminPaymentOrderListResponse(BaseModel):
 
 
 class AdminVietQRConfigPayload(BaseModel):
+    """Request payload to update VietQR credentials and bank destination."""
     client_id: Optional[str] = None
     api_key: Optional[str] = None
     bank_bin: str
@@ -83,6 +90,7 @@ class AdminVietQRConfigPayload(BaseModel):
 
 
 class AdminVietQRConfigResponse(BaseModel):
+    """Response containing masked VietQR configuration."""
     client_id_masked: str
     api_key_masked: str
     bank_bin: str

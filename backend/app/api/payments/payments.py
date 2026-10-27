@@ -239,9 +239,8 @@ async def confirm_transfer(
         order.status = "waiting_approval"
         await db.commit()
 
-    humorous_message = (
-        "Cảm ơn bạn đã ủng hộ EngBattle! Đơn hàng của bạn sẽ được duyệt trong vòng 12h. "
-        "Admin chưa có tiền làm chức năng thanh toán tự động :( 🙏"
+    confirmation_message = (
+        "Cảm ơn bạn đã ủng hộ EngBattle! Đơn hàng của bạn sẽ được kiểm tra và duyệt trong vòng 12h."
     )
 
     return PaymentOrderStatusResponse(
@@ -251,5 +250,5 @@ async def confirm_transfer(
         amount=order.amount,
         completed_at=order.completed_at.isoformat() if order.completed_at else None,
         expires_at=order.expires_at.isoformat(),
-        message=humorous_message,
+        message=confirmation_message,
     )

@@ -55,7 +55,7 @@ export const paymentApi = {
         search?: string,
         status?: string
     ): Promise<AdminPaymentOrderListResponse> => {
-        const params: Record<string, any> = { page, limit };
+        const params: Record<string, string | number> = { page, limit };
         if (search) params.search = search;
         if (status) params.status = status;
         const res = await apiClient.get<AdminPaymentOrderListResponse>("/v1/admin/payments/orders", {

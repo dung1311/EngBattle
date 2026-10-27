@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
     Crown,
     Check,
@@ -14,10 +14,12 @@ import {
     CheckCircle2,
     QrCode,
     RefreshCw,
+    Eye,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import type { PaymentPlan, PaymentOrder, PaymentOrderStatus } from "../types";
 import { paymentApi } from "../api/paymentApi";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 interface UpgradeProModalProps {
     isOpen: boolean;
@@ -26,116 +28,82 @@ interface UpgradeProModalProps {
     onUpgradeSuccess?: (updatedUser?: User) => void;
 }
 
-// Fallback plans if network has delay
-const DEFAULT_PLANS: PaymentPlan[] = [
-    {
-        id: "pro_1m",
-        name: "Pro 1 Tháng",
-        duration_days: 30,
-        price: 39000,
-        original_price: 59000,
-        discount_percent: 34,
-        daily_cost: 1300,
-        is_popular: false,
-        is_best_value: false,
-        features: [
-            "Vô hạn lượt thi đấu mỗi ngày (Free chỉ 5 trận)",
-            "Chấm điểm & phân tích ngữ pháp, từ vựng AI chi tiết",
-            "Tự do tạo phòng & chọn chủ đề theo ý muốn",
-            "Huy hiệu PRO Hoàng Gia độc quyền",
-        ],
-    },
-    {
-        id: "pro_6m",
-        name: "Pro 6 Tháng",
-        duration_days: 180,
-        price: 199000,
-        original_price: 354000,
-        discount_percent: 44,
-        daily_cost: 1100,
-        is_popular: true,
-        is_best_value: false,
-        features: [
-            "Toàn bộ đặc quyền của gói Pro",
-            "Tiết kiệm 44% so với thanh toán từng tháng",
-            "Ưu tiên xử lý AI siêu tốc (Fast-track)",
-            "Mở khóa toàn bộ kho đề thi nâng cao & IELTS/TOEIC",
-        ],
-    },
-    {
-        id: "pro_1y",
-        name: "Pro 1 Năm",
-        duration_days: 365,
-        price: 399000,
-        original_price: 708000,
-        discount_percent: 44,
-        daily_cost: 1090,
-        is_popular: false,
-        is_best_value: true,
-        features: [
-            "Toàn bộ đặc quyền cao cấp nhất của EngBattle",
-            "Chi phí chỉ ~1.000đ mỗi ngày",
-            "Tặng kèm huy hiệu VIP Diamond vĩnh viễn trên BXH",
-            "Hỗ trợ giải đáp thắc mắc 1-1 từ đội ngũ Admin",
-        ],
-    },
-];
+interface UpgradeProModalDialogProps {
+    onClose: () => void;
+    currentUser: User | null;
+    onUpgradeSuccess?: (updatedUser?: User) => void;
+}
 
-export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
-    isOpen,
+const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
     onClose,
     currentUser,
     onUpgradeSuccess,
 }) => {
-    // Step state: 1 = choose plan, 2 = QR payment, 3 = confirmation notice
     const [step, setStep] = useState<1 | 2 | 3>(1);
-    const [plans, setPlans] = useState<PaymentPlan[]>(DEFAULT_PLANS);
-    const [selectedPlanId, setSelectedPlanId] = useState<string>("pro_6m");
+    const [plans, setPlans] = useState<PaymentPlan[]>([]);
+    const [isLoadingPlans, setIsLoadingPlans] = useState<boolean>(true);
+    const [plansError, setPlansError] = useState<string | null>(null);
+    const [selectedPlanId, setSelectedPlanId] = useState<string>("");
     const [order, setOrder] = useState<PaymentOrder | null>(null);
-    const [isCreatingOrder, setIsCreatingOrder] = useState(false);
-    const [isConfirming, setIsConfirming] = useState(false);
+    const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
+    const [isConfirming, setIsConfirming] = useState<boolean>(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [copiedField, setCopiedField] = useState<string | null>(null);
-
-    // Remaining seconds countdown (15 minutes = 900s)
     const [remainingSeconds, setRemainingSeconds] = useState<number>(900);
-    const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const [isQrRevealed, setIsQrRevealed] = useState<boolean>(false);
+    const [confirmCountdown, setConfirmCountdown] = useState<number>(0);
 
-    // Reset when opened
+    const handleRetryFetch = () => {
+        setIsLoadingPlans(true);
+        setPlansError(null);
+        paymentApi
+            .getPlans()
+            .then((data) => {
+                setPlans(data);
+                if (data.length > 0) {
+                    const popular = data.find((p) => p.is_popular);
+                    setSelectedPlanId(popular ? popular.id : data[0].id);
+                }
+            })
+            .catch((err) => {
+                setPlansError(getErrorMessage(err));
+            })
+            .finally(() => {
+                setIsLoadingPlans(false);
+            });
+    };
+
     useEffect(() => {
-        if (isOpen) {
-            setStep(1);
-            setOrder(null);
-            setErrorMessage(null);
-            setCopiedField(null);
-            // Fetch latest plans from backend
-            paymentApi
-                .getPlans()
-                .then((data) => {
-                    if (data && data.length > 0) {
-                        setPlans(data);
+        let isCancelled = false;
+        paymentApi
+            .getPlans()
+            .then((data) => {
+                if (!isCancelled) {
+                    setPlans(data);
+                    if (data.length > 0) {
+                        const popular = data.find((p) => p.is_popular);
+                        setSelectedPlanId(popular ? popular.id : data[0].id);
                     }
-                })
-                .catch(() => {
-                    // keep DEFAULT_PLANS
-                });
-        } else {
-            if (pollingIntervalRef.current) {
-                clearInterval(pollingIntervalRef.current);
-                pollingIntervalRef.current = null;
-            }
-        }
-    }, [isOpen]);
+                }
+            })
+            .catch((err) => {
+                if (!isCancelled) {
+                    setPlansError(getErrorMessage(err));
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoadingPlans(false);
+                }
+            });
 
-    // Countdown timer for Step 2
+        return () => {
+            isCancelled = true;
+        };
+    }, []);
+
     useEffect(() => {
         if (step !== 2 || !order) return;
-
-        // Calculate initial remaining seconds from order.expires_at
-        const expiresAtMs = new Date(order.expires_at).getTime();
-        const nowMs = Date.now();
-        const diffSeconds = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
-        setRemainingSeconds(diffSeconds > 0 ? diffSeconds : 900);
 
         const timer = setInterval(() => {
             setRemainingSeconds((prev) => {
@@ -150,39 +118,38 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
         return () => clearInterval(timer);
     }, [step, order]);
 
-    // Polling order status while in step 2 or step 3
     useEffect(() => {
         if (!order || (step !== 2 && step !== 3)) return;
 
-        const checkStatus = async () => {
+        const timer = setInterval(async () => {
             try {
                 const statusRes: PaymentOrderStatus = await paymentApi.getOrderStatus(order.order_code);
                 if (statusRes.status === "completed") {
-                    if (pollingIntervalRef.current) {
-                        clearInterval(pollingIntervalRef.current);
-                        pollingIntervalRef.current = null;
-                    }
+                    clearInterval(timer);
                     if (onUpgradeSuccess) {
                         onUpgradeSuccess();
                     }
                 }
             } catch {
-                // Ignore transient polling errors
+                // Ignore transient polling network errors
             }
-        };
+        }, 5000);
 
-        // Poll every 5 seconds
-        pollingIntervalRef.current = setInterval(checkStatus, 5000);
-
-        return () => {
-            if (pollingIntervalRef.current) {
-                clearInterval(pollingIntervalRef.current);
-                pollingIntervalRef.current = null;
-            }
-        };
+        return () => clearInterval(timer);
     }, [order, step, onUpgradeSuccess]);
 
-    if (!isOpen) return null;
+    useEffect(() => {
+        if (confirmCountdown <= 0) return;
+        const timer = setTimeout(() => {
+            setConfirmCountdown((prev) => prev - 1);
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [confirmCountdown]);
+
+    const handleRevealQr = () => {
+        setIsQrRevealed(true);
+        setConfirmCountdown(3);
+    };
 
     const handleCopy = async (field: string, text: string) => {
         try {
@@ -192,21 +159,26 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                 setCopiedField(null);
             }, 2000);
         } catch {
-            // fallback if clipboard api fails
+            // Write text to clipboard failed
         }
     };
 
     const handleCreateOrder = async () => {
+        if (!selectedPlanId) return;
         setIsCreatingOrder(true);
         setErrorMessage(null);
         try {
             const newOrder = await paymentApi.createOrder(selectedPlanId);
+            const expiresAtMs = new Date(newOrder.expires_at).getTime();
+            const nowMs = Date.now();
+            const diffSeconds = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000));
+            setRemainingSeconds(diffSeconds > 0 ? diffSeconds : 900);
+            setIsQrRevealed(false);
+            setConfirmCountdown(0);
             setOrder(newOrder);
             setStep(2);
-        } catch (err: any) {
-            const serverMsg = err?.response?.data?.detail;
-            const msg = serverMsg || (err instanceof Error ? err.message : "Không thể tạo mã QR thanh toán");
-            setErrorMessage(msg);
+        } catch (err) {
+            setErrorMessage(getErrorMessage(err));
         } finally {
             setIsCreatingOrder(false);
         }
@@ -219,10 +191,8 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
         try {
             await paymentApi.confirmTransfer(order.order_code);
             setStep(3);
-        } catch (err: any) {
-            const serverMsg = err?.response?.data?.detail;
-            const msg = serverMsg || (err instanceof Error ? err.message : "Không thể gửi xác nhận chuyển khoản");
-            setErrorMessage(msg);
+        } catch (err) {
+            setErrorMessage(getErrorMessage(err));
         } finally {
             setIsConfirming(false);
         }
@@ -234,7 +204,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
         return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
     };
 
-    const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[1] || plans[0];
+    const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
@@ -281,9 +251,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                         </div>
                     )}
 
-                    {/* ========================================================= */}
                     {/* STEP 1: SELECT PLAN */}
-                    {/* ========================================================= */}
                     {step === 1 && (
                         <div className="space-y-6">
                             {/* Value Proposition Highlights */}
@@ -310,97 +278,124 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                 </div>
                             </div>
 
+                            {/* Loading State */}
+                            {isLoadingPlans && (
+                                <div className="py-12 flex flex-col items-center justify-center gap-3">
+                                    <RefreshCw className="w-8 h-8 text-amber-500 animate-spin" />
+                                    <p className="text-xs text-gray-500 font-medium">
+                                        Đang tải danh sách gói dịch vụ...
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Plans Error Banner with Retry */}
+                            {!isLoadingPlans && plansError && plans.length === 0 && (
+                                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-center space-y-3">
+                                    <AlertCircle className="w-6 h-6 text-rose-600 mx-auto" />
+                                    <p className="text-xs font-semibold text-rose-700">{plansError}</p>
+                                    <button
+                                        type="button"
+                                        onClick={handleRetryFetch}
+                                        className="px-4 py-2 text-xs font-bold text-rose-700 bg-white border border-rose-300 rounded-xl hover:bg-rose-100 transition-colors cursor-pointer"
+                                    >
+                                        Thử lại
+                                    </button>
+                                </div>
+                            )}
+
                             {/* Plan Cards */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                                {plans.map((p) => {
-                                    const isSelected = p.id === selectedPlanId;
-                                    return (
-                                        <div
-                                            key={p.id}
-                                            onClick={() => setSelectedPlanId(p.id)}
-                                            className={`relative p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${isSelected
+                            {!isLoadingPlans && plans.length > 0 && (
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                                    {plans.map((p) => {
+                                        const isSelected = p.id === selectedPlanId;
+                                        return (
+                                            <div
+                                                key={p.id}
+                                                onClick={() => setSelectedPlanId(p.id)}
+                                                className={`relative p-4 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between ${isSelected
                                                     ? "border-amber-500 bg-amber-50/40 shadow-md ring-2 ring-amber-400/20"
                                                     : "border-gray-200 bg-white hover:border-amber-300 hover:bg-gray-50/50"
-                                                }`}
-                                        >
-                                            {/* Badge for Popular or Best Value */}
-                                            {p.is_popular && (
-                                                <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-linear-to-r from-amber-500 to-yellow-500 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
-                                                    Phổ Biến Nhất
-                                                </div>
-                                            )}
-                                            {p.is_best_value && (
-                                                <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-linear-to-r from-emerald-500 to-teal-500 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
-                                                    Tiết Kiệm Nhất
-                                                </div>
-                                            )}
+                                                    }`}
+                                            >
+                                                {/* Badge for Popular or Best Value */}
+                                                {p.is_popular && (
+                                                    <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-linear-to-r from-amber-500 to-yellow-500 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
+                                                        Phổ Biến Nhất
+                                                    </div>
+                                                )}
+                                                {p.is_best_value && (
+                                                    <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-linear-to-r from-emerald-500 to-teal-500 text-white text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
+                                                        Tiết Kiệm Nhất
+                                                    </div>
+                                                )}
 
-                                            <div>
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-extrabold text-sm text-gray-900">
-                                                        {p.name}
-                                                    </span>
-                                                    <div
-                                                        className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected
+                                                <div>
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="font-extrabold text-sm text-gray-900">
+                                                            {p.name}
+                                                        </span>
+                                                        <div
+                                                            className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected
                                                                 ? "border-amber-600 bg-amber-500 text-white"
                                                                 : "border-gray-300"
-                                                            }`}
-                                                    >
-                                                        {isSelected && <Check className="w-3 h-3 stroke-3" />}
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-3">
-                                                    <div className="flex items-baseline gap-1.5">
-                                                        <span className="text-2xl font-black text-gray-900">
-                                                            {(p.price / 1000).toFixed(0)}k
-                                                        </span>
-                                                        <span className="text-xs font-semibold text-gray-500">
-                                                            đ
-                                                        </span>
-                                                        {p.original_price > p.price && (
-                                                            <span className="text-xs text-gray-400 line-through">
-                                                                {(p.original_price / 1000).toFixed(0)}k
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-[10.5px] text-emerald-600 font-semibold mt-0.5">
-                                                        ~{p.daily_cost.toLocaleString("vi-VN")}đ / ngày
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-3 pt-3 border-t border-gray-100 space-y-1.5">
-                                                    {p.features.slice(0, 3).map((f, i) => (
-                                                        <div
-                                                            key={i}
-                                                            className="flex items-start gap-1.5 text-[11px] text-gray-600"
+                                                                }`}
                                                         >
-                                                            <Check className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                                                            <span className="line-clamp-2">{f}</span>
+                                                            {isSelected && <Check className="w-3 h-3 stroke-3" />}
                                                         </div>
-                                                    ))}
-                                                </div>
-                                            </div>
+                                                    </div>
 
-                                            <div className="mt-4 pt-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setSelectedPlanId(p.id);
-                                                    }}
-                                                    className={`w-full py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isSelected
+                                                    <div className="mt-3">
+                                                        <div className="flex items-baseline gap-1.5">
+                                                            <span className="text-2xl font-black text-gray-900">
+                                                                {(p.price / 1000).toFixed(0)}k
+                                                            </span>
+                                                            <span className="text-xs font-semibold text-gray-500">
+                                                                đ
+                                                            </span>
+                                                            {p.original_price > p.price && (
+                                                                <span className="text-xs text-gray-400 line-through">
+                                                                    {(p.original_price / 1000).toFixed(0)}k
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-[10.5px] text-emerald-600 font-semibold mt-0.5">
+                                                            ~{p.daily_cost.toLocaleString("vi-VN")}đ / ngày
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="mt-3 pt-3 border-t border-gray-100 space-y-1.5">
+                                                        {p.features.slice(0, 3).map((f, i) => (
+                                                            <div
+                                                                key={i}
+                                                                className="flex items-start gap-1.5 text-[11px] text-gray-600"
+                                                            >
+                                                                <Check className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                                                                <span className="line-clamp-2">{f}</span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                <div className="mt-4 pt-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedPlanId(p.id);
+                                                        }}
+                                                        className={`w-full py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${isSelected
                                                             ? "bg-amber-500 text-white"
                                                             : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                                                        }`}
-                                                >
-                                                    {isSelected ? "Đang chọn" : "Chọn gói này"}
-                                                </button>
+                                                            }`}
+                                                    >
+                                                        {isSelected ? "Đang chọn" : "Chọn gói này"}
+                                                    </button>
+                                                </div>
                                             </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
 
                             {/* Security Notice */}
                             <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100/80 flex items-center gap-3">
@@ -423,7 +418,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
 
                                 <button
                                     type="button"
-                                    disabled={isCreatingOrder}
+                                    disabled={isCreatingOrder || !selectedPlan}
                                     onClick={handleCreateOrder}
                                     className="px-6 py-3 bg-linear-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-amber-950 font-black text-sm rounded-2xl flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-60"
                                 >
@@ -434,7 +429,9 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                         </>
                                     ) : (
                                         <>
-                                            <span>Thanh toán {selectedPlan.price.toLocaleString("vi-VN")} đ</span>
+                                            <span>
+                                                Thanh toán {selectedPlan ? `${selectedPlan.price.toLocaleString("vi-VN")} đ` : ""}
+                                            </span>
                                             <ArrowRight className="w-4 h-4" />
                                         </>
                                     )}
@@ -443,9 +440,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                         </div>
                     )}
 
-                    {/* ========================================================= */}
                     {/* STEP 2: VIETQR PAYMENT SCAN & CONFIRMATION */}
-                    {/* ========================================================= */}
                     {step === 2 && order && (
                         <div className="space-y-5">
                             {/* Top reminder banner */}
@@ -467,11 +462,32 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                 <div className="md:col-span-5 flex flex-col items-center justify-center p-4 bg-gray-50 rounded-2xl border border-gray-200">
                                     <div className="relative w-48 h-48 sm:w-52 sm:h-52 bg-white rounded-xl shadow-xs border border-gray-200 p-2 flex items-center justify-center overflow-hidden">
                                         {order.qr_data_url ? (
-                                            <img
-                                                src={order.qr_data_url}
-                                                alt="Mã VietQR EngBattle"
-                                                className="w-full h-full object-contain"
-                                            />
+                                            <>
+                                                <img
+                                                    src={order.qr_data_url}
+                                                    alt="Mã VietQR EngBattle"
+                                                    className={`w-full h-full object-contain transition-all duration-300 ${!isQrRevealed ? "blur-md select-none pointer-events-none scale-105" : ""}`}
+                                                />
+                                                {!isQrRevealed && (
+                                                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/30 backdrop-blur-xs p-3 rounded-xl text-center">
+                                                        <div className="p-2.5 bg-amber-50/95 border border-amber-300 text-amber-950 rounded-xl shadow-md mb-2.5 text-[11px] font-semibold leading-relaxed">
+                                                            Chuyển khoản xong bạn hãy ấn{" "}
+                                                            <span className="font-extrabold underline decoration-amber-600">
+                                                                "Tôi đã chuyển khoản"
+                                                            </span>{" "}
+                                                            để admin kích hoạt nhé.
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleRevealQr}
+                                                            className="px-4 py-2 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
+                                                        >
+                                                            <Eye className="w-4 h-4" />
+                                                            <span>Hiện mã QR</span>
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </>
                                         ) : (
                                             <div className="text-center p-4">
                                                 <QrCode className="w-12 h-12 mx-auto text-gray-400 mb-2" />
@@ -482,7 +498,7 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                         )}
                                     </div>
                                     <div className="text-[11px] font-semibold text-gray-500 mt-2 flex items-center gap-1">
-                                        <QrCode className="w-3.5 h-3.5 text-brand-blue" />
+                                        <QrCode className="w-3.5 h-3.5 text-blue-600" />
                                         <span>Mở app ngân hàng quét QR tự động</span>
                                     </div>
                                 </div>
@@ -629,14 +645,24 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
 
                                 <button
                                     type="button"
-                                    disabled={isConfirming}
+                                    disabled={isConfirming || !isQrRevealed || confirmCountdown > 0}
                                     onClick={handleConfirmTransfer}
-                                    className="px-6 py-3 bg-linear-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-sm rounded-2xl flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-60"
+                                    className="px-6 py-3 bg-linear-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-sm rounded-2xl flex items-center gap-2 shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {isConfirming ? (
                                         <>
                                             <RefreshCw className="w-4 h-4 animate-spin" />
                                             <span>Đang ghi nhận...</span>
+                                        </>
+                                    ) : !isQrRevealed ? (
+                                        <>
+                                            <CheckCircle2 className="w-4 h-4" />
+                                            <span>Tôi đã chuyển khoản</span>
+                                        </>
+                                    ) : confirmCountdown > 0 ? (
+                                        <>
+                                            <Clock className="w-4 h-4 animate-pulse" />
+                                            <span>Tôi đã chuyển khoản ({confirmCountdown}s)</span>
                                         </>
                                     ) : (
                                         <>
@@ -649,12 +675,9 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                         </div>
                     )}
 
-                    {/* ========================================================= */}
-                    {/* STEP 3: HUMOROUS CONFIRMATION & WAITING APPROVAL VIEW */}
-                    {/* ========================================================= */}
+                    {/* STEP 3: CONFIRMATION & WAITING APPROVAL VIEW */}
                     {step === 3 && order && (
                         <div className="py-4 px-2 space-y-6 text-center">
-                            {/* Humorous and Heartfelt Mascot / Emoji Notice */}
                             <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-100 flex items-center justify-center text-4xl shadow-inner border border-amber-200 animate-bounce">
                                 🙏
                             </div>
@@ -664,19 +687,13 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                                     Cảm ơn bạn đã ủng hộ EngBattle!
                                 </h3>
 
-                                {/* Exactly as requested by user */}
                                 <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-sm font-semibold text-amber-900 leading-relaxed shadow-xs">
-                                    Đơn hàng của bạn sẽ được duyệt trong vòng{" "}
+                                    Đơn hàng của bạn sẽ được kiểm tra và duyệt trong vòng{" "}
                                     <span className="font-extrabold text-amber-950 underline decoration-amber-500">
                                         12h
                                     </span>
-                                    . Admin chưa có tiền làm chức năng thanh toán tự động :(&nbsp;🙏
+                                    .
                                 </div>
-
-                                <p className="text-xs text-gray-500">
-                                    Chúng mình đang kiểm tra sao kê ngân hàng và sẽ kích hoạt tài khoản PRO cho bạn ngay
-                                    khi thấy biến động số dư.
-                                </p>
                             </div>
 
                             {/* Order Recap Card */}
@@ -725,5 +742,22 @@ export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
                 </div>
             </div>
         </div>
+    );
+};
+
+export const UpgradeProModal: React.FC<UpgradeProModalProps> = ({
+    isOpen,
+    onClose,
+    currentUser,
+    onUpgradeSuccess,
+}) => {
+    if (!isOpen) return null;
+
+    return (
+        <UpgradeProModalDialog
+            onClose={onClose}
+            currentUser={currentUser}
+            onUpgradeSuccess={onUpgradeSuccess}
+        />
     );
 };
