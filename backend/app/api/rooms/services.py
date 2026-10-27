@@ -218,8 +218,6 @@ class RoomService:
         )
         host_participant.user = user
         db.add(host_participant)
-        room.participants = [host_participant]
-        room.exam = exam
         await db.commit()
 
         # Set initial Redis heartbeat
@@ -230,7 +228,7 @@ class RoomService:
         except Exception:
             pass
 
-        return room
+        return await RoomService.get_room_by_code(db, room_code)
 
     @staticmethod
     async def get_waiting_rooms(
@@ -377,7 +375,7 @@ class RoomService:
                     await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
                 except Exception:
                     pass
-            return room
+            return await RoomService.get_room_by_code(db, code)
 
         # New participant: verify daily match quota
         await check_user_match_quota(user)
@@ -397,7 +395,6 @@ class RoomService:
         )
         new_participant.user = user
         db.add(new_participant)
-        room.participants.append(new_participant)
         await db.commit()
 
         # Set Redis presence
@@ -407,7 +404,7 @@ class RoomService:
         except Exception:
             pass
 
-        return room
+        return await RoomService.get_room_by_code(db, code)
 
     @staticmethod
     async def toggle_ready(
