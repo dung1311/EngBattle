@@ -21,7 +21,7 @@ import {
 import type { User } from "../../../types/user";
 import type { RoomDetail, ParticipantInfo } from "../types";
 import { roomApi } from "../api/roomApi";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 
 interface WaitingRoomPageProps {
@@ -146,14 +146,6 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         window.addEventListener("beforeunload", handleBeforeUnload);
         return () => window.removeEventListener("beforeunload", handleBeforeUnload);
     }, []);
-
-    // Heartbeat every 15s to keep presence alive in Redis
-    useEffect(() => {
-        const heartbeatTimer = setInterval(() => {
-            roomApi.heartbeat(room.room_code).catch(() => { });
-        }, 15000);
-        return () => clearInterval(heartbeatTimer);
-    }, [room.room_code]);
 
     // Handle Copy Room Code
     const handleCopyCode = async () => {
@@ -488,13 +480,13 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                             <div className="relative shrink-0">
                                                 <div className="w-12 h-12 rounded-xl bg-blue-100 overflow-hidden border border-gray-200 shadow-2xs flex items-center justify-center">
                                                     <img
-                                                        src={p.avatar_url || DEFAULT_AVATARS[0].url}
+                                                        src={getSafeAvatarUrl(p.avatar_url, p.user_id)}
                                                         alt={p.display_name || "Avatar"}
                                                         className="w-full h-full object-cover"
                                                         referrerPolicy="no-referrer"
                                                         onError={(e) => {
                                                             (e.target as HTMLImageElement).src =
-                                                                DEFAULT_AVATARS[0].url;
+                                                                getSafeAvatarUrl(null, p.user_id);
                                                         }}
                                                     />
                                                 </div>

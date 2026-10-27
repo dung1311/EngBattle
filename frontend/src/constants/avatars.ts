@@ -203,3 +203,27 @@ export const DEFAULT_AVATARS: DefaultAvatar[] = [
     url: "https://res.cloudinary.com/dxjwzkk8j/image/upload/v1792729284/EngBattle/default_avatars/avatar_24_toucan.svg",
   }
 ];
+
+/**
+ * Returns user avatar url, or a deterministic animal avatar from DEFAULT_AVATARS based on seed.
+ * 
+ * @param avatarUrl - User avatar url or null
+ * @param seed - Seed identifier used for deterministic avatar selection
+ * @returns Avatar image url string
+ */
+export const getSafeAvatarUrl = (avatarUrl?: string | null, seed?: string): string => {
+  if (avatarUrl && avatarUrl.trim()) {
+    return avatarUrl;
+  }
+  if (!seed || !seed.trim()) {
+    const randomIndex = Math.floor(Math.random() * DEFAULT_AVATARS.length);
+    return DEFAULT_AVATARS[randomIndex].url;
+  }
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash << 5) - hash + seed.charCodeAt(i);
+    hash |= 0;
+  }
+  const index = Math.abs(hash) % DEFAULT_AVATARS.length;
+  return DEFAULT_AVATARS[index].url;
+};

@@ -11,7 +11,8 @@ import {
     Swords,
 } from "lucide-react";
 import type { RoomSummary } from "../types";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
+import { getTopicDisplayName } from "../constants/topics";
 
 interface RoomInfoModalProps {
     room: RoomSummary | null;
@@ -21,29 +22,6 @@ interface RoomInfoModalProps {
     isJoining: boolean;
     currentUserId?: string;
 }
-
-const TOPIC_NAMES: Record<string, string> = {
-    education: "Giáo dục",
-    education_work: "Giáo dục & Việc làm",
-    technology: "Công nghệ",
-    technology_media: "Công nghệ & Truyền thông",
-    environment: "Môi trường",
-    environment_nature: "Môi trường & Tự nhiên",
-    health: "Sức khỏe",
-    health_lifestyle: "Sức khỏe & Đời sống",
-    economy_business: "Kinh tế & Kinh doanh",
-    culture_history: "Văn hóa & Lịch sử",
-    tourism_transport: "Du lịch & Giao thông",
-    government_society: "Chính phủ & Xã hội",
-    family_children: "Gia đình & Trẻ em",
-    crime_law: "Tội phạm & Luật pháp",
-};
-
-const getTopicDisplayName = (topic?: string | null): string => {
-    if (!topic) return "Chủ đề ngẫu nhiên";
-    const key = topic.trim().toLowerCase();
-    return TOPIC_NAMES[key] || TOPIC_NAMES[topic] || topic;
-};
 
 export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
     room,
@@ -185,13 +163,13 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
                                 <div className="relative shrink-0">
                                     <div className="w-7 h-7 rounded-full bg-blue-50 overflow-hidden border border-gray-200 flex items-center justify-center">
                                         <img
-                                            src={room.host_avatar_url || DEFAULT_AVATARS[0].url}
+                                            src={getSafeAvatarUrl(room.host_avatar_url, room.host_id)}
                                             alt={room.host_name}
                                             className="w-full h-full object-cover"
                                             referrerPolicy="no-referrer"
                                             onError={(e) => {
                                                 (e.target as HTMLImageElement).src =
-                                                    DEFAULT_AVATARS[0].url;
+                                                    getSafeAvatarUrl(null, room.host_id);
                                             }}
                                         />
                                     </div>
