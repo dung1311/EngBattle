@@ -79,7 +79,6 @@ Automated grading of translation submissions using Google Gemini API with fallba
   - `GeminiKeyPool`: Multi-key rotation pool with rate-limit tracking and automatic cooldowns.
   - `GeminiClient`: Async HTTP client (`httpx`) calling Gemini API with JSON Schema output (`responseMimeType="application/json"`).
   - `AIEvaluationService` ([evaluator.py](file:///Users/dungnt/DungNT/EngBattle/backend/app/ai/services/evaluator.py)): Evaluates translated sentences against reference texts across 4 dimensions: Accuracy, Grammar, Vocabulary, Naturalness. Supports single and batch evaluation.
-  - Heuristic `AIEvaluator` ([backend/app/api/battles/evaluator.py](file:///Users/dungnt/DungNT/EngBattle/backend/app/api/battles/evaluator.py)): Heuristic fallback evaluator using `difflib.SequenceMatcher` and regex checks when Gemini keys are unavailable.
   - `AISettingsService`: Dynamic sync between database settings and in-memory key pool.
 
 ---
@@ -153,7 +152,7 @@ Privileged administrative portal for platform monitoring and management.
 | Area | Current Implementation | AGENTS.md / Sprint Compliance Note |
 | :--- | :--- | :--- |
 | **Real-time Sync** | HTTP Polling (`setInterval` 2.5s in Waiting Room, 3s in Battle) + Redis Heartbeat | Sprint planned Redis Pub/Sub WebSocket Hub; polling is currently in place. |
-| **Fallbacks** | Heuristic `AIEvaluator` fallback (`backend/app/api/battles/evaluator.py`) when Gemini keys exhausted | **Rule 3 Violation Risk**: Fallback must be explicitly reviewed and confirmed by user. |
+| **Fallbacks** | Zero unauthorized fallback in place; dead heuristic evaluator removed. | Fully compliant with Rule 3. |
 | **Automated Tests** | `backend/tests` is currently empty | **Rule 2 Quality Gate**: Features require test coverage before production readiness verdict. |
 | **Comments & Docstrings** | Mixed comments (some explain "why" or include inline explanations) | **Rule 4**: Must be strictly English, capability only, zero "why" comments. |
 | **Hardcoding** | Default models and cooldown values defined in constants | Must inspect configurable items to ensure proper separation via settings. |

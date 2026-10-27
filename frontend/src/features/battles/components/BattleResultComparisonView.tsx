@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import type { BattleResult, PlayerResultItem, SentenceEvaluationItem } from "../types";
 import type { User } from "../../../types/user";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
+
+const DEFAULT_WINNER_NAME = "Người chiến thắng";
 
 interface BattleResultComparisonViewProps {
     result: BattleResult;
@@ -88,7 +90,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
 
     // Helper to get avatar URL safely
     const getAvatarUrl = (player?: PlayerResultItem) => {
-        return player?.avatar_url || DEFAULT_AVATARS[0].url;
+        return getSafeAvatarUrl(player?.avatar_url, player?.user_id);
     };
 
     // Determine winner details
@@ -185,7 +187,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center justify-center gap-2 flex-wrap">
                                     <span>Chiến Thắng Thuộc Về:</span>
                                     <span className="text-transparent bg-clip-text bg-linear-to-r from-amber-300 to-yellow-100 underline decoration-amber-400/50 decoration-wavy">
-                                        {winnerPlayer?.display_name || "Đối thủ"}
+                                        {winnerPlayer?.display_name || DEFAULT_WINNER_NAME}
                                     </span>
                                 </h2>
                             )}

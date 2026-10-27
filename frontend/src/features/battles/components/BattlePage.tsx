@@ -23,10 +23,15 @@ import type {
     SubmitSentencePayload,
     BattleResult,
 } from "../types";
-import { battleApi } from "../api/battleApi";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { BattleResultComparisonView } from "./BattleResultComparisonView";
+
+const PROGRESS_POLL_INTERVAL_MS = 3000;
+const COUNTDOWN_INTERVAL_MS = 1000;
+const URGENT_TIME_SECONDS = 60;
+const WARNING_TIME_SECONDS = 180;
+const DEFAULT_MATCH_DURATION_MINUTES = 15;
 
 interface BattlePageProps {
     room: RoomDetail;
@@ -56,7 +61,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     const [isProgressCollapsed, setIsProgressCollapsed] = useState<boolean>(false);
 
     // Timing state: whole-match timer
-    const totalMatchMinutes = exam?.match_duration_minutes || room.match_duration_minutes || 15;
+    const totalMatchMinutes = exam?.match_duration_minutes || room.match_duration_minutes || DEFAULT_MATCH_DURATION_MINUTES;
     const totalMatchSeconds = totalMatchMinutes * 60;
     const [timeRemaining, setTimeRemaining] = useState<number>(totalMatchSeconds);
 
@@ -141,7 +146,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         if (isWaitingForResults || isLoadingExam || viewMode === "result" || battleResult) return;
 
         updateCountdown();
-        const interval = setInterval(updateCountdown, 1000);
+        const interval = setInterval(updateCountdown, COUNTDOWN_INTERVAL_MS);
         return () => clearInterval(interval);
     }, [isWaitingForResults, isLoadingExam, viewMode, battleResult, updateCountdown]);
 
@@ -180,7 +185,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
 
     useEffect(() => {
         if (viewMode === "result" || battleResult) return;
-        const interval = setInterval(pollProgress, 3000);
+        const interval = setInterval(pollProgress, PROGRESS_POLL_INTERVAL_MS);
         return () => clearInterval(interval);
     }, [pollProgress, viewMode, battleResult]);
 
@@ -230,7 +235,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                     }));
                 }
 
-                if (isFinal || result.all_completed) {
+                if (isFinal || result.is_all_completed) {
                     setIsWaitingForResults(true);
                     try {
                         const res = await battleApi.getBattleResult(room.room_code);
@@ -377,7 +382,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         0,
         Math.min(100, (timeRemaining / totalMatchSeconds) * 100)
     );
-    const isUrgentTime = timeRemaining <= 60;
+    const isUrgentTime = timeRemaining <= URGENT_TIME_SECONDS;
 
     // Loading screen while fetching initial exam
     if (isLoadingExam) {
@@ -697,7 +702,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                 <div
                                     className={`h-full transition-all duration-1000 ${isUrgentTime
                                         ? "bg-red-500"
-                                        : timeRemaining <= 180
+                                        : timeRemaining <= WARNING_TIME_SECONDS
                                             ? "bg-amber-500"
                                             : "bg-brand-blue"
                                         }`}
@@ -783,9 +788,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                 <div className="space-y-3 pt-3 mt-3 border-t border-gray-100 animate-fadeIn">
                                     {progress?.participants?.map((p) => {
                                         const isMe = p.user_id === currentUser.id;
-                                        const avatar = DEFAULT_AVATARS.find(
-                                            (a) => a.url === p.avatar_url
-                                        );
+                                        const avatarUrl = getSafeAvatarUrl(p.avatar_url, p.user_id);
 
                                         return (
                                             <div
@@ -797,17 +800,11 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                             >
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                     <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
-                                                        {avatar ? (
-                                                            <img
-                                                                src={avatar.url}
-                                                                alt={p.display_name}
-                                                                className="w-full h-full object-cover"
-                                                            />
-                                                        ) : (
-                                                            <div className="w-full h-full flex items-center justify-center bg-brand-blue text-white font-bold text-[11px]">
-                                                                {p.avatar_initials}
-                                                            </div>
-                                                        )}
+                                                        <img
+                                                            src={avatarUrl}
+                                                            alt={p.display_name}
+                                                            className="w-full h-full object-cover"
+                                                        />
                                                     </div>
 
                                                     <div className="min-w-0">

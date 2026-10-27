@@ -25,6 +25,14 @@ export interface SubmitSentencePayload {
     is_completed?: boolean;
 }
 
+export interface SubmitSentenceResponse {
+    success: boolean;
+    sentence_index: number;
+    is_all_completed: boolean;
+    user_completed: boolean;
+    message: string;
+}
+
 export interface ParticipantProgress {
     user_id: string;
     display_name: string;

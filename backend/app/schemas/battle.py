@@ -15,11 +15,11 @@ class BattleExamResponse(BaseModel):
     sentences: list[ExamSentencePublic]
 
 class SubmitSentenceRequest(BaseModel):
-    sentence_index: int = Field(ge=1, description="Thứ tự câu vừa dịch (1-based)")
-    sentence_id: uuid.UUID = Field(description="ID của câu trong đề thi")
-    translated_text: str = Field(default="", max_length=2000, description="Bản dịch tiếng Anh của người chơi")
-    time_spent_seconds: int = Field(default=0, ge=0, description="Thời gian thực hiện câu này (giây)")
-    is_completed: bool = Field(default=False, description="Người chơi xác nhận nộp toàn bộ bài thi")
+    sentence_index: int = Field(ge=1, description="1-based index of the translated sentence")
+    sentence_id: uuid.UUID = Field(description="Unique ID of the sentence in the exam")
+    translated_text: str = Field(default="", max_length=2000, description="Player English translation text")
+    time_spent_seconds: int = Field(default=0, ge=0, description="Time spent on this sentence in seconds")
+    is_completed: bool = Field(default=False, description="Flag indicating if the player submitted the full exam")
 
 class ParticipantProgress(BaseModel):
     user_id: uuid.UUID

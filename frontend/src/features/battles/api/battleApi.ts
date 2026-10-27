@@ -2,6 +2,7 @@ import { apiClient } from "../../../lib/apiClient";
 import type {
     BattleExam,
     SubmitSentencePayload,
+    SubmitSentenceResponse,
     BattleProgress,
     BattleResult,
 } from "../types";
@@ -23,12 +24,11 @@ export const battleApi = {
     submitSentence: async (
         roomCode: string,
         payload: SubmitSentencePayload
-    ): Promise<{ success: boolean; is_completed: boolean; all_completed?: boolean }> => {
-        const response = await apiClient.post<{
-            success: boolean;
-            is_completed: boolean;
-            all_completed?: boolean;
-        }>(`/rooms/${roomCode.toUpperCase()}/battle/submit-sentence`, payload);
+    ): Promise<SubmitSentenceResponse> => {
+        const response = await apiClient.post<SubmitSentenceResponse>(
+            `/rooms/${roomCode.toUpperCase()}/battle/submit-sentence`,
+            payload
+        );
         return response.data;
     },
 

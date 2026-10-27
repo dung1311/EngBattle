@@ -21,9 +21,12 @@ from app.schemas.battle import (
     SentenceEvaluationItem,
 )
 from app.schemas.exam import ExamSentencePublic
-from .evaluator import AIEvaluator
 from app.ai.services import AIEvaluationService, AISettingsService
 from app.ai.key_pool import gemini_key_pool
+
+DEFAULT_PLAYER_NAME = "Player"
+MAX_EVALUATION_ERROR_LENGTH = 500
+
 
 class BattleService:
     @staticmethod
@@ -264,7 +267,7 @@ class BattleService:
             progress_items.append(
                 ParticipantProgress(
                     user_id=p.user_id,
-                    display_name=u.display_name or (u.email.split('@')[0] if u and u.email else "Người chơi"),
+                    display_name=u.display_name or (u.email.split('@')[0] if u and u.email else DEFAULT_PLAYER_NAME),
                     avatar_url=u.avatar_url,
                     avatar_initials=u.avatar_initials,
                     current_sentence_index=p.current_sentence_index,
@@ -283,7 +286,7 @@ class BattleService:
 
     @staticmethod
     async def run_evaluation(db: AsyncSession, room: Room) -> None:
-        """Runs the 4-criteria AI evaluation for all participants in the finished room."""
+        """Runs the 4-criteria AI evaluation for active participants in the finished room."""
         # Refresh with submissions and sentences
         stmt = (
             select(Room)
@@ -304,36 +307,31 @@ class BattleService:
         context_text = full_room.exam.context_text or ""
         active_participants = [p for p in full_room.participants if p.status in ("submitted", "in_battle")]
 
+        # Determine participants who have not been evaluated yet to ensure each player is evaluated only once
+        existing_result_user_ids = {r.user_id for r in full_room.results}
+        participants_to_evaluate = [
+            p for p in active_participants if p.user_id not in existing_result_user_ids
+        ]
+
         # Sync key pool if currently empty
         if gemini_key_pool.key_count == 0:
             await AISettingsService.sync_key_pool_from_db(db)
 
-        evaluated_scores = []
-        try:
-            # Concurrently evaluate each active participant's submission batch
-            eval_tasks = [
-                AIEvaluationService.evaluate_player_submission(
-                    submissions=[s for s in full_room.submissions if s.user_id == p.user_id],
-                    sentences=exam_sentences,
-                    context_text=context_text,
-                )
-                for p in active_participants
-            ]
-            eval_results = await asyncio.gather(*eval_tasks)
+        all_results = list(full_room.results)
+        if participants_to_evaluate:
+            try:
+                # Concurrently evaluate each active participant's submission batch only if not already evaluated
+                eval_tasks = [
+                    AIEvaluationService.evaluate_player_submission(
+                        submissions=[s for s in full_room.submissions if s.user_id == p.user_id],
+                        sentences=exam_sentences,
+                        context_text=context_text,
+                    )
+                    for p in participants_to_evaluate
+                ]
+                eval_results = await asyncio.gather(*eval_tasks)
 
-            for p, eval_data in zip(active_participants, eval_results):
-                # Check existing result
-                existing_res = next((r for r in full_room.results if r.user_id == p.user_id), None)
-                if existing_res:
-                    existing_res.total_score = eval_data["total_score"]
-                    existing_res.accuracy_score = eval_data["accuracy_score"]
-                    existing_res.grammar_score = eval_data["grammar_score"]
-                    existing_res.vocabulary_score = eval_data["vocabulary_score"]
-                    existing_res.naturalness_score = eval_data["naturalness_score"]
-                    existing_res.ai_feedback = eval_data["ai_feedback"]
-                    existing_res.sentence_evaluations = eval_data["sentence_evaluations"]
-                    res_obj = existing_res
-                else:
+                for p, eval_data in zip(participants_to_evaluate, eval_results):
                     res_obj = BattleResult(
                         room_id=full_room.id,
                         user_id=p.user_id,
@@ -346,24 +344,23 @@ class BattleService:
                         sentence_evaluations=eval_data["sentence_evaluations"],
                     )
                     db.add(res_obj)
+                    all_results.append(res_obj)
 
-                evaluated_scores.append(res_obj)
+            except Exception as e:
+                # Overloaded or no key: Set pending_evaluation, record internal error
+                full_room.status = "pending_evaluation"
+                full_room.evaluation_error = str(e)[:MAX_EVALUATION_ERROR_LENGTH]
+                await db.commit()
+                raise e
 
-            # Sort and assign ranks
-            evaluated_scores.sort(key=lambda r: r.total_score, reverse=True)
-            for idx, r in enumerate(evaluated_scores):
-                r.rank = idx + 1
+        # Sort and assign ranks
+        all_results.sort(key=lambda r: r.total_score, reverse=True)
+        for idx, r in enumerate(all_results):
+            r.rank = idx + 1
 
-            full_room.status = "finished"
-            full_room.evaluation_error = None
-            await db.commit()
-
-        except Exception as e:
-            # Overloaded or no key: Set pending_evaluation, record internal error
-            full_room.status = "pending_evaluation"
-            full_room.evaluation_error = str(e)[:500]
-            await db.commit()
-            raise e
+        full_room.status = "finished"
+        full_room.evaluation_error = None
+        await db.commit()
 
     @staticmethod
     async def get_results(
@@ -421,7 +418,7 @@ class BattleService:
 
         for idx, r in enumerate(results_by_score):
             u = r.user
-            d_name = u.display_name or (u.email.split('@')[0] if u and u.email else "Người chơi")
+            d_name = u.display_name or (u.email.split('@')[0] if u and u.email else DEFAULT_PLAYER_NAME)
             if idx == 0 and not is_tie:
                 winner_name = d_name
 
