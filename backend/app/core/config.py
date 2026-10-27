@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "engbattle_jwt_secret_key_production_grade_secure_256bits!"
     jwt_access_token_expired_minutes: int = 30
     jwt_refresh_token_expired_days: int = 7
+    jwt_password_reset_token_expired_minutes: int = 15
 
     # OTP
     otp_expired_minutes: int = 5

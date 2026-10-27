@@ -61,9 +61,9 @@ def create_refresh_token(user_id: str) -> tuple[str, str, int]:
     return token, jti, expire_seconds
 
 def create_password_reset_token(user_id: str, email: str) -> str:
-    """Generate short-lived (15 minutes) JWT password reset token."""
+    """Generate short-lived JWT password reset token."""
     now = datetime.now(timezone.utc)
-    expired_time = now + timedelta(minutes=15)
+    expired_time = now + timedelta(minutes=settings.jwt_password_reset_token_expired_minutes)
     payload = {
         "sub": str(user_id),
         "email": email,
@@ -88,8 +88,4 @@ def decode_token(token: str) -> dict | None:
         return payload
     except jwt.PyJWTError:
         return None
-
-def decode_access_token(token: str) -> dict | None:
-    """Alias for backwards compatibility."""
-    return decode_token(token)
 

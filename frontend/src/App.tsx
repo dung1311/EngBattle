@@ -33,7 +33,7 @@ import {
 const getStoredUser = (): User | null => {
     try {
         const storedUser = localStorage.getItem("user") || sessionStorage.getItem("user");
-        const token = localStorage.getItem("access_token");
+        const token = sessionStorage.getItem("access_token") || localStorage.getItem("access_token");
         if (storedUser && token) {
             return JSON.parse(storedUser);
         }
@@ -247,7 +247,7 @@ export default function App() {
 
     // Refresh user profile in background if token exists
     useEffect(() => {
-        const token = localStorage.getItem("access_token");
+        const token = sessionStorage.getItem("access_token") || localStorage.getItem("access_token");
         if (token) {
             profileApi
                 .getMe()

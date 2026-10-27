@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { authApi } from "../api/authApi";
 import type { TokenResponse } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { OTP_RESEND_COOLDOWN_SECONDS } from "../constants/auth";
 
 interface UseOtpVerificationOptions {
     email: string;
@@ -13,7 +14,7 @@ export const useOtpVerification = ({ email, onSuccess, onError }: UseOtpVerifica
     const [isVerifying, setIsVerifying] = useState(false);
     const [isResending, setIsResending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [cooldown, setCooldown] = useState(60);
+    const [cooldown, setCooldown] = useState(OTP_RESEND_COOLDOWN_SECONDS);
 
     useEffect(() => {
         if (cooldown <= 0) return;
@@ -56,7 +57,7 @@ export const useOtpVerification = ({ email, onSuccess, onError }: UseOtpVerifica
 
         try {
             await authApi.resendOtp({ email: email.trim().toLowerCase() });
-            setCooldown(60);
+            setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
             return true;
         } catch (err) {
             const message = getErrorMessage(err);

@@ -1,11 +1,5 @@
 import type { User } from "../../../types/user";
 
-export type {
-  QuotaDetail,
-  UserQuotasResponse,
-  UpdateProfileRequest,
-} from "../../profile/types";
-
 export interface TokenResponse {
   access_token: string;
   token_type: string;

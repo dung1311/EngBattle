@@ -1,4 +1,3 @@
-import re
 import secrets
 import uuid
 from fastapi import BackgroundTasks, Depends, HTTPException, status
@@ -59,9 +58,8 @@ class AuthService:
         clean_email = payload.email.lower().strip()
         default_display_name = clean_email.split('@')[0]
 
-        # Step 1: Distributed Redis Lock to prevent duplicate concurrent registration
+        # Acquire distributed lock for registration
         async with acquire_redis_lock(f"lock:register:{clean_email}", timeout=10):
-            # Check existing user by email in DB
             stmt = select(User).where(User.email == clean_email)
             result = await self.db.execute(stmt)
             existing_user = result.scalar_one_or_none()
@@ -72,7 +70,7 @@ class AuthService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Tài khoản email đã được đăng ký. Vui lòng đăng nhập để sử dụng.",
                     )
-                # If unverified account exists, update password and re-issue OTP
+                # Update credentials for unverified user
                 if not existing_user.display_name:
                     existing_user.display_name = default_display_name
                 existing_user.hashed_password = hash_password(payload.password)
@@ -97,7 +95,7 @@ class AuthService:
                         detail="Email đã được đăng ký.",
                     )
 
-            # Step 2: Generate 6-digit numeric OTP and store in Redis with TTL
+            # Generate numeric OTP and store in Redis
             otp = f"{secrets.randbelow(900000) + 100000}"
             await set_otp(
                 clean_email,
@@ -109,7 +107,7 @@ class AuthService:
                 cooldown_seconds=settings.otp_resend_cooldown_seconds,
             )
 
-            # Step 3: Send OTP email asynchronously via BackgroundTasks
+            # Schedule OTP email delivery
             background_tasks.add_task(send_otp_email, clean_email, otp)
 
             return MessageResponse(
@@ -254,7 +252,7 @@ class AuthService:
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Check if JTI is in Redis whitelist
+        # Verify token identifier against Redis whitelist
         if not await is_refresh_token_valid(user_id_str, jti):
             await revoke_all_user_refresh_tokens(user_id_str)
             raise HTTPException(
@@ -263,7 +261,7 @@ class AuthService:
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Invalidate current refresh token (Token Rotation)
+        # Revoke existing refresh token
         await revoke_refresh_token(user_id_str, jti)
 
         try:
@@ -330,12 +328,12 @@ class AuthService:
                 detail="Không thể lấy thông tin email hoặc định danh từ Google.",
             )
 
-        # 1. Check if user with this google_id already exists
+        # Query user by Google identifier
         stmt = select(User).where(User.google_id == google_id)
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
-        # 2. If not found by google_id, check if user exists by email (link accounts)
+        # Query user by email to link account
         if not user:
             stmt = select(User).where(User.email == email)
             result = await self.db.execute(stmt)
@@ -344,14 +342,14 @@ class AuthService:
                 user.google_id = google_id
                 if not user.display_name and full_name:
                     user.display_name = full_name
-                # Use random default animal avatar instead of Google's avatar
+                # Assign default random avatar
                 if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
                     user.avatar_url = get_random_default_avatar()
                 user.is_active = True
                 await self.db.commit()
                 await self.db.refresh(user)
 
-        # 3. If user still does not exist, create new user
+        # Create new user record
         if not user:
             user = User(
                 display_name=full_name or email.split('@')[0],
@@ -365,7 +363,7 @@ class AuthService:
             await self.db.commit()
             await self.db.refresh(user)
         else:
-            # Replace Google avatar if present with a random default avatar
+            # Assign default random avatar
             if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
                 user.avatar_url = get_random_default_avatar()
                 await self.db.commit()
@@ -424,7 +422,7 @@ class AuthService:
             if await is_otp_cooldown_active(clean_email, purpose="forgot_password"):
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Vui lòng đợi 60 giây trước khi yêu cầu mã OTP mới.",
+                    detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi yêu cầu mã OTP mới.",
                 )
 
             # Generate 6-digit OTP
@@ -544,7 +542,7 @@ class AuthService:
         user.hashed_password = hash_password(payload.new_password)
         await self.db.commit()
 
-        # Revoke all existing refresh tokens for security
+        # Revoke all active user refresh tokens
         await revoke_all_user_refresh_tokens(str(user.id))
 
         return MessageResponse(

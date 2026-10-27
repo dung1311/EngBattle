@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Mail, Lock, KeyRound, ShieldCheck, Eye, EyeOff, Check, ArrowLeft, RefreshCw, ArrowRight } from "lucide-react";
 import { authApi } from "../api/authApi";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { OTP_RESEND_COOLDOWN_SECONDS } from "../constants/auth";
 
 interface ForgotPasswordFormProps {
     onBackToLogin: () => void;
@@ -75,7 +76,7 @@ export const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
             const res = await authApi.forgotPassword({ email: trimmedEmail });
             setInfoMessage(res.message);
             setStep(2);
-            setCooldown(60);
+            setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
             setOtpDigits(["", "", "", "", "", ""]);
         } catch (err) {
             setServerError(getErrorMessage(err));
@@ -130,7 +131,7 @@ export const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({
         try {
             const res = await authApi.forgotPassword({ email: trimmedEmail });
             setInfoMessage(res.message);
-            setCooldown(60);
+            setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
             setOtpDigits(["", "", "", "", "", ""]);
             inputRefs.current[0]?.focus();
         } catch (err) {
