@@ -50,3 +50,28 @@ body {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
 }
+
+/* Custom visible scrollbar styles for passage scroll container */
+.passage-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.passage-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.passage-scrollbar::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.passage-scrollbar::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+
+.passage-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}

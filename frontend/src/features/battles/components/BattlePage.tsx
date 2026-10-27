@@ -498,7 +498,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                             {/* Card Header: Title & Sentence Indicator */}
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
                                 <span className="text-[12px] font-bold text-gray-500 uppercase tracking-wider">
-                                    ĐỌC TOÀN BÀI ĐỂ HIỂU NGỮ CẢNH (BẤM CÂU ĐỂ CHUYỂN NHANH)
+                                    HÃY ĐỌC TOÀN BÀI ĐỂ HIỂU NGỮ CẢNH
                                 </span>
 
                                 <div className="flex items-center gap-2.5">
@@ -506,15 +506,11 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                         <span>Câu {currentIndex + 1}</span>
                                         <span className="text-gray-400 font-normal">/ {totalSentences}</span>
                                     </div>
-                                    <div className="flex items-center gap-1 text-emerald-700 font-medium text-[11.5px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/80">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Đã nhập {answeredCount} câu</span>
-                                    </div>
                                 </div>
                             </div>
 
                             {/* Scrollable Story with ~5 sentences visible, preventing translation card from shifting */}
-                            <div className="max-h-40 sm:max-h-44 overflow-y-auto pr-2 overscroll-contain rounded-lg">
+                            <div className="max-h-40 sm:max-h-44 overflow-y-scroll passage-scrollbar px-3 py-1.5 overscroll-contain rounded-lg">
                                 <p className="text-[15px] sm:text-[16px] leading-[1.8] text-gray-800 text-justify">
                                     {exam?.sentences?.map((sentence, sIdx) => {
                                         const isCurrent = sIdx === currentIndex;
@@ -525,7 +521,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                                 key={sentence.id}
                                                 id={`passage-sentence-${sIdx}`}
                                                 onClick={() => handleSelectQuestion(sIdx)}
-                                                className={`transition-all duration-200 inline cursor-pointer ${isCurrent
+                                                className={`transition-all duration-200 inline cursor-pointer box-decoration-clone ${isCurrent
                                                     ? "bg-blue-100 text-brand-blue font-bold px-1.5 py-0.5 rounded-md ring-1 ring-blue-300 shadow-2xs"
                                                     : isCompleted
                                                         ? "text-emerald-800/80 hover:bg-emerald-50 rounded px-0.5"
