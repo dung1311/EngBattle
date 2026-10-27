@@ -38,7 +38,7 @@ class ExamTopicSummary(BaseModel):
     exam_count: int
 
 class CreateExamSentenceRequest(BaseModel):
-    order_index: int = Field(ge=1)
+    order_index: int = Field(ge=0)
     content_vi: str = Field(min_length=3)
     reference_translations: list[str] = Field(min_length=1)
     hint: str | None = None

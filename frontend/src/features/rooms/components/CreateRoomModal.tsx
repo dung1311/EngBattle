@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
     X,
     Lock,
@@ -11,6 +11,8 @@ import {
     ChevronDown,
     Check,
     Sparkles,
+    Loader2,
+    RefreshCw,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import type { RoomDetail, CreateRoomPayload, RoomTopic } from "../types";
@@ -24,20 +26,6 @@ interface CreateRoomModalProps {
     onRoomCreated: (room: RoomDetail) => void;
     onUpgradePro?: () => void;
 }
-
-// Fallback topic metadata if API is unreachable
-const DEFAULT_FALLBACK_TOPICS: RoomTopic[] = [
-    { topic: "education", name_vi: "Giáo dục", name_en: "Education", exam_count: 0 },
-    { topic: "technology", name_vi: "Công nghệ", name_en: "Technology", exam_count: 0 },
-    { topic: "environment", name_vi: "Môi trường", name_en: "Environment", exam_count: 0 },
-    { topic: "health", name_vi: "Sức khỏe", name_en: "Health", exam_count: 0 },
-    { topic: "economy_business", name_vi: "Kinh tế & Kinh doanh", name_en: "Economy & Business", exam_count: 0 },
-    { topic: "culture_history", name_vi: "Văn hóa & Lịch sử", name_en: "Culture & History", exam_count: 0 },
-    { topic: "tourism_transport", name_vi: "Du lịch & Giao thông", name_en: "Tourism & Transport", exam_count: 0 },
-    { topic: "government_society", name_vi: "Chính phủ & Xã hội", name_en: "Government & Society", exam_count: 0 },
-    { topic: "family_children", name_vi: "Gia đình & Trẻ em", name_en: "Family & Children", exam_count: 0 },
-    { topic: "crime_law", name_vi: "Tội phạm & Luật pháp", name_en: "Crime & Law", exam_count: 0 },
-];
 
 const MATCH_DURATION_OPTIONS = [
     { label: "5 phút", minutes: 5 },
@@ -60,8 +48,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
 
     // Form states
     const [roomName, setRoomName] = useState("");
-    const [topics, setTopics] = useState<RoomTopic[]>(DEFAULT_FALLBACK_TOPICS);
+    const [topics, setTopics] = useState<RoomTopic[]>([]);
     const [isTopicsLoading, setIsTopicsLoading] = useState(false);
+    const [topicsError, setTopicsError] = useState<string | null>(null);
     const [selectedTopic, setSelectedTopic] = useState<string>("");
     const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
     const topicDropdownRef = useRef<HTMLDivElement>(null);
@@ -83,27 +72,49 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const loadTopics = useCallback(() => {
+        setIsTopicsLoading(true);
+        setTopicsError(null);
+        roomApi
+            .getTopics()
+            .then((data) => {
+                if (Array.isArray(data)) {
+                    setTopics(data);
+                }
+            })
+            .catch(() => {
+                setTopicsError("Không thể tải danh sách chủ đề.");
+                setTopics([]);
+            })
+            .finally(() => {
+                setIsTopicsLoading(false);
+            });
+    }, []);
+
     // Fetch topics from backend API on modal open
     useEffect(() => {
         if (!isOpen) return;
 
         let isMounted = true;
-        const fetchTopics = async () => {
-            try {
-                const data = await roomApi.getTopics();
-                if (isMounted && Array.isArray(data) && data.length > 0) {
+        roomApi
+            .getTopics()
+            .then((data) => {
+                if (isMounted && Array.isArray(data)) {
                     setTopics(data);
+                    setTopicsError(null);
                 }
-            } catch {
-                // Keep default fallback topics on error
-            } finally {
+            })
+            .catch(() => {
+                if (isMounted) {
+                    setTopicsError("Không thể tải danh sách chủ đề.");
+                    setTopics([]);
+                }
+            })
+            .finally(() => {
                 if (isMounted) {
                     setIsTopicsLoading(false);
                 }
-            }
-        };
-
-        fetchTopics();
+            });
 
         return () => {
             isMounted = false;
@@ -351,7 +362,31 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                         </div>
 
                                         <div className="py-0.5">
-                                            {topics.map((t) => {
+                                            {isTopicsLoading && (
+                                                <div className="px-3 py-3 text-xs text-gray-500 flex items-center justify-center gap-2">
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-blue" />
+                                                    <span>Đang tải chủ đề...</span>
+                                                </div>
+                                            )}
+
+                                            {topicsError && (
+                                                <div className="px-3 py-2 text-xs text-rose-600 bg-rose-50 flex items-center justify-between gap-2">
+                                                    <span>{topicsError}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            loadTopics();
+                                                        }}
+                                                        className="inline-flex items-center gap-1 font-bold text-rose-700 hover:text-rose-900 underline cursor-pointer"
+                                                    >
+                                                        <RefreshCw className="w-3 h-3" />
+                                                        <span>Thử lại</span>
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            {!isTopicsLoading && !topicsError && topics.map((t) => {
                                                 const isSelected = !isAiTopicMode && selectedTopic === t.topic;
                                                 return (
                                                     <button

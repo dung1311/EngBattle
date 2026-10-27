@@ -2,6 +2,8 @@ import uuid
 import logging
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.models.exam import Exam, ExamSentence
 from ..client import gemini_client
@@ -71,5 +73,10 @@ class AIExamGeneratorService:
             db.add(sent_obj)
 
         await db.commit()
-        await db.refresh(exam)
-        return exam
+        stmt = (
+            select(Exam)
+            .where(Exam.id == exam.id)
+            .options(selectinload(Exam.sentences))
+        )
+        res = await db.execute(stmt)
+        return res.scalars().first() or exam

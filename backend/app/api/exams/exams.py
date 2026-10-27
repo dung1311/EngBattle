@@ -29,9 +29,9 @@ async def list_exam_topics(
 @exam_router.get("", response_model=list[ExamSummary])
 @exam_router.get("/", response_model=list[ExamSummary], include_in_schema=False)
 async def list_exams(
-    topic: str | None = Query(default=None, description="Lọc theo chủ đề"),
-    difficulty: str | None = Query(default=None, description="Lọc theo độ khó (easy/medium/hard)"),
-    search: str | None = Query(default=None, description="Tìm kiếm theo tiêu đề"),
+    topic: str | None = Query(default=None, description="Filter by topic"),
+    difficulty: str | None = Query(default=None, description="Filter by difficulty level"),
+    search: str | None = Query(default=None, description="Search by exam title"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -50,9 +50,9 @@ async def list_exams(
 
 @exam_router.get("/random", response_model=ExamDetail)
 async def get_random_exam(
-    topic: str | None = Query(default=None, description="Chủ đề mong muốn"),
-    difficulty: str | None = Query(default=None, description="Độ khó mong muốn"),
-    sentence_count: int | None = Query(default=None, description="Số câu mong muốn"),
+    topic: str | None = Query(default=None, description="Target exam topic"),
+    difficulty: str | None = Query(default=None, description="Target difficulty level"),
+    sentence_count: int | None = Query(default=None, description="Target sentence count"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExamDetail:
@@ -83,7 +83,6 @@ async def create_exam(
 ) -> ExamDetail:
     """Create a new exam passage with sentences (Admin only)."""
     if current_user.role != "admin":
-        from fastapi import HTTPException
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ quản trị viên (Admin) mới có quyền tạo đề thi mới.",
@@ -94,9 +93,9 @@ async def create_exam(
 
 @exam_router.post("/generate", response_model=ExamDetail, status_code=status.HTTP_201_CREATED)
 async def generate_exam_user(
-    topic: str = Query(..., min_length=2, max_length=200, description="Chủ đề bài thi muốn AI tạo"),
-    difficulty: str = Query(default="B2", description="Độ khó (A2, B1, B2, C1, C2)"),
-    sentence_count: int = Query(default=5, ge=3, le=20, description="Số câu trong đề thi"),
+    topic: str = Query(..., min_length=2, max_length=200, description="Topic for AI exam generation"),
+    difficulty: str = Query(default="B2", description="Difficulty level (A2, B1, B2, C1, C2)"),
+    sentence_count: int = Query(default=5, ge=3, le=20, description="Number of sentences in the generated exam"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExamDetail:

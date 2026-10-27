@@ -80,12 +80,11 @@ class ExamService:
         exams = list(result.scalars().all())
 
         if not exams:
-            # Fallback to any active exam if strict filter yields none
-            fallback_stmt = select(Exam).where(Exam.is_active.is_(True)).options(selectinload(Exam.sentences))
-            fallback_res = await db.execute(fallback_stmt)
-            exams = list(fallback_res.scalars().all())
-
-        if not exams:
+            if topic or difficulty or target_sentences:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Không tìm thấy bài thi phù hợp với tiêu chí đã chọn. Vui lòng chọn chủ đề khác hoặc tạo đề bằng AI.",
+                )
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Ngân hàng đề thi hiện chưa có bài thi nào khả dụng.",
