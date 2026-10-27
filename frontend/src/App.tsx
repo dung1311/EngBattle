@@ -10,7 +10,7 @@ import {
     useGoogleAuth,
     authApi,
 } from "./features/auth";
-import { DEFAULT_AVATARS } from "./constants/avatars";
+import { getSafeAvatarUrl } from "./constants/avatars";
 import {
     profileApi,
     ProfileDropdownModal,
@@ -390,7 +390,7 @@ export default function App() {
                                 >
                                     <div className="w-9 h-9 rounded-full bg-blue-50 text-white font-bold text-[13px] flex items-center justify-center shadow-xs overflow-hidden border border-gray-100 group-hover:ring-2 group-hover:ring-brand-blue/30 transition-all">
                                         <img
-                                            src={currentUser.avatar_url || DEFAULT_AVATARS[0].url}
+                                            src={getSafeAvatarUrl(currentUser.avatar_url, currentUser.id)}
                                             alt={currentUser.display_name || "Avatar"}
                                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                                             referrerPolicy="no-referrer"

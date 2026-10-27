@@ -41,13 +41,10 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
 class RoomService:
     @staticmethod
     async def generate_unique_room_code(db: AsyncSession) -> str:
-        """Generate a random 6-character room code unique among active rooms."""
+        """Generate a random 6-character room code unique across all rooms."""
         for _ in range(30):
             code = "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(6))
-            stmt = select(Room.id).where(
-                Room.room_code == code,
-                Room.status.in_(["waiting", "in_progress", "evaluating"]),
-            )
+            stmt = select(Room.id).where(Room.room_code == code)
             res = await db.execute(stmt)
             if not res.scalar_one_or_none():
                 return code
