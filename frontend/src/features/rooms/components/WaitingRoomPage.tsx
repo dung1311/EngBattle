@@ -118,8 +118,23 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
     }, [room.room_code, currentUser.id, onLeaveRoom, onStartBattle]);
 
     useEffect(() => {
-        const interval = setInterval(fetchLatestRoom, 2500);
-        return () => clearInterval(interval);
+        const interval = setInterval(() => {
+            if (!document.hidden) {
+                fetchLatestRoom();
+            }
+        }, 2500);
+
+        const handleVisibilityChange = () => {
+            if (!document.hidden) {
+                fetchLatestRoom();
+            }
+        };
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
     }, [fetchLatestRoom]);
 
     // Warn user before reloading or leaving page while in waiting room

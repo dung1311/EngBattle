@@ -83,14 +83,29 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
 
     useEffect(() => {
         fetchRooms();
-        // Auto refresh room list every 10 seconds
+        // Auto refresh room list every 10 seconds when tab is active
         const timer = setInterval(() => {
+            if (document.hidden) return;
             roomApi
                 .getWaitingRooms(50, 0)
                 .then(setRooms)
                 .catch(() => { });
         }, 10000);
-        return () => clearInterval(timer);
+
+        const handleVisibilityChange = () => {
+            if (!document.hidden) {
+                roomApi
+                    .getWaitingRooms(50, 0)
+                    .then(setRooms)
+                    .catch(() => { });
+            }
+        };
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
+        };
     }, [fetchRooms]);
 
     // Rule: Hide rooms with passwords (only public rooms are shown in room list)

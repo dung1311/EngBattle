@@ -4,8 +4,13 @@ from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy import String, Boolean, Integer, DateTime, ForeignKey, UniqueConstraint, func
+from typing import TYPE_CHECKING
 from .base import Base, TimestampMixin
-from app.models import *
+
+if TYPE_CHECKING:
+    from app.models.user import User
+    from app.models.exam import Exam
+    from app.models.battle import BattleSubmission, BattleResult
 
 class Room(Base, TimestampMixin):
     __tablename__ = "rooms"

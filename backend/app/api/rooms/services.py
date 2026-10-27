@@ -2,7 +2,7 @@ import uuid
 import secrets
 import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, delete
+from sqlalchemy import select, func, and_
 
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
@@ -41,8 +41,8 @@ ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
 class RoomService:
     @staticmethod
     async def generate_unique_room_code(db: AsyncSession) -> str:
-        """Generate a random 6-character room code that is unique among active rooms."""
-        for _ in range(20):
+        """Generate a random 6-character room code unique among active rooms."""
+        for _ in range(30):
             code = "".join(secrets.choice(ROOM_CODE_ALPHABET) for _ in range(6))
             stmt = select(Room.id).where(
                 Room.room_code == code,
@@ -51,20 +51,26 @@ class RoomService:
             res = await db.execute(stmt)
             if not res.scalar_one_or_none():
                 return code
-        # Fallback with timestamp suffix
-        return f"EB{secrets.token_hex(2).upper()}"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Không thể tạo mã phòng duy nhất. Vui lòng thử lại.",
+        )
 
     @staticmethod
     async def cleanup_stale_rooms(db: AsyncSession) -> int:
-        """
-        Detects and cancels ghost rooms:
-        1. Waiting rooms created > 15 minutes ago with no action.
-        2. In-progress rooms exceeding max match duration + 5 min buffer.
-        """
+        """Inspect and cancel expired waiting and in-progress rooms with throttle."""
+        try:
+            redis = await get_redis()
+            acquired = await redis.set("room:cleanup_throttle", "1", ex=300, nx=True)
+            if not acquired:
+                return 0
+        except Exception:
+            pass
+
         now = datetime.datetime.now(datetime.timezone.utc)
         stale_threshold_waiting = now - datetime.timedelta(minutes=15)
 
-        # 1. Stale waiting rooms that never started -> DELETE to save DB storage
+        # Delete stale waiting rooms
         waiting_stmt = select(Room).where(
             Room.status == "waiting",
             Room.created_at < stale_threshold_waiting,
@@ -77,7 +83,7 @@ class RoomService:
             await db.delete(r)
             cancelled_count += 1
 
-        # Also purge any legacy cancelled rooms that never started
+        # Delete legacy cancelled rooms
         legacy_cancelled_stmt = select(Room).where(
             Room.status == "cancelled",
             Room.started_at.is_(None),
@@ -87,7 +93,7 @@ class RoomService:
             await db.delete(r)
             cancelled_count += 1
 
-        # 2. Abandoned in_progress rooms (actual matches that started)
+        # Update abandoned in_progress rooms
         in_progress_stmt = select(Room).where(
             Room.status == "in_progress",
             Room.started_at.is_not(None),
@@ -202,7 +208,7 @@ class RoomService:
         db.add(room)
         await db.flush()
 
-        # 6. Add Host as first participant
+        # Add Host as first participant
         host_participant = RoomParticipant(
             room_id=room.id,
             user_id=user.id,
@@ -212,9 +218,11 @@ class RoomService:
         )
         host_participant.user = user
         db.add(host_participant)
+        room.participants = [host_participant]
+        room.exam = exam
         await db.commit()
 
-        # 7. Set initial Redis heartbeat
+        # Set initial Redis heartbeat
         try:
             redis = await get_redis()
             await redis.setex(f"room:heartbeat:{room_code}:{user.id}", 30, "alive")
@@ -222,7 +230,7 @@ class RoomService:
         except Exception:
             pass
 
-        return await RoomService.get_room_by_code(db, room_code)
+        return room
 
     @staticmethod
     async def get_waiting_rooms(
@@ -369,7 +377,7 @@ class RoomService:
                     await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
                 except Exception:
                     pass
-            return await RoomService.get_room_by_code(db, code)
+            return room
 
         # New participant: verify daily match quota
         await check_user_match_quota(user)
@@ -389,6 +397,7 @@ class RoomService:
         )
         new_participant.user = user
         db.add(new_participant)
+        room.participants.append(new_participant)
         await db.commit()
 
         # Set Redis presence
@@ -398,7 +407,7 @@ class RoomService:
         except Exception:
             pass
 
-        return await RoomService.get_room_by_code(db, code)
+        return room
 
     @staticmethod
     async def toggle_ready(
@@ -430,7 +439,7 @@ class RoomService:
             participant.status = "ready" if is_ready else "joined"
 
         await db.commit()
-        return await RoomService.get_room_by_code(db, room_code)
+        return room
 
     @staticmethod
     async def start_battle(
@@ -493,7 +502,7 @@ class RoomService:
             await deduct_user_match_quota(p.user_id, is_pro)
 
         await db.commit()
-        return await RoomService.get_room_by_code(db, room_code)
+        return room
 
     @staticmethod
     async def leave_room(
@@ -501,10 +510,7 @@ class RoomService:
         user: User,
         room_code: str,
     ) -> dict[str, str | bool]:
-        """
-        Handles user leaving the room.
-        Crucial: If HOST leaves, room is CANCELLED immediately to prevent ghost rooms!
-        """
+        """Process user exit from room."""
         code = room_code.strip().upper()
         room = await RoomService.get_room_by_code(db, code)
 
@@ -512,9 +518,9 @@ class RoomService:
         if not participant:
             return {"success": True, "message": "Bạn không ở trong phòng này."}
 
-        # If Host leaves -> CANCEL or DELETE ROOM
+        # Handle host departure
         if room.host_id == user.id:
-            # If match never started, DELETE room completely to avoid bloated database!
+            # Delete room if match never started
             if room.started_at is None:
                 await db.delete(room)
                 await db.commit()
@@ -613,7 +619,7 @@ class RoomService:
         except Exception:
             pass
 
-        return await RoomService.get_room_by_code(db, code)
+        return room
 
     @staticmethod
     async def update_room_settings(
@@ -656,7 +662,7 @@ class RoomService:
                 room.password_hash = None
 
         await db.commit()
-        return await RoomService.get_room_by_code(db, code)
+        return room
 
     @staticmethod
     async def update_room_privacy(
