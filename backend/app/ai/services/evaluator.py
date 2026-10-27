@@ -255,23 +255,35 @@ class AIEvaluationService:
                 logger.error("Batch AI call failed: %s", ai_err)
                 raise ai_err
 
-            # Ensure any sentence that AI missed in the batch receives a fair fallback
+            # Evaluate any sentence omitted from batch individually
             for item in to_evaluate_batch:
                 s_idx = item["sentence_index"]
                 if s_idx not in eval_items_map:
-                    fallback_r = item["references"][0] if item["references"] else ""
+                    logger.warning(
+                        "Sentence #%d was omitted from batch AI response; evaluating individually.",
+                        s_idx,
+                    )
+                    single_res = await cls.evaluate_sentence(
+                        content_vi=item["content_vi"],
+                        user_text=item["user_translation"],
+                        context_text=context_text,
+                        references=item["references"],
+                        key_vocab=item["key_vocab"],
+                        model=model,
+                        temperature=temperature,
+                    )
                     eval_items_map[s_idx] = {
                         "sentence_index": s_idx,
                         "content_vi": item["content_vi"],
                         "user_translation": item["user_translation"],
-                        "reference_translation": fallback_r,
-                        "ai_suggestion": fallback_r,
-                        "score": 50.0,
-                        "accuracy_score": 50.0,
-                        "grammar_score": 50.0,
-                        "vocabulary_score": 50.0,
-                        "naturalness_score": 50.0,
-                        "feedback": "Bản dịch đã được ghi nhận.",
+                        "reference_translation": single_res.ai_suggestion,
+                        "ai_suggestion": single_res.ai_suggestion,
+                        "score": single_res.score,
+                        "accuracy_score": single_res.accuracy_score,
+                        "grammar_score": single_res.grammar_score,
+                        "vocabulary_score": single_res.vocabulary_score,
+                        "naturalness_score": single_res.naturalness_score,
+                        "feedback": single_res.feedback,
                     }
 
         # 3. Assemble and calculate weighted overall scores

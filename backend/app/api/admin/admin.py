@@ -18,6 +18,8 @@ from app.ai.schemas import (
     AdminAISettingsResponse,
     UpdateAdminAISettingsPayload,
     ExamGenerationAIResponse,
+)
+from app.schemas.admin import (
     AdminStatsResponse,
     AdminRecentRoomItem,
     AdminUserItem,

@@ -4,6 +4,7 @@ export interface AdminAISettings {
     api_keys_masked: string[];
     temperature_eval: number;
     temperature_gen: number;
+    cooldown_seconds?: number;
     updated_at: string | null;
 }
 
@@ -12,6 +13,7 @@ export interface UpdateAdminAISettingsPayload {
     api_keys?: string[];
     temperature_eval?: number;
     temperature_gen?: number;
+    cooldown_seconds?: number;
 }
 
 export interface AdminRecentRoomItem {

@@ -4,7 +4,7 @@ import re
 from typing import Any, Optional
 import httpx
 
-from .config import DEFAULT_MODEL_NAME, API_REQUEST_TIMEOUT
+from .config import DEFAULT_MODEL_NAME, API_REQUEST_TIMEOUT, GEMINI_API_BASE_URL
 from .key_pool import gemini_key_pool, AINoKeyConfiguredException, AIQuotaExceededException
 
 logger = logging.getLogger("engbattle.ai.client")
@@ -105,7 +105,7 @@ class GeminiClient:
                 logger.error("Key pool error on attempt %d: %s", attempt + 1, str(e))
                 raise e
 
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{active_model}:generateContent?key={api_key}"
+            url = f"{GEMINI_API_BASE_URL}/{active_model}:generateContent?key={api_key}"
 
             payload: dict[str, Any] = {
                 "contents": [

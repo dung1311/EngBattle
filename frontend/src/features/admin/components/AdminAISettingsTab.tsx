@@ -25,6 +25,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
     const [keysInput, setKeysInput] = useState("");
     const [temperatureEval, setTemperatureEval] = useState(0.2);
     const [temperatureGen, setTemperatureGen] = useState(0.7);
+    const [cooldownSeconds, setCooldownSeconds] = useState(60);
 
     // Notifications
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -38,6 +39,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
             setModelName(data.model_name || "gemini-3.5-flash-lite");
             setTemperatureEval(data.temperature_eval ?? 0.2);
             setTemperatureGen(data.temperature_gen ?? 0.7);
+            setCooldownSeconds(data.cooldown_seconds ?? 60);
         } catch (err: unknown) {
             const errorMsg = err instanceof Error ? err.message : "Không thể tải cấu hình AI";
             setFeedback({ type: "error", message: errorMsg });
@@ -70,6 +72,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                 api_keys: keysPayload,
                 temperature_eval: Number(temperatureEval),
                 temperature_gen: Number(temperatureGen),
+                cooldown_seconds: Number(cooldownSeconds),
             });
 
             setSettings(updated);
@@ -186,7 +189,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
                         <div>
                             <label className="block text-xs font-semibold text-gray-700 mb-1">
                                 Tên Model Google Gemini
@@ -232,6 +235,23 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                                 className="w-full accent-blue-600 mt-2"
                             />
                             <p className="text-[11px] text-gray-400 mt-1">Cao hơn (0.6 - 0.8) giúp chủ đề sáng tạo, tự nhiên</p>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-700 mb-1">
+                                Cooldown khi Rate Limit (giây)
+                            </label>
+                            <input
+                                type="number"
+                                min="5"
+                                max="600"
+                                value={cooldownSeconds}
+                                onChange={(e) => setCooldownSeconds(Math.max(5, parseInt(e.target.value) || 60))}
+                                placeholder="60"
+                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all font-mono"
+                                required
+                            />
+                            <p className="text-[11px] text-gray-400 mt-1">Mặc định: 60s (tối thiểu 5s)</p>
                         </div>
                     </div>
                 </div>

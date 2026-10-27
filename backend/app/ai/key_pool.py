@@ -1,7 +1,7 @@
 import time
 import logging
 from typing import Optional
-from .config import COOLDOWN_SECONDS
+from .config import DEFAULT_COOLDOWN_SECONDS
 
 logger = logging.getLogger("engbattle.ai.key_pool")
 
@@ -23,10 +23,11 @@ class GeminiKeyPool:
     and failover to healthy keys.
     """
 
-    def __init__(self, keys: Optional[list[str]] = None):
+    def __init__(self, keys: Optional[list[str]] = None, default_cooldown: int = DEFAULT_COOLDOWN_SECONDS):
         self._keys: list[str] = [k.strip() for k in (keys or []) if k and k.strip()]
         self._cooldowns: dict[str, float] = {}  # key -> timestamp until cooled down
         self._current_index: int = 0
+        self.default_cooldown: int = default_cooldown
 
     def set_keys(self, keys: list[str]) -> None:
         """Update the active list of keys from Admin settings."""
@@ -88,14 +89,15 @@ class GeminiKeyPool:
             "All AI API keys are currently exhausted or cooling down."
         )
 
-    def mark_key_rate_limited(self, key: str, cooldown_seconds: int = COOLDOWN_SECONDS) -> None:
+    def mark_key_rate_limited(self, key: str, cooldown_seconds: Optional[int] = None) -> None:
         """Mark a specific key as rate-limited/quota-exhausted and put it on cooldown."""
+        cd = cooldown_seconds if cooldown_seconds is not None else self.default_cooldown
         now = time.time()
-        self._cooldowns[key] = now + cooldown_seconds
+        self._cooldowns[key] = now + cd
         logger.warning(
             "Key %s marked on cooldown for %ds due to quota/rate limit.",
             key[:6] + "..." if len(key) >= 6 else "***",
-            cooldown_seconds,
+            cd,
         )
 
 

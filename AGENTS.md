@@ -51,3 +51,11 @@ Arbitrary or unconfirmed fallbacks are strictly prohibited across the codebase.
   - Raised errors or exception conditions.
 - **No Rationale / "Why" Comments**: Never include comments explaining reasons, business justifications, historical context, or the "why" behind the code or logic. The code itself must be self-explanatory.
 - **Inline Comments Rule**: Inline comments inside function bodies are permitted solely for concisely describing immediate technical actions (what the code does), strictly never for explaining reasons, excuses, or design justifications.
+
+---
+
+## 5. External API Research & Verification Protocol
+
+When integrating, modifying, or calling external third-party services and APIs (e.g., Google Gemini / Generative Language API, VietQR, Google OAuth GIS, Cloudinary, etc.):
+- **Mandatory Web Search Verification**: If the user has not provided direct links or references to the official API documentation, the agent MUST perform web searches to look up and understand the latest updates, breaking changes, supported model identifiers, endpoint schemas, and API contracts.
+- **Zero Hallucination / Assumption on External Specs**: Never assume or guess API model names, endpoint URLs, request/response payloads, or pricing/quota tiers. All external specifications must be cross-checked against current documentation via web search before writing code or proposing configurations.
