@@ -20,7 +20,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
     if (!isOpen) {
         return (
-            <div className="absolute top-3.5 left-4 sm:left-6 z-30">
+            <div className="fixed top-18.5 left-4 sm:left-6 z-30">
                 <div className="relative group inline-flex items-center">
                     <button
                         type="button"
@@ -41,7 +41,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     }
 
     return (
-        <aside className="w-54 shrink-0 bg-white border-r border-gray-200 py-6 px-4 flex flex-col gap-5 transition-all animate-fadeIn">
+        <aside className="w-54 shrink-0 bg-white border-r border-gray-200 py-6 px-4 flex flex-col gap-5 transition-all animate-fadeIn sticky top-15 h-[calc(100vh-3.75rem)] overflow-y-auto">
             {/* Collapse Sidebar Button (Figma Frame #39:468) */}
             <div className="flex items-center justify-between">
                 <div className="relative group inline-flex items-center">
@@ -67,11 +67,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <button
                     type="button"
                     onClick={() => onSelectTab("battle")}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
-                        activeTab === "battle"
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeTab === "battle"
                             ? "bg-blue-50/80 text-brand-blue shadow-2xs"
                             : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                    }`}
+                        }`}
                 >
                     <Swords className="w-4 h-4 stroke-[2.2]" />
                     <span>Thi đấu</span>
@@ -81,11 +80,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <button
                     type="button"
                     onClick={() => onSelectTab("history")}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
-                        activeTab === "history"
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeTab === "history"
                             ? "bg-blue-50/80 text-brand-blue shadow-2xs"
                             : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                    }`}
+                        }`}
                 >
                     <History className="w-4 h-4 stroke-[2.2]" />
                     <span>Lịch sử đấu</span>

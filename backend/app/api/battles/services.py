@@ -1,9 +1,10 @@
 import asyncio
 import datetime
+import logging
 from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
+from sqlalchemy import select, func, exists, not_
+from sqlalchemy.orm import selectinload, aliased
 from fastapi import HTTPException, status
 
 from app.models.room import Room, RoomParticipant
@@ -27,6 +28,7 @@ from app.schemas.exam import ExamSentencePublic
 from app.ai.services import AIEvaluationService, AISettingsService
 from app.ai.key_pool import gemini_key_pool
 
+logger = logging.getLogger("engbattle.battles")
 DEFAULT_PLAYER_NAME = "Player"
 MAX_EVALUATION_ERROR_LENGTH = 500
 
@@ -362,10 +364,13 @@ class BattleService:
                 await db.commit()
                 raise e
 
-        # Sort and assign ranks
+        # Sort and assign ranks using competition ranking
         all_results.sort(key=lambda r: r.total_score, reverse=True)
+        current_rank = 1
         for idx, r in enumerate(all_results):
-            r.rank = idx + 1
+            if idx > 0 and r.total_score < all_results[idx - 1].total_score:
+                current_rank = idx + 1
+            r.rank = current_rank
 
         full_room.status = "finished"
         full_room.evaluation_error = None
@@ -533,26 +538,91 @@ class BattleService:
             .where(*base_filter)
         )
 
+        user_res_alias = aliased(BattleResult)
+        other_res_alias = aliased(BattleResult)
+
         if norm_filter == "pending_evaluation":
             query = query.where(Room.status == "pending_evaluation")
             count_query = count_query.where(Room.status == "pending_evaluation")
-        elif norm_filter == "win":
+        elif norm_filter == "tie":
+            tie_subq = (
+                select(1)
+                .where(
+                    other_res_alias.room_id == Room.id,
+                    other_res_alias.user_id != user.id,
+                    other_res_alias.total_score == user_res_alias.total_score,
+                )
+            )
+            max_score_subq = (
+                select(func.max(BattleResult.total_score))
+                .where(BattleResult.room_id == Room.id)
+                .scalar_subquery()
+            )
             query = (
-                query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
-                .where(Room.status == "finished", BattleResult.rank == 1)
+                query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score == max_score_subq,
+                    exists(tie_subq),
+                )
             )
             count_query = (
-                count_query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
-                .where(Room.status == "finished", BattleResult.rank == 1)
+                count_query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score == max_score_subq,
+                    exists(tie_subq),
+                )
+            )
+        elif norm_filter == "win":
+            tie_subq = (
+                select(1)
+                .where(
+                    other_res_alias.room_id == Room.id,
+                    other_res_alias.user_id != user.id,
+                    other_res_alias.total_score == user_res_alias.total_score,
+                )
+            )
+            max_score_subq = (
+                select(func.max(BattleResult.total_score))
+                .where(BattleResult.room_id == Room.id)
+                .scalar_subquery()
+            )
+            query = (
+                query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score == max_score_subq,
+                    not_(exists(tie_subq)),
+                )
+            )
+            count_query = (
+                count_query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score == max_score_subq,
+                    not_(exists(tie_subq)),
+                )
             )
         elif norm_filter == "loss":
+            max_score_subq = (
+                select(func.max(BattleResult.total_score))
+                .where(BattleResult.room_id == Room.id)
+                .scalar_subquery()
+            )
             query = (
-                query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
-                .where(Room.status == "finished", BattleResult.rank > 1)
+                query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score < max_score_subq,
+                )
             )
             count_query = (
-                count_query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
-                .where(Room.status == "finished", BattleResult.rank > 1)
+                count_query.join(user_res_alias, (user_res_alias.room_id == Room.id) & (user_res_alias.user_id == user.id))
+                .where(
+                    Room.status == "finished",
+                    user_res_alias.total_score < max_score_subq,
+                )
             )
 
         total_res = await db.execute(count_query)
@@ -587,6 +657,7 @@ class BattleService:
                 )
                 if is_top_tie and user_result.total_score == sorted_results[0].total_score:
                     outcome = "tie"
+                    user_rank = 1
                 elif user_result.rank == 1:
                     outcome = "win"
                 else:

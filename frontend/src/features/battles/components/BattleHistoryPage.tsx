@@ -24,7 +24,7 @@ import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { BattleResultComparisonView } from "./BattleResultComparisonView";
 
-type HistoryFilterType = "all" | "win" | "loss" | "pending_evaluation";
+type HistoryFilterType = "all" | "win" | "tie" | "loss" | "pending_evaluation";
 
 interface BattleHistoryPageProps {
     currentUser: User;
@@ -339,6 +339,18 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
 
                     <button
                         type="button"
+                        onClick={() => handleFilterChange("tie")}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${filter === "tie"
+                            ? "bg-brand-blue text-white shadow-xs"
+                            : "bg-white text-brand-blue hover:bg-blue-50 border border-blue-200"
+                            }`}
+                    >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>Hòa điểm</span>
+                    </button>
+
+                    <button
+                        type="button"
                         onClick={() => handleFilterChange("loss")}
                         className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${filter === "loss"
                             ? "bg-rose-600 text-white shadow-xs"
@@ -509,10 +521,9 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
                                         </span>
                                     </div>
 
-                                    {/* Score & Ranking Comparison Box */}
-                                    <div className="p-3.5 rounded-2xl bg-gray-50/80 border border-gray-100/90 grid grid-cols-2 gap-3 items-center">
-                                        {/* Current User Stats */}
-                                        <div className="space-y-1 border-r border-gray-200/80 pr-2">
+                                    {/* User Result & Score Box */}
+                                    <div className="p-3.5 rounded-2xl bg-gray-50/80 border border-gray-100/90 flex items-center justify-between">
+                                        <div className="space-y-1">
                                             <span className="text-[11px] font-semibold text-gray-400 block uppercase tracking-wider">
                                                 Kết quả của bạn
                                             </span>
@@ -523,56 +534,30 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
                                                 </div>
                                             ) : (
                                                 <div className="flex items-baseline gap-2">
-                                                    <span className="text-lg font-black text-gray-900">
+                                                    <span className="text-xl font-black text-gray-900">
                                                         {item.user_score !== null ? item.user_score.toFixed(1) : "—"}
                                                     </span>
                                                     <span className="text-xs font-bold text-gray-500">
                                                         / 100
                                                     </span>
-                                                    {item.user_rank && (
-                                                        <span className="text-xs font-bold text-brand-blue bg-blue-50 px-1.5 py-0.5 rounded ml-auto">
-                                                            Hạng {item.user_rank}
-                                                        </span>
-                                                    )}
                                                 </div>
                                             )}
                                         </div>
 
-                                        {/* Opponents Summary */}
-                                        <div className="space-y-1 pl-1">
-                                            <span className="text-[11px] font-semibold text-gray-400 block uppercase tracking-wider">
-                                                Đối thủ
-                                            </span>
-                                            {item.opponents.length === 0 ? (
-                                                <span className="text-xs font-medium text-gray-500">
-                                                    Đấu luyện đơn
-                                                </span>
-                                            ) : (
-                                                <div className="flex items-center gap-2 overflow-hidden">
-                                                    {item.opponents.slice(0, 2).map((opp) => (
-                                                        <div
-                                                            key={opp.user_id}
-                                                            className="flex items-center gap-1.5 min-w-0"
-                                                            title={`${opp.display_name} (${opp.score !== null ? opp.score.toFixed(1) : "Chờ chấm"})`}
-                                                        >
-                                                            <img
-                                                                src={getSafeAvatarUrl(opp.avatar_url, opp.user_id)}
-                                                                alt={opp.display_name}
-                                                                className="w-5 h-5 rounded-full object-cover shrink-0 border border-gray-200"
-                                                            />
-                                                            <span className="text-xs font-semibold text-gray-700 truncate max-w-20">
-                                                                {opp.display_name}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                    {item.opponents.length > 2 && (
-                                                        <span className="text-[11px] font-bold text-gray-400">
-                                                            +{item.opponents.length - 2}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
+                                        {/* Rank / Tie Badge */}
+                                        {!isPending && (
+                                            <div>
+                                                {item.outcome === "tie" ? (
+                                                    <span className="text-xs font-bold text-brand-blue bg-blue-50 px-2.5 py-1 rounded-xl border border-blue-100 shadow-2xs">
+                                                        Hòa điểm
+                                                    </span>
+                                                ) : item.user_rank ? (
+                                                    <span className="text-xs font-bold text-brand-blue bg-blue-50 px-2.5 py-1 rounded-xl border border-blue-100 shadow-2xs">
+                                                        Hạng {item.user_rank}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Action Footer */}

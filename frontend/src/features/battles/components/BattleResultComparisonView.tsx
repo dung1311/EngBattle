@@ -16,7 +16,113 @@ import type { BattleResult, PlayerResultItem, SentenceEvaluationItem } from "../
 import type { User } from "../../../types/user";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 
-const DEFAULT_WINNER_NAME = "Người chiến thắng";
+/**
+ * Visual styling configuration for each podium rank.
+ */
+const THEME_STYLES = {
+    gold: {
+        border: "border-amber-400",
+        ring: "ring-amber-100",
+        badgeBg: "bg-amber-400 text-amber-950",
+        scoreText: "text-amber-600",
+        podiumBg: "bg-linear-to-t from-amber-200 via-amber-100 to-yellow-100",
+        podiumBorder: "border-t-4 border-amber-400",
+        podiumText: "text-amber-800",
+        showTrophy: true,
+    },
+    silver: {
+        border: "border-slate-300",
+        ring: "ring-slate-100",
+        badgeBg: "bg-slate-200 text-slate-800",
+        scoreText: "text-slate-600",
+        podiumBg: "bg-linear-to-t from-slate-200 to-slate-100",
+        podiumBorder: "border-t-2 border-slate-300",
+        podiumText: "text-slate-400",
+        showTrophy: false,
+    },
+    bronze: {
+        border: "border-amber-600/50",
+        ring: "ring-orange-100",
+        badgeBg: "bg-amber-700 text-white",
+        scoreText: "text-amber-800",
+        podiumBg: "bg-linear-to-t from-amber-100 to-orange-50",
+        podiumBorder: "border-t-2 border-amber-500/60",
+        podiumText: "text-amber-700/60",
+        showTrophy: false,
+    },
+};
+
+interface PodiumPillarProps {
+    player: PlayerResultItem;
+    rankDisplay: number;
+    heightClass: string;
+    theme: "gold" | "silver" | "bronze";
+    showCrown?: boolean;
+    isCurrentUser: boolean;
+}
+
+/**
+ * Renders an individual podium pillar block for a ranked player.
+ *
+ * @param props - Pillar rendering configurations.
+ * @returns JSX element representing the podium pillar.
+ */
+const PodiumPillar: React.FC<PodiumPillarProps> = ({
+    player,
+    rankDisplay,
+    heightClass,
+    theme,
+    showCrown = false,
+    isCurrentUser,
+}) => {
+    const styles = THEME_STYLES[theme];
+
+    return (
+        <div className="flex flex-col items-center text-center space-y-2 w-full">
+            <div className="relative">
+                {showCrown && (
+                    <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+                        <Crown className="w-5 h-5 text-amber-500 fill-amber-400 animate-bounce" />
+                    </div>
+                )}
+                <img
+                    src={getSafeAvatarUrl(player.avatar_url, player.user_id)}
+                    alt={player.display_name}
+                    className={`w-12 h-12 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 shadow-sm ${styles.border} ${isCurrentUser ? "ring-3 ring-brand-blue ring-offset-2" : `ring-2 ${styles.ring}`
+                        }`}
+                />
+                <span
+                    className={`absolute -top-2 -right-2 w-6 h-6 rounded-full font-black text-xs flex items-center justify-center shadow-xs ${styles.badgeBg}`}
+                >
+                    #{rankDisplay}
+                </span>
+            </div>
+
+            <div className="min-w-0 w-full px-1">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                    <p className="text-xs sm:text-sm font-bold text-gray-900 text-center leading-snug wrap-break-word">
+                        {player.display_name}
+                    </p>
+                    {isCurrentUser && (
+                        <span className="shrink-0 text-[10px] px-1.5 py-0.2 rounded-full bg-blue-100 text-brand-blue font-bold">
+                            Bạn
+                        </span>
+                    )}
+                </div>
+                <p className={`text-xs sm:text-sm font-mono font-extrabold ${styles.scoreText}`}>
+                    {Math.round(player.total_score)}đ
+                </p>
+            </div>
+
+            <div
+                className={`w-full ${heightClass} ${styles.podiumBg} rounded-t-2xl ${styles.podiumBorder} flex flex-col items-center justify-center shadow-xs`}
+            >
+                {styles.showTrophy && <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 mb-0.5" />}
+                <span className={`font-black text-lg sm:text-2xl ${styles.podiumText}`}>{rankDisplay}</span>
+            </div>
+        </div>
+    );
+};
 
 interface BattleResultComparisonViewProps {
     result: BattleResult;
@@ -95,8 +201,13 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
         return getSafeAvatarUrl(player?.avatar_url, player?.user_id);
     };
 
-    // Determine winner details
-    const winnerPlayer = sortedPlayers[0];
+    // Determine whether the result is a tie
+    const isTie = useMemo(() => {
+        return Boolean(
+            result.is_tie ||
+            (sortedPlayers.length >= 2 && sortedPlayers[0].total_score === sortedPlayers[1].total_score)
+        );
+    }, [result.is_tie, sortedPlayers]);
 
     return (
         <div className="flex-1 w-full bg-brand-canvas py-6 px-3 sm:px-6 lg:px-8 space-y-6 max-w-7xl mx-auto animate-fadeIn">
@@ -115,9 +226,6 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                 #{result.room_code}
                             </span>
                         </div>
-                        <p className="text-xs text-gray-500">
-                            Phân tích chi tiết 4 tiêu chí và đối chiếu song song từng câu dịch
-                        </p>
                     </div>
                 </div>
 
@@ -158,231 +266,323 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                 </div>
             </div>
 
-            {/* Section 1: Hero Victory Celebratory Banner or Podium */}
-            {sortedPlayers.length <= 2 ? (
-                /* 1v1 Hero Banner */
-                <div className="relative overflow-hidden bg-linear-to-br from-indigo-900 via-blue-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-md border border-blue-900/40 text-center">
-                    {/* Background glow effects */}
-                    <div className="absolute -top-16 -left-16 w-48 h-48 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-                    <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
+            {/* Section 1: Unified Adaptive Podium Leaderboard */}
+            <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-2xs border border-gray-200 space-y-6">
+                <div className="text-center space-y-1">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
+                        <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Bảng Xếp Hạng Toàn Phòng</span>
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-black text-gray-900">
+                        {isTie ? "Kết Quả: Hòa nhau" : "Bục Vinh Danh Chiến Thắng"}
+                    </h2>
+                </div>
 
-                    <div className="relative z-10 flex flex-col items-center space-y-3">
-                        <div className="relative">
-                            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-linear-to-tr from-amber-400 to-yellow-200 text-amber-950 flex items-center justify-center shadow-lg shadow-amber-500/30">
-                                <Trophy className="w-8 h-8 sm:w-10 sm:h-10 stroke-[2.2]" />
-                            </div>
-                            <span className="absolute -bottom-1 -right-1 flex h-6 w-6">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                                <span className="relative inline-flex rounded-full h-6 w-6 bg-amber-500 items-center justify-center text-[10px] font-bold text-white">
-                                    ★
-                                </span>
-                            </span>
-                        </div>
+                {/* Adaptive stage for single player rooms */}
+                {sortedPlayers.length === 1 && (
+                    <div className="max-w-xs mx-auto flex justify-center items-end pt-4 pb-2">
+                        <PodiumPillar
+                            player={sortedPlayers[0]}
+                            rankDisplay={1}
+                            heightClass="h-28 sm:h-32"
+                            theme="gold"
+                            showCrown={true}
+                            isCurrentUser={sortedPlayers[0].user_id === currentUser.id}
+                        />
+                    </div>
+                )}
 
-                        <div>
-
-                            {result.is_tie ? (
-                                <h2 className="text-2xl sm:text-3xl font-black text-white">
-                                    Kết Quả: Hòa Điểm Đôi Bên!
-                                </h2>
-                            ) : (
-                                <h2 className="text-2xl sm:text-3xl font-black text-white flex items-center justify-center gap-2 flex-wrap">
-                                    <span>Chiến Thắng Thuộc Về:</span>
-                                    <span className="text-transparent bg-clip-text bg-linear-to-r from-amber-300 to-yellow-100 underline decoration-amber-400/50 decoration-wavy">
-                                        {winnerPlayer?.display_name || DEFAULT_WINNER_NAME}
-                                    </span>
-                                </h2>
-                            )}
-                        </div>
-
-                        {/* 1v1 Score Comparison Pill Cards */}
-                        <div className="w-full max-w-lg grid grid-cols-2 gap-3 pt-2">
+                {/* 2-player tie: Single merged podium pillar with both players on it */}
+                {sortedPlayers.length === 2 && isTie && (
+                    <div className="max-w-md mx-auto flex flex-col items-center pt-4 pb-2 w-full">
+                        {/* Both players standing side-by-side above the single shared podium block */}
+                        <div className="grid grid-cols-2 gap-4 sm:gap-8 w-full mb-3 px-2">
                             {sortedPlayers.map((player) => {
-                                const isWinner = player.rank === 1 && !result.is_tie;
-                                const isYou = player.user_id === currentUser.id;
-
+                                const isCurrentUser = player.user_id === currentUser.id;
                                 return (
-                                    <div
-                                        key={player.user_id}
-                                        className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden ${isWinner
-                                            ? "bg-white/15 border-amber-300/80 shadow-md ring-2 ring-amber-300/30"
-                                            : "bg-white/5 border-white/10"
-                                            }`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="relative shrink-0">
-                                                <img
-                                                    src={getAvatarUrl(player)}
-                                                    alt={player.display_name}
-                                                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover border border-white/20"
-                                                />
-                                                <span
-                                                    className={`absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase shadow-xs ${player.rank === 1
-                                                        ? "bg-amber-400 text-amber-950"
-                                                        : "bg-gray-400 text-gray-900"
-                                                        }`}
-                                                >
-                                                    #{player.rank}
-                                                </span>
+                                    <div key={player.user_id} className="flex flex-col items-center text-center space-y-2">
+                                        <div className="relative">
+                                            <div className="absolute -top-4 left-1/2 -translate-x-1/2">
+                                                <Crown className="w-5 h-5 text-amber-500 fill-amber-400 animate-bounce" />
                                             </div>
+                                            <img
+                                                src={getSafeAvatarUrl(player.avatar_url, player.user_id)}
+                                                alt={player.display_name}
+                                                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-sm ${isCurrentUser ? "ring-3 ring-brand-blue ring-offset-2" : "ring-2 ring-amber-100"
+                                                    }`}
+                                            />
+                                            <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full font-black text-xs flex items-center justify-center shadow-xs bg-amber-400 text-amber-950">
+                                                #1
+                                            </span>
+                                        </div>
 
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-sm font-bold text-white truncate flex items-center gap-1.5">
-                                                    <span>{player.display_name}</span>
-                                                    {isYou && (
-                                                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-500/50 text-blue-100 font-semibold">
-                                                            Bạn
-                                                        </span>
-                                                    )}
-                                                    {isWinner && (
-                                                        <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                                    )}
-                                                </div>
-                                                <div className="text-xs text-blue-200 font-mono">
-                                                    Điểm:{" "}
-                                                    <span className="font-extrabold text-amber-300 text-sm">
-                                                        {Math.round(player.total_score)}
+                                        <div className="min-w-0 w-full px-1">
+                                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                                <p className="text-xs sm:text-sm font-bold text-gray-900 text-center leading-snug wrap-break-word">
+                                                    {player.display_name}
+                                                </p>
+                                                {isCurrentUser && (
+                                                    <span className="shrink-0 text-[10px] px-1.5 py-0.2 rounded-full bg-blue-100 text-brand-blue font-bold">
+                                                        Bạn
                                                     </span>
-                                                    /100
-                                                </div>
+                                                )}
                                             </div>
+                                            <p className="text-xs sm:text-sm font-mono font-extrabold text-amber-600">
+                                                {Math.round(player.total_score)}đ
+                                            </p>
                                         </div>
                                     </div>
                                 );
                             })}
                         </div>
-                    </div>
-                </div>
-            ) : (
-                /* Multi-player (>=3 players): 3D-style Podium Leaderboard */
-                <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-2xs border border-gray-200 space-y-6">
-                    <div className="text-center space-y-1">
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200">
-                            <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                            <span>Bảng Xếp Hạng Toàn Phòng ({sortedPlayers.length} người chơi)</span>
+
+                        {/* Single shared podium block */}
+                        <div className="w-full h-28 sm:h-32 bg-linear-to-t from-amber-200 via-amber-100 to-yellow-100 rounded-t-2xl border-t-4 border-amber-400 flex flex-col items-center justify-center shadow-xs">
+                            <Trophy className="w-6 h-6 text-amber-600 mb-1" />
+                            <span className="font-black text-amber-800 text-xl sm:text-2xl">1</span>
                         </div>
-                        <h2 className="text-xl sm:text-2xl font-black text-gray-900">
-                            Bục Vinh Danh Chiến Thắng
-                        </h2>
                     </div>
+                )}
 
-                    {/* Podium Stage for Top 3 */}
+                {/* Adaptive stage for 2-player matches (not tied) */}
+                {sortedPlayers.length === 2 && !isTie && (
+                    <div className="max-w-md mx-auto grid grid-cols-2 gap-3 sm:gap-6 items-end pt-4 pb-2">
+                        {/* Left pillar: 2nd place */}
+                        <PodiumPillar
+                            player={sortedPlayers[1]}
+                            rankDisplay={2}
+                            heightClass="h-20 sm:h-24"
+                            theme="silver"
+                            showCrown={false}
+                            isCurrentUser={sortedPlayers[1].user_id === currentUser.id}
+                        />
+
+                        {/* Right pillar: 1st place winner */}
+                        <PodiumPillar
+                            player={sortedPlayers[0]}
+                            rankDisplay={1}
+                            heightClass="h-28 sm:h-32"
+                            theme="gold"
+                            showCrown={true}
+                            isCurrentUser={sortedPlayers[0].user_id === currentUser.id}
+                        />
+                    </div>
+                )}
+
+                {/* Adaptive stage for 3 or more players */}
+                {sortedPlayers.length >= 3 && (
                     <div className="max-w-2xl mx-auto grid grid-cols-3 gap-2 sm:gap-4 items-end pt-4 pb-2">
-                        {/* 2nd Place (Silver - Left) */}
+                        {/* Left column: 2nd place */}
                         {sortedPlayers[1] && (
-                            <div className="flex flex-col items-center text-center space-y-2 order-1">
-                                <div className="relative">
-                                    <img
-                                        src={getAvatarUrl(sortedPlayers[1])}
-                                        alt={sortedPlayers[1].display_name}
-                                        className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-slate-300 shadow-sm"
-                                    />
-                                    <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-slate-200 text-slate-800 border border-slate-300 font-black text-xs flex items-center justify-center shadow-xs">
-                                        #2
-                                    </span>
-                                </div>
-                                <div className="min-w-0 w-full px-1">
-                                    <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
-                                        {sortedPlayers[1].display_name}
-                                    </p>
-                                    <p className="text-xs font-mono font-extrabold text-slate-600">
-                                        {Math.round(sortedPlayers[1].total_score)}đ
-                                    </p>
-                                </div>
-                                {/* Podium Block */}
-                                <div className="w-full h-20 sm:h-24 bg-linear-to-t from-slate-200 to-slate-100 rounded-t-2xl border-t-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg sm:text-xl">
-                                    2
-                                </div>
+                            <div className="order-1">
+                                <PodiumPillar
+                                    player={sortedPlayers[1]}
+                                    rankDisplay={isTie ? 1 : 2}
+                                    heightClass={isTie ? "h-28 sm:h-32" : "h-20 sm:h-24"}
+                                    theme={isTie ? "gold" : "silver"}
+                                    showCrown={isTie}
+                                    isCurrentUser={sortedPlayers[1].user_id === currentUser.id}
+                                />
                             </div>
                         )}
 
-                        {/* 1st Place (Gold - Center, Tallest) */}
+                        {/* Center column: 1st place */}
                         {sortedPlayers[0] && (
-                            <div className="flex flex-col items-center text-center space-y-2 order-2">
-                                <div className="relative">
-                                    <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                                        <Crown className="w-5 h-5 text-amber-500 fill-amber-400 animate-bounce" />
-                                    </div>
-                                    <img
-                                        src={getAvatarUrl(sortedPlayers[0])}
-                                        alt={sortedPlayers[0].display_name}
-                                        className="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl object-cover border-3 border-amber-400 shadow-md ring-4 ring-amber-100"
-                                    />
-                                    <span className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-amber-400 text-amber-950 font-black text-xs flex items-center justify-center shadow-sm">
-                                        #1
-                                    </span>
-                                </div>
-                                <div className="min-w-0 w-full px-1">
-                                    <p className="text-sm sm:text-base font-black text-gray-900 truncate">
-                                        {sortedPlayers[0].display_name}
-                                    </p>
-                                    <p className="text-xs sm:text-sm font-mono font-black text-amber-600">
-                                        {Math.round(sortedPlayers[0].total_score)}đ
-                                    </p>
-                                </div>
-                                {/* Podium Block */}
-                                <div className="w-full h-28 sm:h-32 bg-linear-to-t from-amber-200 via-amber-100 to-yellow-100 rounded-t-2xl border-t-4 border-amber-400 flex flex-col items-center justify-center shadow-xs">
-                                    <Trophy className="w-5 h-5 text-amber-600 mb-0.5" />
-                                    <span className="font-black text-amber-800 text-xl sm:text-2xl">1</span>
-                                </div>
+                            <div className="order-2">
+                                <PodiumPillar
+                                    player={sortedPlayers[0]}
+                                    rankDisplay={1}
+                                    heightClass="h-28 sm:h-32"
+                                    theme="gold"
+                                    showCrown={true}
+                                    isCurrentUser={sortedPlayers[0].user_id === currentUser.id}
+                                />
                             </div>
                         )}
 
-                        {/* 3rd Place (Bronze - Right) */}
+                        {/* Right column: 3rd place */}
                         {sortedPlayers[2] && (
-                            <div className="flex flex-col items-center text-center space-y-2 order-3">
-                                <div className="relative">
-                                    <img
-                                        src={getAvatarUrl(sortedPlayers[2])}
-                                        alt={sortedPlayers[2].display_name}
-                                        className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-amber-600/50 shadow-sm"
-                                    />
-                                    <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-700 text-white font-black text-xs flex items-center justify-center shadow-xs">
-                                        #3
-                                    </span>
-                                </div>
-                                <div className="min-w-0 w-full px-1">
-                                    <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
-                                        {sortedPlayers[2].display_name}
-                                    </p>
-                                    <p className="text-xs font-mono font-extrabold text-amber-800">
-                                        {Math.round(sortedPlayers[2].total_score)}đ
-                                    </p>
-                                </div>
-                                {/* Podium Block */}
-                                <div className="w-full h-16 sm:h-18 bg-linear-to-t from-amber-100 to-orange-50 rounded-t-2xl border-t-2 border-amber-500/60 flex items-center justify-center font-black text-amber-700/60 text-lg sm:text-xl">
-                                    3
-                                </div>
+                            <div className="order-3">
+                                <PodiumPillar
+                                    player={sortedPlayers[2]}
+                                    rankDisplay={3}
+                                    heightClass="h-16 sm:h-18"
+                                    theme="bronze"
+                                    showCrown={false}
+                                    isCurrentUser={sortedPlayers[2].user_id === currentUser.id}
+                                />
                             </div>
                         )}
                     </div>
+                )}
 
-                    {/* Remaining Ranks (Rank 4+) List if any */}
-                    {sortedPlayers.length > 3 && (
-                        <div className="border-t border-gray-100 pt-3 flex flex-wrap items-center justify-center gap-2">
-                            {sortedPlayers.slice(3).map((p) => (
+                {/* Remaining ranks (Rank 4+) list */}
+                {sortedPlayers.length > 3 && (
+                    <div className="border-t border-gray-100 pt-3 flex flex-wrap items-center justify-center gap-2">
+                        {sortedPlayers.slice(3).map((p) => {
+                            const isYou = p.user_id === currentUser.id;
+                            return (
                                 <div
                                     key={p.user_id}
-                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-xs"
+                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors ${isYou
+                                        ? "bg-blue-50 border-blue-200 text-brand-blue font-bold shadow-2xs"
+                                        : "bg-gray-50 border-gray-200 text-gray-800"
+                                        }`}
                                 >
                                     <span className="font-bold text-gray-500 font-mono">#{p.rank}</span>
                                     <img
                                         src={getAvatarUrl(p)}
                                         alt={p.display_name}
-                                        className="w-5 h-5 rounded-md object-cover"
+                                        className={`w-5 h-5 rounded-md object-cover ${isYou ? "ring-1 ring-brand-blue" : ""
+                                            }`}
                                     />
-                                    <span className="font-semibold text-gray-800">{p.display_name}</span>
+                                    <span className="font-semibold">{p.display_name}</span>
+                                    {isYou && (
+                                        <span className="text-[10px] px-1 py-0.2 rounded bg-blue-100 text-brand-blue font-bold">
+                                            Bạn
+                                        </span>
+                                    )}
                                     <span className="font-mono font-bold text-gray-600">
                                         {Math.round(p.total_score)}đ
                                     </span>
                                 </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
 
-            {/* Section 2: Opponent Selector Chips (Shown whenever there are multiple opponents) */}
+            {/* Section 2: Score Criteria Matrix Table for All Players */}
+            <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200 shadow-2xs space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <div className="flex items-center gap-2">
+                        <Award className="w-5 h-5 text-brand-blue" />
+                        <div>
+                            <h3 className="text-base font-bold text-gray-900">
+                                Bảng Tổng Kết Điểm
+                            </h3>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Score table container */}
+                <div className="overflow-x-auto rounded-2xl border border-gray-200">
+                    <table className="w-full text-left text-xs sm:text-sm border-collapse">
+                        <thead>
+                            <tr className="bg-gray-50/80 text-gray-600 border-b border-gray-200 font-bold">
+                                <th scope="col" className="py-3 px-3 sm:px-4">Thí sinh</th>
+                                <th scope="col" className="py-3 px-3 sm:px-4 text-center">
+                                    <span className="block font-bold text-gray-800">Độ chính xác</span>
+                                    <span className="text-[11px] font-medium text-brand-blue">35%</span>
+                                </th>
+                                <th scope="col" className="py-3 px-3 sm:px-4 text-center">
+                                    <span className="block font-bold text-gray-800">Ngữ pháp</span>
+                                    <span className="text-[11px] font-medium text-emerald-600">25%</span>
+                                </th>
+                                <th scope="col" className="py-3 px-3 sm:px-4 text-center">
+                                    <span className="block font-bold text-gray-800">Từ vựng</span>
+                                    <span className="text-[11px] font-medium text-purple-600">20%</span>
+                                </th>
+                                <th scope="col" className="py-3 px-3 sm:px-4 text-center">
+                                    <span className="block font-bold text-gray-800">Độ tự nhiên</span>
+                                    <span className="text-[11px] font-medium text-amber-600">20%</span>
+                                </th>
+                                <th scope="col" className="py-3 px-3 sm:px-4 text-center">
+                                    <span className="block font-bold text-gray-900">Tổng điểm</span>
+                                    <span className="text-[11px] font-medium text-gray-500">100đ</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {sortedPlayers.map((player) => {
+                                const isCurrentUser = player.user_id === currentUser.id;
+                                return (
+                                    <tr
+                                        key={player.user_id}
+                                        className={`transition-colors ${isCurrentUser
+                                            ? "bg-blue-50/60 font-semibold"
+                                            : "hover:bg-gray-50/50"
+                                            }`}
+                                    >
+                                        <td className="py-3.5 px-3 sm:px-4">
+                                            <div className="flex items-center gap-2.5">
+                                                <span
+                                                    className={`w-6 h-6 rounded-full font-black text-xs flex items-center justify-center shrink-0 ${player.rank === 1
+                                                        ? "bg-amber-400 text-amber-950"
+                                                        : player.rank === 2
+                                                            ? "bg-slate-200 text-slate-800"
+                                                            : player.rank === 3
+                                                                ? "bg-amber-700 text-white"
+                                                                : "bg-gray-100 text-gray-600"
+                                                        }`}
+                                                >
+                                                    #{player.rank}
+                                                </span>
+                                                <img
+                                                    src={getAvatarUrl(player)}
+                                                    alt={player.display_name}
+                                                    className={`w-8 h-8 rounded-xl object-cover shrink-0 border ${isCurrentUser
+                                                        ? "ring-2 ring-brand-blue border-brand-blue"
+                                                        : "border-gray-200"
+                                                        }`}
+                                                />
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="font-bold text-gray-900 text-xs sm:text-sm">
+                                                            {player.display_name}
+                                                        </span>
+                                                        {isCurrentUser && (
+                                                            <span className="shrink-0 text-[10px] px-1.5 py-0.2 rounded-full bg-blue-100 text-brand-blue font-bold">
+                                                                Bạn
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+
+                                        <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg bg-blue-50 text-brand-blue font-extrabold border border-blue-100">
+                                                {Math.round(player.accuracy_score)}đ
+                                            </span>
+                                        </td>
+
+                                        <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-100">
+                                                {Math.round(player.grammar_score)}đ
+                                            </span>
+                                        </td>
+
+                                        <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg bg-purple-50 text-purple-700 font-extrabold border border-purple-100">
+                                                {Math.round(player.vocabulary_score)}đ
+                                            </span>
+                                        </td>
+
+                                        <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
+                                            <span className="inline-block px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-700 font-extrabold border border-amber-100">
+                                                {Math.round(player.naturalness_score)}đ
+                                            </span>
+                                        </td>
+
+                                        <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
+                                            <span
+                                                className={`inline-block px-2.5 py-1 rounded-xl text-xs sm:text-sm font-black border ${getScoreBadgeClass(
+                                                    player.total_score
+                                                )}`}
+                                            >
+                                                {Math.round(player.total_score)}đ
+                                            </span>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* Section 3: Opponent Selector Chips (Shown whenever there are multiple opponents) */}
             {opponents.length > 1 && (
                 <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-gray-800">
@@ -422,222 +622,13 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                 </div>
             )}
 
-            {/* Section 3: Comparative 4-Criteria Scorecard (You vs Selected Opponent) */}
-            {selectedOpponent && (
-                <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200 shadow-2xs space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                        <div className="flex items-center gap-2">
-                            <Award className="w-5 h-5 text-brand-blue" />
-                            <h3 className="text-base font-bold text-gray-900">
-                                Đối Chiếu 4 Tiêu Chí Cốt Lõi:{" "}
-                                <span className="text-brand-blue font-extrabold">
-                                    {primaryPlayer.display_name} (Bạn)
-                                </span>{" "}
-                                vs{" "}
-                                <span className="text-amber-600 font-extrabold">
-                                    {selectedOpponent.display_name} (#{selectedOpponent.rank})
-                                </span>
-                            </h3>
-                        </div>
-                        <span className="text-xs text-gray-500 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200 font-medium">
-                            Chính xác 35% • Ngữ pháp 25% • Từ vựng 20% • Tự nhiên 20%
-                        </span>
-                    </div>
-
-                    {/* 4 Criteria Parallel Comparison Bars */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {/* 1. Accuracy */}
-                        <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-100 space-y-2">
-                            <div className="flex items-center justify-between text-xs font-bold text-gray-600">
-                                <span className="uppercase tracking-wider">Độ chính xác</span>
-                                <span className="text-brand-blue">35%</span>
-                            </div>
-                            <div className="space-y-1.5">
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {primaryPlayer.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-brand-blue">
-                                            {Math.round(primaryPlayer.accuracy_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-blue-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-brand-blue h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, primaryPlayer.accuracy_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {selectedOpponent.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-amber-600">
-                                            {Math.round(selectedOpponent.accuracy_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-amber-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-amber-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, selectedOpponent.accuracy_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 2. Grammar */}
-                        <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-100 space-y-2">
-                            <div className="flex items-center justify-between text-xs font-bold text-gray-600">
-                                <span className="uppercase tracking-wider">Ngữ pháp</span>
-                                <span className="text-emerald-600">25%</span>
-                            </div>
-                            <div className="space-y-1.5">
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {primaryPlayer.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-emerald-600">
-                                            {Math.round(primaryPlayer.grammar_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-emerald-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-emerald-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, primaryPlayer.grammar_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {selectedOpponent.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-amber-600">
-                                            {Math.round(selectedOpponent.grammar_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-amber-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-amber-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, selectedOpponent.grammar_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 3. Vocabulary */}
-                        <div className="p-4 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-2">
-                            <div className="flex items-center justify-between text-xs font-bold text-gray-600">
-                                <span className="uppercase tracking-wider">Từ vựng</span>
-                                <span className="text-purple-600">20%</span>
-                            </div>
-                            <div className="space-y-1.5">
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {primaryPlayer.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-purple-600">
-                                            {Math.round(primaryPlayer.vocabulary_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-purple-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-purple-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, primaryPlayer.vocabulary_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {selectedOpponent.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-amber-600">
-                                            {Math.round(selectedOpponent.vocabulary_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-amber-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-amber-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, selectedOpponent.vocabulary_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* 4. Naturalness */}
-                        <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-100 space-y-2">
-                            <div className="flex items-center justify-between text-xs font-bold text-gray-600">
-                                <span className="uppercase tracking-wider">Độ tự nhiên</span>
-                                <span className="text-amber-600">20%</span>
-                            </div>
-                            <div className="space-y-1.5">
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {primaryPlayer.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-brand-blue">
-                                            {Math.round(primaryPlayer.naturalness_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-blue-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-brand-blue h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, primaryPlayer.naturalness_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-semibold mb-0.5">
-                                        <span className="text-gray-700 truncate max-w-30">
-                                            {selectedOpponent.display_name}
-                                        </span>
-                                        <span className="font-mono font-bold text-amber-600">
-                                            {Math.round(selectedOpponent.naturalness_score)}đ
-                                        </span>
-                                    </div>
-                                    <div className="w-full bg-amber-100 rounded-full h-2 overflow-hidden">
-                                        <div
-                                            className="bg-amber-500 h-2 rounded-full"
-                                            style={{ width: `${Math.min(100, selectedOpponent.naturalness_score)}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* AI Feedback Summary for Primary Player */}
-                    {primaryPlayer.ai_feedback_summary && (
-                        <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 text-xs sm:text-sm text-gray-700 space-y-1">
-                            <div className="font-bold text-brand-blue flex items-center gap-1.5">
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>Nhận xét tổng quan của AI dành cho bạn:</span>
-                            </div>
-                            <p className="leading-relaxed">{primaryPlayer.ai_feedback_summary}</p>
-                        </div>
-                    )}
-                </div>
-            )}
-
             {/* Section 4: Side-by-Side Sentence-by-Sentence Comparison Cards */}
             <div className="space-y-4">
                 <div className="flex items-center justify-between">
                     <h3 className="text-base sm:text-lg font-black text-gray-900 flex items-center gap-2">
                         <BookOpen className="w-5 h-5 text-brand-blue" />
-                        <span>Đối Chiếu Chi Tiết Từng Câu Dịch ({sentenceCount} câu)</span>
+                        <span>Chi Tiết</span>
                     </h3>
-                    <span className="text-xs text-gray-500 font-medium">
-                        So sánh song song bài dịch của bạn và đối thủ
-                    </span>
                 </div>
 
                 {Array.from({ length: sentenceCount }).map((_, idx) => {
