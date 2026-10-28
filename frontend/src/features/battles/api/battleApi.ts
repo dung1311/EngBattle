@@ -5,6 +5,7 @@ import type {
     SubmitSentenceResponse,
     BattleProgress,
     BattleResult,
+    BattleHistoryListResponse,
 } from "../types";
 
 export const battleApi = {
@@ -48,6 +49,27 @@ export const battleApi = {
     getBattleResult: async (roomCode: string): Promise<BattleResult> => {
         const response = await apiClient.get<BattleResult>(
             `/rooms/${roomCode.toUpperCase()}/battle/result`
+        );
+        return response.data;
+    },
+
+    /**
+     * Retrieve paginated battle history for the authenticated user.
+     */
+    getBattleHistory: async (params?: {
+        page?: number;
+        limit?: number;
+        filter?: string;
+    }): Promise<BattleHistoryListResponse> => {
+        const response = await apiClient.get<BattleHistoryListResponse>(
+            "/battles/history",
+            {
+                params: {
+                    page: params?.page ?? 1,
+                    limit: params?.limit ?? 10,
+                    filter: params?.filter ?? "all",
+                },
+            }
         );
         return response.data;
     },

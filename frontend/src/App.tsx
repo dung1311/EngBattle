@@ -17,7 +17,7 @@ import {
     ProfileSettingsModal,
 } from "./features/profile";
 import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./features/rooms";
-import { BattlePage } from "./features/battles";
+import { BattlePage, BattleHistoryPage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
 import { UpgradeProModal } from "./features/subscription";
 import { AppSidebar, type MainNavTab } from "./components/layout/AppSidebar";
@@ -500,6 +500,12 @@ export default function App() {
                                 onClearRoomAlert={() => setRoomAlertMessage(null)}
                                 onUpgradePro={() => setIsUpgradeModalOpen(true)}
                                 isSidebarOpen={isSidebarOpen}
+                            />
+                        ) : mainNavTab === "history" ? (
+                            <BattleHistoryPage
+                                currentUser={currentUser}
+                                isSidebarOpen={isSidebarOpen}
+                                onBackToBattle={() => setMainNavTab("battle")}
                             />
                         ) : null}
                     </div>

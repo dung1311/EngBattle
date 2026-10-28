@@ -12,6 +12,7 @@ from app.api import (
     exam_router,
     room_router,
     battle_router,
+    battle_history_router,
     admin_router,
     payment_router,
 )
@@ -55,6 +56,7 @@ app.include_router(profile_router, prefix="/api")
 app.include_router(exam_router, prefix="/api")
 app.include_router(room_router, prefix="/api")
 app.include_router(battle_router, prefix="/api")
+app.include_router(battle_history_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(payment_router, prefix="/api")
 

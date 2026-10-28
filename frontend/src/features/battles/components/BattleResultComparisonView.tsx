@@ -24,6 +24,7 @@ interface BattleResultComparisonViewProps {
     contextText?: string;
     onLeaveBattle: () => void;
     onReviewExam?: () => void;
+    leaveButtonText?: string;
 }
 
 export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProps> = ({
@@ -32,6 +33,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
     contextText,
     onLeaveBattle,
     onReviewExam,
+    leaveButtonText,
 }) => {
     // Sort players by rank
     const sortedPlayers = useMemo(() => {
@@ -151,7 +153,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                         className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-brand-blue hover:bg-blue-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs"
                     >
                         <LogOut className="w-3.5 h-3.5" />
-                        <span>Rời phòng</span>
+                        <span>{leaveButtonText || "Rời phòng"}</span>
                     </button>
                 </div>
             </div>

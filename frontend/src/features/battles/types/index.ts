@@ -85,6 +85,38 @@ export interface BattleResult {
     status: string;
     winner_name?: string | null;
     is_tie: boolean;
+    context_text?: string | null;
     results: PlayerResultItem[];
     evaluated_at?: string | null;
+}
+
+export interface BattleHistoryOpponentSummary {
+    user_id: string;
+    display_name: string;
+    avatar_url: string | null;
+    avatar_initials: string;
+    score: number | null;
+    rank: number | null;
+}
+
+export interface BattleHistoryItem {
+    room_code: string;
+    room_name: string;
+    topic: string | null;
+    difficulty: string | null;
+    sentence_count: number;
+    match_duration_minutes: number;
+    status: string; // "finished" | "pending_evaluation"
+    played_at: string;
+    user_score: number | null;
+    user_rank: number | null;
+    outcome: "win" | "loss" | "tie" | null;
+    opponents: BattleHistoryOpponentSummary[];
+}
+
+export interface BattleHistoryListResponse {
+    total: number;
+    page: number;
+    limit: number;
+    items: BattleHistoryItem[];
 }

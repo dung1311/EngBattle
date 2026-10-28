@@ -1,7 +1,7 @@
 import React from "react";
-import { Swords, PanelLeftClose, PanelLeft } from "lucide-react";
+import { Swords, History, PanelLeftClose, PanelLeft } from "lucide-react";
 
-export type MainNavTab = "battle" | "learning";
+export type MainNavTab = "battle" | "history" | "learning";
 
 interface AppSidebarProps {
     activeTab: MainNavTab;
@@ -75,6 +75,20 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 >
                     <Swords className="w-4 h-4 stroke-[2.2]" />
                     <span>Thi đấu</span>
+                </button>
+
+                {/* Item 2: Lịch sử đấu */}
+                <button
+                    type="button"
+                    onClick={() => onSelectTab("history")}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
+                        activeTab === "history"
+                            ? "bg-blue-50/80 text-brand-blue shadow-2xs"
+                            : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                    }`}
+                >
+                    <History className="w-4 h-4 stroke-[2.2]" />
+                    <span>Lịch sử đấu</span>
                 </button>
             </nav>
         </aside>

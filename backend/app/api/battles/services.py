@@ -19,6 +19,9 @@ from app.schemas.battle import (
     BattleResultResponse,
     PlayerResultItem,
     SentenceEvaluationItem,
+    BattleHistoryOpponentSummary,
+    BattleHistoryItemResponse,
+    BattleHistoryListResponse,
 )
 from app.schemas.exam import ExamSentencePublic
 from app.ai.services import AIEvaluationService, AISettingsService
@@ -486,6 +489,153 @@ class BattleService:
             status=room.status,
             winner_name=winner_name,
             is_tie=is_tie,
+            context_text=room.exam.context_text if room.exam else None,
             results=player_items,
             evaluated_at=room.finished_at,
+        )
+
+    @staticmethod
+    async def get_battle_history(
+        db: AsyncSession,
+        user: User,
+        page: int = 1,
+        limit: int = 10,
+        result_filter: str | None = None,
+    ) -> BattleHistoryListResponse:
+        """
+        Retrieves paginated battle history for the given user with optional status/outcome filtering.
+
+        :param db: Asynchronous database session.
+        :param user: Authenticated user model.
+        :param page: 1-based page number.
+        :param limit: Number of items per page.
+        :param result_filter: Filter key ('all', 'win', 'loss', 'pending_evaluation').
+        :return: BattleHistoryListResponse containing paginated match items and total count.
+        """
+        page = max(1, page)
+        limit = min(50, max(1, limit))
+        norm_filter = (result_filter or "all").strip().lower()
+
+        base_filter = [
+            RoomParticipant.user_id == user.id,
+            RoomParticipant.status != "left",
+            Room.status.in_(["finished", "pending_evaluation"]),
+        ]
+
+        query = (
+            select(Room)
+            .join(RoomParticipant, RoomParticipant.room_id == Room.id)
+            .where(*base_filter)
+        )
+        count_query = (
+            select(func.count(func.distinct(Room.id)))
+            .join(RoomParticipant, RoomParticipant.room_id == Room.id)
+            .where(*base_filter)
+        )
+
+        if norm_filter == "pending_evaluation":
+            query = query.where(Room.status == "pending_evaluation")
+            count_query = count_query.where(Room.status == "pending_evaluation")
+        elif norm_filter == "win":
+            query = (
+                query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
+                .where(Room.status == "finished", BattleResult.rank == 1)
+            )
+            count_query = (
+                count_query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
+                .where(Room.status == "finished", BattleResult.rank == 1)
+            )
+        elif norm_filter == "loss":
+            query = (
+                query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
+                .where(Room.status == "finished", BattleResult.rank > 1)
+            )
+            count_query = (
+                count_query.join(BattleResult, (BattleResult.room_id == Room.id) & (BattleResult.user_id == user.id))
+                .where(Room.status == "finished", BattleResult.rank > 1)
+            )
+
+        total_res = await db.execute(count_query)
+        total = total_res.scalar() or 0
+
+        query = (
+            query.options(
+                selectinload(Room.exam),
+                selectinload(Room.participants).selectinload(RoomParticipant.user),
+                selectinload(Room.results).selectinload(BattleResult.user),
+            )
+            .order_by(Room.finished_at.desc().nullslast(), Room.created_at.desc())
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+
+        rooms_res = await db.execute(query)
+        rooms = rooms_res.scalars().all()
+
+        items: list[BattleHistoryItemResponse] = []
+        for r in rooms:
+            user_result = next((res for res in r.results if res.user_id == user.id), None)
+            user_score = user_result.total_score if user_result else None
+            user_rank = user_result.rank if user_result else None
+
+            outcome: str | None = None
+            if r.status == "finished" and user_result:
+                sorted_results = sorted(r.results, key=lambda res: res.total_score, reverse=True)
+                is_top_tie = (
+                    len(sorted_results) >= 2
+                    and sorted_results[0].total_score == sorted_results[1].total_score
+                )
+                if is_top_tie and user_result.total_score == sorted_results[0].total_score:
+                    outcome = "tie"
+                elif user_result.rank == 1:
+                    outcome = "win"
+                else:
+                    outcome = "loss"
+
+            opponents: list[BattleHistoryOpponentSummary] = []
+            for p in r.participants:
+                if p.user_id == user.id or p.status == "left":
+                    continue
+                opp_user = p.user
+                if not opp_user:
+                    continue
+                opp_name = opp_user.display_name or (
+                    opp_user.email.split("@")[0] if opp_user.email else DEFAULT_PLAYER_NAME
+                )
+                opp_res = next((res for res in r.results if res.user_id == p.user_id), None)
+                opponents.append(
+                    BattleHistoryOpponentSummary(
+                        user_id=p.user_id,
+                        display_name=opp_name,
+                        avatar_url=opp_user.avatar_url,
+                        avatar_initials=opp_user.avatar_initials,
+                        score=opp_res.total_score if opp_res else None,
+                        rank=opp_res.rank if opp_res else None,
+                    )
+                )
+
+            played_at = r.finished_at or r.started_at or r.created_at
+
+            items.append(
+                BattleHistoryItemResponse(
+                    room_code=r.room_code,
+                    room_name=r.name,
+                    topic=r.exam.topic if r.exam else None,
+                    difficulty=r.exam.difficulty if r.exam else None,
+                    sentence_count=r.sentence_count,
+                    match_duration_minutes=r.match_duration_minutes,
+                    status=r.status,
+                    played_at=played_at,
+                    user_score=user_score,
+                    user_rank=user_rank,
+                    outcome=outcome,
+                    opponents=opponents,
+                )
+            )
+
+        return BattleHistoryListResponse(
+            total=total,
+            page=page,
+            limit=limit,
+            items=items,
         )

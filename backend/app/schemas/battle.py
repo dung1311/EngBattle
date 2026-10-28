@@ -69,5 +69,34 @@ class BattleResultResponse(BaseModel):
     status: str # evaluating, finished
     winner_name: str | None = None
     is_tie: bool = False
+    context_text: str | None = None
     results: list[PlayerResultItem]
     evaluated_at: datetime.datetime | None = None
+
+class BattleHistoryOpponentSummary(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    avatar_url: str | None = None
+    avatar_initials: str
+    score: float | None = None
+    rank: int | None = None
+
+class BattleHistoryItemResponse(BaseModel):
+    room_code: str
+    room_name: str
+    topic: str | None = None
+    difficulty: str | None = None
+    sentence_count: int
+    match_duration_minutes: int
+    status: str
+    played_at: datetime.datetime
+    user_score: float | None = None
+    user_rank: int | None = None
+    outcome: str | None = None
+    opponents: list[BattleHistoryOpponentSummary] = Field(default_factory=list)
+
+class BattleHistoryListResponse(BaseModel):
+    total: int
+    page: int
+    limit: int
+    items: list[BattleHistoryItemResponse]
