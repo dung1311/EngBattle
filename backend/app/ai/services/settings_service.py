@@ -1,7 +1,9 @@
 import logging
 from datetime import datetime, timezone
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.setting import SystemSetting
 from ..config import (
@@ -94,7 +96,7 @@ class AISettingsService:
         res = await db.execute(stmt)
         setting = res.scalars().first()
 
-        current_data = setting.value if (setting and isinstance(setting.value, dict)) else {}
+        current_data = dict(setting.value) if (setting and isinstance(setting.value, dict)) else {}
 
         now_str = datetime.now(timezone.utc).isoformat()
 
@@ -130,6 +132,7 @@ class AISettingsService:
 
         if setting:
             setting.value = current_data
+            flag_modified(setting, "value")
         else:
             setting = SystemSetting(
                 key=AI_SETTINGS_DB_KEY,
@@ -145,4 +148,40 @@ class AISettingsService:
         gemini_key_pool.set_keys(current_data["api_keys"])
         gemini_client.default_model = current_data["model_name"]
 
+        return await AISettingsService.get_admin_settings_view(db)
+
+    @staticmethod
+    async def delete_key_by_index(
+        db: AsyncSession,
+        key_index: int,
+    ) -> AdminAISettingsResponse:
+        """Delete an API key at the specified 0-based index and sync the runtime pool."""
+        stmt = select(SystemSetting).where(SystemSetting.key == AI_SETTINGS_DB_KEY)
+        res = await db.execute(stmt)
+        setting = res.scalars().first()
+
+        if not setting or not isinstance(setting.value, dict):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Cấu hình AI chưa tồn tại.",
+            )
+
+        current_data = dict(setting.value)
+        api_keys = list(current_data.get("api_keys", []))
+
+        if key_index < 0 or key_index >= len(api_keys):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Chỉ mục key không hợp lệ (hệ thống đang có {len(api_keys)} keys).",
+            )
+
+        api_keys.pop(key_index)
+        current_data["api_keys"] = api_keys
+        current_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+        setting.value = current_data
+        flag_modified(setting, "value")
+
+        await db.commit()
+
+        gemini_key_pool.set_keys(current_data["api_keys"])
         return await AISettingsService.get_admin_settings_view(db)

@@ -98,7 +98,7 @@ export default function App() {
             roomApi
                 .getRoomDetail(savedRoomCode)
                 .then((res) => {
-                    if (res.status === "waiting" || res.status === "in_progress") {
+                    if (["waiting", "in_progress", "evaluating", "pending_evaluation", "finished"].includes(res.status)) {
                         setCurrentRoom(res);
                     } else {
                         sessionStorage.removeItem("active_room_code");
@@ -147,8 +147,8 @@ export default function App() {
                 return;
             }
 
-            // If match is finished -> return directly
-            if (currentRoom.status === "finished") {
+            // If match is finished or pending evaluation -> return directly
+            if (["finished", "pending_evaluation"].includes(currentRoom.status)) {
                 handleLeaveRoom("Bạn đã quay về danh sách phòng thi.");
                 return;
             }
@@ -463,7 +463,7 @@ export default function App() {
 
             {currentUser ? (
                 currentRoom ? (
-                    ["in_progress", "evaluating", "finished"].includes(currentRoom.status) ? (
+                    ["in_progress", "evaluating", "pending_evaluation", "finished"].includes(currentRoom.status) ? (
                         <BattlePage
                             room={currentRoom}
                             currentUser={currentUser}

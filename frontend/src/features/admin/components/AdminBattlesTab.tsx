@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { Users, Clock, AlertTriangle, RefreshCw, CheckCircle2, Filter } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { AdminRecentRoomItem } from "../types";
@@ -22,7 +22,7 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
 
     const limit = 15;
 
-    const loadRooms = useCallback(async () => {
+    const loadRooms = async () => {
         setIsLoading(true);
         try {
             const res = await adminApi.getRooms({
@@ -37,11 +37,37 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
         } finally {
             setIsLoading(false);
         }
-    }, [page, limit, statusFilter]);
+    };
 
     useEffect(() => {
-        loadRooms();
-    }, [loadRooms]);
+        let isCancelled = false;
+        adminApi
+            .getRooms({
+                page,
+                limit,
+                status: statusFilter !== "all" ? statusFilter : undefined,
+            })
+            .then((res) => {
+                if (!isCancelled) {
+                    setRooms(res.items);
+                    setTotal(res.total);
+                }
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) {
+                    console.error("Failed to load rooms:", err);
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [page, limit, statusFilter]);
 
     const handleRetry = async () => {
         setIsRetrying(true);

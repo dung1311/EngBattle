@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { AdminUserDetailResponse } from "../types";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 interface AdminUserDetailModalProps {
     userId: string | null;
@@ -25,15 +26,21 @@ interface AdminUserDetailModalProps {
     onUserUpdated: () => void;
 }
 
-export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
+interface AdminUserDetailDialogProps {
+    userId: string;
+    currentAdminId: string;
+    onClose: () => void;
+    onUserUpdated: () => void;
+}
+
+const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
     userId,
     currentAdminId,
-    isOpen,
     onClose,
     onUserUpdated,
 }) => {
     const [user, setUser] = useState<AdminUserDetailResponse | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
     const [isUpdatingRole, setIsUpdatingRole] = useState(false);
     const [selectedRole, setSelectedRole] = useState<"user" | "admin">("user");
@@ -42,16 +49,7 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
     useEffect(() => {
-        if (!isOpen || !userId) {
-            setUser(null);
-            setFeedback(null);
-            return;
-        }
-
         let isMounted = true;
-        setIsLoading(true);
-        setFeedback(null);
-
         adminApi
             .getUserDetail(userId)
             .then((data) => {
@@ -71,7 +69,7 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
                 if (isMounted) {
                     setFeedback({
                         type: "error",
-                        text: err instanceof Error ? err.message : "Không thể tải chi tiết người dùng",
+                        text: getErrorMessage(err),
                     });
                 }
             })
@@ -82,9 +80,7 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
         return () => {
             isMounted = false;
         };
-    }, [isOpen, userId]);
-
-    if (!isOpen) return null;
+    }, [userId]);
 
     const isSelf = user?.id === currentAdminId;
 
@@ -245,8 +241,11 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
                                 <div className="flex items-center gap-3">
                                     <div className="w-12 h-12 rounded-full overflow-hidden border border-gray-200 bg-white shrink-0 shadow-2xs">
                                         <img
-                                            src={user.avatar_url || DEFAULT_AVATARS[0].url}
+                                            src={getSafeAvatarUrl(user.avatar_url, user.id)}
                                             alt={user.display_name || "Avatar"}
+                                            onError={(e) => {
+                                                (e.target as HTMLImageElement).src = getSafeAvatarUrl(null, user.id);
+                                            }}
                                             className="w-full h-full object-cover"
                                         />
                                     </div>
@@ -467,3 +466,22 @@ export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
         </div>
     );
 };
+
+export const AdminUserDetailModal: React.FC<AdminUserDetailModalProps> = ({
+    userId,
+    currentAdminId,
+    isOpen,
+    onClose,
+    onUserUpdated,
+}) => {
+    if (!isOpen || !userId) return null;
+    return (
+        <AdminUserDetailDialog
+            userId={userId}
+            currentAdminId={currentAdminId}
+            onClose={onClose}
+            onUserUpdated={onUserUpdated}
+        />
+    );
+};
+

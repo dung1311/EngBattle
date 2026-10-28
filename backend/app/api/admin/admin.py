@@ -147,6 +147,16 @@ async def update_ai_settings(
     return updated
 
 
+@admin_router.delete("/ai-settings/keys/{key_index}", response_model=AdminAISettingsResponse)
+async def delete_ai_key(
+    key_index: int,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminAISettingsResponse:
+    """Remove a specific AI API key by index from the key pool."""
+    return await AISettingsService.delete_key_by_index(db, key_index)
+
+
 @admin_router.post("/exams/generate", response_model=dict)
 async def generate_exam_with_ai(
     topic: str,
@@ -456,9 +466,10 @@ async def update_user_tier(
     await db.commit()
     await db.refresh(u)
 
+    tier_expires_at: datetime | None = getattr(u, "tier_expires_at", None)
     expires_str = (
-        u.tier_expires_at.strftime("%d/%m/%Y")
-        if u.tier_expires_at
+        tier_expires_at.strftime("%d/%m/%Y")
+        if isinstance(tier_expires_at, datetime)
         else "Vĩnh viễn"
     )
     detail_msg = f"PRO ({expires_str})" if target_tier == "pro" else "FREE"
@@ -467,7 +478,7 @@ async def update_user_tier(
         "success": True,
         "user_id": str(u.id),
         "tier": u.tier,
-        "tier_expires_at": u.tier_expires_at.isoformat() if u.tier_expires_at else None,
+        "tier_expires_at": tier_expires_at.isoformat() if isinstance(tier_expires_at, datetime) else None,
         "is_pro": u.is_pro,
         "message": f"Cập nhật gói thành viên thành công: {detail_msg}.",
     }
@@ -531,6 +542,7 @@ async def list_payment_orders(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> AdminPaymentOrderListResponse:
+    """Retrieve paginated and filtered list of customer payment orders for admin monitoring."""
     query = select(PaymentOrder).options(selectinload(PaymentOrder.user))
     count_query = select(func.count(PaymentOrder.id))
 
@@ -598,6 +610,7 @@ async def approve_payment_order(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
+    """Approve a payment order, marking it completed and activating the user's PRO subscription tier."""
     stmt = select(PaymentOrder).options(selectinload(PaymentOrder.user)).where(PaymentOrder.id == order_id)
     res = await db.execute(stmt)
     order = res.scalar_one_or_none()
@@ -645,6 +658,7 @@ async def cancel_payment_order(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
+    """Cancel or reject a pending payment order."""
     stmt = select(PaymentOrder).where(PaymentOrder.id == order_id)
     res = await db.execute(stmt)
     order = res.scalar_one_or_none()
@@ -671,6 +685,7 @@ async def get_vietqr_settings(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> AdminVietQRConfigResponse:
+    """Retrieve masked VietQR integration credentials and receiving bank destination account."""
     cfg = await VietQRService.get_config(db)
     client_id = cfg.get("client_id", "")
     api_key = cfg.get("api_key", "")
@@ -695,15 +710,30 @@ async def update_vietqr_settings(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> AdminVietQRConfigResponse:
+    """Update VietQR integration credentials and destination bank account information."""
     current_cfg = await VietQRService.get_config(db)
+    if payload.clear_client_id:
+        client_id_val = ""
+    elif payload.client_id is not None:
+        client_id_val = payload.client_id.strip()
+    else:
+        client_id_val = current_cfg.get("client_id", "")
+
+    if payload.clear_api_key:
+        api_key_val = ""
+    elif payload.api_key is not None:
+        api_key_val = payload.api_key.strip()
+    else:
+        api_key_val = current_cfg.get("api_key", "")
+
     new_cfg = {
         "bank_bin": payload.bank_bin.strip(),
         "bank_name": payload.bank_name.strip(),
         "account_no": payload.account_no.strip(),
         "account_name": payload.account_name.strip().upper(),
         "template": payload.template or "compact2",
-        "client_id": payload.client_id.strip() if payload.client_id is not None else current_cfg.get("client_id", ""),
-        "api_key": payload.api_key.strip() if payload.api_key is not None else current_cfg.get("api_key", ""),
+        "client_id": client_id_val,
+        "api_key": api_key_val,
     }
     await VietQRService.save_config(db, new_cfg)
     return await get_vietqr_settings(db, admin)

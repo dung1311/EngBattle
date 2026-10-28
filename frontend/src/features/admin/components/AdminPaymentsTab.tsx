@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
     CreditCard,
     CheckCircle2,
@@ -11,6 +11,7 @@ import {
     Settings,
     AlertCircle,
     Crown,
+    Trash2,
 } from "lucide-react";
 import { paymentApi } from "../../subscription/api/paymentApi";
 import type {
@@ -19,6 +20,7 @@ import type {
     UpdateAdminVietQRConfigPayload,
 } from "../../subscription/types";
 import { formatToDdMmYyyy } from "../../../utils/date";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 export const AdminPaymentsTab: React.FC = () => {
     const [orders, setOrders] = useState<AdminPaymentOrderItem[]>([]);
@@ -44,6 +46,8 @@ export const AdminPaymentsTab: React.FC = () => {
         template: "compact2",
         client_id: "",
         api_key: "",
+        clear_client_id: false,
+        clear_api_key: false,
     });
 
     const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -58,7 +62,27 @@ export const AdminPaymentsTab: React.FC = () => {
         }
     };
 
-    const loadOrders = useCallback(async () => {
+    const loadSettings = async () => {
+        try {
+            const config = await paymentApi.getVietQRSettings();
+            setVietQrSettings(config);
+            setSettingsForm({
+                bank_bin: config.bank_bin,
+                bank_name: config.bank_name,
+                account_no: config.account_no,
+                account_name: config.account_name,
+                template: config.template,
+                client_id: "",
+                api_key: "",
+                clear_client_id: false,
+                clear_api_key: false,
+            });
+        } catch (err) {
+            console.error("Failed to load VietQR settings:", err);
+        }
+    };
+
+    const loadOrders = async () => {
         setIsLoading(true);
         try {
             const res = await paymentApi.getAdminOrders(
@@ -73,35 +97,78 @@ export const AdminPaymentsTab: React.FC = () => {
             console.error("Failed to load orders:", err);
             setActionMsg({
                 type: "error",
-                text: "Không thể tải danh sách đơn thanh toán",
+                text: getErrorMessage(err),
             });
         } finally {
             setIsLoading(false);
         }
+    };
+
+    useEffect(() => {
+        let isCancelled = false;
+        paymentApi
+            .getAdminOrders(
+                page,
+                limit,
+                searchTerm.trim() || undefined,
+                statusFilter !== "all" ? statusFilter : undefined
+            )
+            .then((res) => {
+                if (!isCancelled) {
+                    setOrders(res.items);
+                    setTotal(res.total);
+                }
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) {
+                    console.error("Failed to load orders:", err);
+                    setActionMsg({
+                        type: "error",
+                        text: getErrorMessage(err),
+                    });
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
     }, [page, limit, searchTerm, statusFilter]);
 
     useEffect(() => {
-        loadOrders();
-        loadSettings();
-    }, [loadOrders]);
-
-    const loadSettings = async () => {
-        try {
-            const config = await paymentApi.getVietQRSettings();
-            setVietQrSettings(config);
-            setSettingsForm({
-                bank_bin: config.bank_bin,
-                bank_name: config.bank_name,
-                account_no: config.account_no,
-                account_name: config.account_name,
-                template: config.template,
-                client_id: "",
-                api_key: "",
+        let isCancelled = false;
+        paymentApi
+            .getVietQRSettings()
+            .then((config) => {
+                if (!isCancelled) {
+                    setVietQrSettings(config);
+                    setSettingsForm({
+                        bank_bin: config.bank_bin,
+                        bank_name: config.bank_name,
+                        account_no: config.account_no,
+                        account_name: config.account_name,
+                        template: config.template,
+                        client_id: "",
+                        api_key: "",
+                        clear_client_id: false,
+                        clear_api_key: false,
+                    });
+                }
+            })
+            .catch((err) => {
+                if (!isCancelled) {
+                    console.error("Failed to load VietQR settings:", err);
+                }
             });
-        } catch (err) {
-            console.error("Failed to load VietQR settings:", err);
-        }
-    };
+
+        return () => {
+            isCancelled = true;
+        };
+    }, []);
 
     const handleOpenSettings = () => {
         loadSettings();
@@ -186,7 +253,7 @@ export const AdminPaymentsTab: React.FC = () => {
     return (
         <div className="space-y-6">
             {/* Warning if bank account is not configured */}
-            {!isBankConfigured && (
+            {vietQrSettings !== null && !isBankConfigured && (
                 <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                     <div className="flex items-start sm:items-center gap-3">
                         <div className="p-2 bg-amber-200/80 rounded-xl text-amber-900 shrink-0">
@@ -645,32 +712,78 @@ export const AdminPaymentsTab: React.FC = () => {
                                 </div>
                                 <div className="space-y-3">
                                     <div>
-                                        <label className="block text-gray-600 font-medium mb-1">
-                                            Client ID
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={settingsForm.client_id}
-                                            onChange={(e) =>
-                                                setSettingsForm({ ...settingsForm, client_id: e.target.value })
-                                            }
-                                            placeholder={vietQrSettings?.client_id_masked || "Nhập VietQR Client ID mới"}
-                                            className="w-full h-9 px-3 border border-gray-300 rounded-xl font-mono focus:border-blue-500 focus:outline-none"
-                                        />
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="text-gray-600 font-medium">
+                                                Client ID
+                                            </label>
+                                            {(vietQrSettings?.client_id_masked || settingsForm.client_id || settingsForm.clear_client_id) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (settingsForm.clear_client_id) {
+                                                            setSettingsForm({ ...settingsForm, clear_client_id: false });
+                                                        } else {
+                                                            setSettingsForm({ ...settingsForm, client_id: "", clear_client_id: true });
+                                                        }
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700 font-semibold cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-3 h-3" />
+                                                    <span>{settingsForm.clear_client_id ? "Hoàn tác xóa" : "Xóa Client ID"}</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <input
+                                                type="text"
+                                                disabled={settingsForm.clear_client_id}
+                                                value={settingsForm.clear_client_id ? "(Sẽ xóa Client ID khi Lưu)" : settingsForm.client_id}
+                                                onChange={(e) =>
+                                                    setSettingsForm({ ...settingsForm, client_id: e.target.value, clear_client_id: false })
+                                                }
+                                                placeholder={vietQrSettings?.client_id_masked || "Nhập VietQR Client ID mới"}
+                                                className={`w-full h-9 px-3 border rounded-xl font-mono focus:border-blue-500 focus:outline-none ${
+                                                    settingsForm.clear_client_id ? "bg-rose-50 text-rose-500 border-rose-200" : "border-gray-300"
+                                                }`}
+                                            />
+                                        </div>
                                     </div>
                                     <div>
-                                        <label className="block text-gray-600 font-medium mb-1">
-                                            API Key
-                                        </label>
-                                        <input
-                                            type="password"
-                                            value={settingsForm.api_key}
-                                            onChange={(e) =>
-                                                setSettingsForm({ ...settingsForm, api_key: e.target.value })
-                                            }
-                                            placeholder={vietQrSettings?.api_key_masked || "Nhập VietQR API Key mới"}
-                                            className="w-full h-9 px-3 border border-gray-300 rounded-xl font-mono focus:border-blue-500 focus:outline-none"
-                                        />
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="text-gray-600 font-medium">
+                                                API Key
+                                            </label>
+                                            {(vietQrSettings?.api_key_masked || settingsForm.api_key || settingsForm.clear_api_key) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (settingsForm.clear_api_key) {
+                                                            setSettingsForm({ ...settingsForm, clear_api_key: false });
+                                                        } else {
+                                                            setSettingsForm({ ...settingsForm, api_key: "", clear_api_key: true });
+                                                        }
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700 font-semibold cursor-pointer"
+                                                >
+                                                    <Trash2 className="w-3 h-3" />
+                                                    <span>{settingsForm.clear_api_key ? "Hoàn tác xóa" : "Xóa API Key"}</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <input
+                                                type={settingsForm.clear_api_key ? "text" : "password"}
+                                                disabled={settingsForm.clear_api_key}
+                                                value={settingsForm.clear_api_key ? "(Sẽ xóa API Key khi Lưu)" : settingsForm.api_key}
+                                                onChange={(e) =>
+                                                    setSettingsForm({ ...settingsForm, api_key: e.target.value, clear_api_key: false })
+                                                }
+                                                placeholder={vietQrSettings?.api_key_masked || "Nhập VietQR API Key mới"}
+                                                className={`w-full h-9 px-3 border rounded-xl font-mono focus:border-blue-500 focus:outline-none ${
+                                                    settingsForm.clear_api_key ? "bg-rose-50 text-rose-500 border-rose-200" : "border-gray-300"
+                                                }`}
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             </div>

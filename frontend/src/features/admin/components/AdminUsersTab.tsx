@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
     Search,
     Crown,
@@ -13,7 +13,7 @@ import {
 import { adminApi } from "../adminApi";
 import type { AdminUserItem } from "../types";
 import { AdminUserDetailModal } from "./AdminUserDetailModal";
-import { DEFAULT_AVATARS } from "../../../constants/avatars";
+import { getSafeAvatarUrl } from "../../../constants/avatars";
 
 interface AdminUsersTabProps {
     currentAdminId: string;
@@ -36,7 +36,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [actionMsg, setActionMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-    const loadUsers = useCallback(async () => {
+    const loadUsers = async () => {
         setIsLoading(true);
         try {
             const res = await adminApi.getUsers({
@@ -54,11 +54,40 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
         } finally {
             setIsLoading(false);
         }
-    }, [page, limit, searchTerm, tierFilter, roleFilter, statusFilter]);
+    };
 
     useEffect(() => {
-        loadUsers();
-    }, [loadUsers]);
+        let isCancelled = false;
+        adminApi
+            .getUsers({
+                page,
+                limit,
+                search: searchTerm.trim() || undefined,
+                tier: tierFilter !== "all" ? tierFilter : undefined,
+                role: roleFilter !== "all" ? roleFilter : undefined,
+                is_active: statusFilter === "all" ? undefined : statusFilter === "active",
+            })
+            .then((res) => {
+                if (!isCancelled) {
+                    setUsers(res.items);
+                    setTotal(res.total);
+                }
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) {
+                    console.error("Failed to load users:", err);
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [page, limit, searchTerm, tierFilter, roleFilter, statusFilter]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -274,8 +303,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                                             <div className="flex items-center gap-2.5">
                                                 <div className="w-8 h-8 rounded-full overflow-hidden border border-gray-200 bg-blue-50 shrink-0">
                                                     <img
-                                                        src={user.avatar_url || DEFAULT_AVATARS[0].url}
+                                                        src={getSafeAvatarUrl(user.avatar_url, user.id)}
                                                         alt={user.display_name || "User"}
+                                                        onError={(e) => {
+                                                            (e.target as HTMLImageElement).src = getSafeAvatarUrl(null, user.id);
+                                                        }}
                                                         className="w-full h-full object-cover"
                                                     />
                                                 </div>

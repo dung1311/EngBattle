@@ -33,6 +33,16 @@ export const adminApi = {
     },
 
     /**
+     * Delete an AI API key by its index from the key pool.
+     */
+    async deleteAIKey(keyIndex: number): Promise<AdminAISettings> {
+        const response = await apiClient.delete<AdminAISettings>(
+            `/v1/admin/ai-settings/keys/${keyIndex}`
+        );
+        return response.data;
+    },
+
+    /**
      * Trigger on-demand AI translation exam generation.
      */
     async generateExam(params: {

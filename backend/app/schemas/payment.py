@@ -82,6 +82,8 @@ class AdminVietQRConfigPayload(BaseModel):
     """Request payload to update VietQR credentials and bank destination."""
     client_id: Optional[str] = None
     api_key: Optional[str] = None
+    clear_client_id: bool = False
+    clear_api_key: bool = False
     bank_bin: str
     bank_name: str
     account_no: str

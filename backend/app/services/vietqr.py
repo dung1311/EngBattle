@@ -5,6 +5,7 @@ from typing import Any, Optional
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.config import settings
 from app.models.setting import SystemSetting
@@ -30,9 +31,11 @@ class VietQRService:
 
         if record and isinstance(record.value, dict):
             val = record.value
+            client_id = val["client_id"] if "client_id" in val else settings.vietqr_client_id
+            api_key = val["api_key"] if "api_key" in val else settings.vietqr_api_key
             return {
-                "client_id": val.get("client_id") or settings.vietqr_client_id,
-                "api_key": val.get("api_key") or settings.vietqr_api_key,
+                "client_id": client_id or "",
+                "api_key": api_key or "",
                 "bank_bin": str(val.get("bank_bin") or settings.vietqr_bank_bin),
                 "bank_name": val.get("bank_name") or settings.vietqr_bank_name,
                 "account_no": str(val.get("account_no") or settings.vietqr_account_no),
@@ -59,6 +62,7 @@ class VietQRService:
 
         if record:
             record.value = config
+            flag_modified(record, "value")
         else:
             record = SystemSetting(
                 key=VIETQR_SETTING_KEY,

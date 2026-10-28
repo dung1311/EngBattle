@@ -212,7 +212,10 @@ class BattleService:
                     p.submitted_at = now
             await db.commit()
             # Trigger AI evaluation
-            await BattleService.run_evaluation(db, room)
+            try:
+                await BattleService.run_evaluation(db, room)
+            except Exception as e:
+                logger.warning("AI evaluation failed during submit_sentence; room is in %s: %s", room.status, e)
 
         return {
             "success": True,
@@ -257,7 +260,10 @@ class BattleService:
                         p.status = "submitted"
                         p.submitted_at = now
                 await db.commit()
-                await BattleService.run_evaluation(db, room)
+                try:
+                    await BattleService.run_evaluation(db, room)
+                except Exception as e:
+                    logger.warning("AI evaluation failed during get_progress timeout; room is in %s: %s", room.status, e)
 
         progress_items = []
         for p in room.participants:

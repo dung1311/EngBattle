@@ -75,6 +75,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     // Opponent progress polling
     const [progress, setProgress] = useState<BattleProgress | null>(null);
     const [isWaitingForResults, setIsWaitingForResults] = useState<boolean>(false);
+    const [isPendingEvaluation, setIsPendingEvaluation] = useState<boolean>(room.status === "pending_evaluation");
     const [battleResult, setBattleResult] = useState<BattleResult | null>(null);
     const [viewMode, setViewMode] = useState<"exam" | "result">("exam");
 
@@ -144,19 +145,25 @@ export const BattlePage: React.FC<BattlePageProps> = ({
 
     // Timer countdown interval for the entire match
     useEffect(() => {
-        if (isWaitingForResults || isLoadingExam || viewMode === "result" || battleResult) return;
+        if (isWaitingForResults || isLoadingExam || viewMode === "result" || battleResult || isPendingEvaluation) return;
 
         updateCountdown();
         const interval = setInterval(updateCountdown, COUNTDOWN_INTERVAL_MS);
         return () => clearInterval(interval);
-    }, [isWaitingForResults, isLoadingExam, viewMode, battleResult, updateCountdown]);
+    }, [isWaitingForResults, isLoadingExam, viewMode, battleResult, isPendingEvaluation, updateCountdown]);
 
     // Poll battle progress and check for result
     const pollProgress = useCallback(async () => {
-        if (viewMode === "result" || battleResult) return;
+        if (viewMode === "result" || battleResult || isPendingEvaluation) return;
         try {
             const data = await battleApi.getBattleProgress(room.room_code);
             setProgress(data);
+
+            if (data.status === "pending_evaluation") {
+                setIsPendingEvaluation(true);
+                setIsWaitingForResults(false);
+                return;
+            }
 
             // Re-sync local target end time with server remaining_seconds if discrepancy > 2s
             if (data.remaining_seconds != null && !isWaitingForResults) {
@@ -168,27 +175,39 @@ export const BattlePage: React.FC<BattlePageProps> = ({
             }
 
             if (data.status === "finished" || data.status === "evaluating") {
-                const res = await battleApi.getBattleResult(room.room_code);
-                if (res && res.status === "finished") {
-                    hasTimedOutRef.current = true;
-                    setBattleResult(res);
-                    setViewMode("result");
-                    setIsWaitingForResults(false);
-                    if (onBattleFinished) {
-                        onBattleFinished(res);
+                try {
+                    const res = await battleApi.getBattleResult(room.room_code);
+                    if (res && res.status === "finished") {
+                        hasTimedOutRef.current = true;
+                        setBattleResult(res);
+                        setViewMode("result");
+                        setIsWaitingForResults(false);
+                        if (onBattleFinished) {
+                            onBattleFinished(res);
+                        }
+                    }
+                } catch {
+                    try {
+                        const updatedProgress = await battleApi.getBattleProgress(room.room_code);
+                        if (updatedProgress.status === "pending_evaluation") {
+                            setIsPendingEvaluation(true);
+                            setIsWaitingForResults(false);
+                        }
+                    } catch {
+                        // ignore
                     }
                 }
             }
         } catch {
             // Background polling error ignored
         }
-    }, [room.room_code, onBattleFinished, isWaitingForResults, viewMode, battleResult]);
+    }, [room.room_code, onBattleFinished, isWaitingForResults, viewMode, battleResult, isPendingEvaluation]);
 
     useEffect(() => {
-        if (viewMode === "result" || battleResult) return;
+        if (viewMode === "result" || battleResult || isPendingEvaluation) return;
         const interval = setInterval(pollProgress, PROGRESS_POLL_INTERVAL_MS);
         return () => clearInterval(interval);
-    }, [pollProgress, viewMode, battleResult]);
+    }, [pollProgress, viewMode, battleResult, isPendingEvaluation]);
 
     // Handle tab visibility and focus change to immediately resync clock
     useEffect(() => {
@@ -250,7 +269,15 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                             }
                         }
                     } catch {
-                        // AI evaluation ongoing on backend
+                        try {
+                            const prog = await battleApi.getBattleProgress(room.room_code);
+                            if (prog.status === "pending_evaluation") {
+                                setIsPendingEvaluation(true);
+                                setIsWaitingForResults(false);
+                            }
+                        } catch {
+                            // AI evaluation ongoing on backend
+                        }
                     }
                 }
             } catch (err) {
@@ -265,7 +292,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
 
     // Timeout when whole match ends
     const handleMatchTimeout = useCallback(async () => {
-        if (!exam || isWaitingForResults || viewMode === "result" || battleResult) return;
+        if (!exam || isWaitingForResults || viewMode === "result" || battleResult || isPendingEvaluation) return;
         hasTimedOutRef.current = true;
         setIsWaitingForResults(true);
         try {
@@ -274,7 +301,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         } catch {
             // Server timeout handling takes over
         }
-    }, [exam, isWaitingForResults, viewMode, battleResult, translations, currentIndex, submitSentenceDraft]);
+    }, [exam, isWaitingForResults, viewMode, battleResult, isPendingEvaluation, translations, currentIndex, submitSentenceDraft]);
 
     useEffect(() => {
         handleMatchTimeoutRef.current = handleMatchTimeout;
@@ -406,6 +433,46 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                 onLeaveBattle={() => onLeaveBattle("Bạn đã rời phòng sau khi hoàn thành trận đấu.")}
                 onReviewExam={() => setViewMode("exam")}
             />
+        );
+    }
+
+    // Dedicated screen when AI evaluation is pending / interrupted
+    if (isPendingEvaluation) {
+        return (
+            <div className="flex-1 w-full flex flex-col items-center justify-center p-4 sm:p-8 bg-brand-canvas animate-fadeIn min-h-[70vh]">
+                <div className="max-w-xl w-full bg-white rounded-3xl border border-amber-200/90 shadow-sm p-6 sm:p-10 text-center space-y-6">
+                    <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-2xs">
+                        <Clock className="w-8 h-8 text-amber-600 animate-pulse" />
+                    </div>
+
+                    <div className="space-y-2">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            Bài thi đã được ghi nhận an toàn
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+                            Hệ Thống Đang Chờ Chấm Bù
+                        </h2>
+                        <p className="text-sm text-gray-600 max-w-md mx-auto leading-relaxed">
+                            Hệ thống AI chấm điểm đang tạm thời gián đoạn hoặc quá tải. Toàn bộ câu trả lời của bạn và đối thủ đã được lưu trữ an toàn trên máy chủ.
+                        </p>
+                        <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                            Ban quản trị sẽ tiến hành kích hoạt chấm điểm bù sớm nhất. Bạn có thể kiểm tra lại điểm số và nhận xét chi tiết trong lịch sử đấu sau.
+                        </p>
+                    </div>
+
+                    <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => onLeaveBattle("Bài làm của bạn đã được ghi nhận an toàn. Kết quả sẽ được cập nhật sau khi chấm bù.")}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-brand-blue hover:bg-blue-700 text-white font-bold text-sm shadow-xs transition-all cursor-pointer"
+                        >
+                            <ArrowLeft className="w-4 h-4" />
+                            <span>Về danh sách phòng thi</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         );
     }
 

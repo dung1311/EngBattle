@@ -3,6 +3,7 @@ import { AlertCircle } from "lucide-react";
 import type { User } from "../../../types/user";
 import { adminApi } from "../adminApi";
 import type { AdminStats } from "../types";
+import { getErrorMessage } from "../../../lib/apiClient";
 
 import { AdminSidebar, type AdminTab } from "./AdminSidebar";
 import { AdminTopBar } from "./AdminTopBar";
@@ -38,8 +39,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             const data = await adminApi.getStats();
             setStats(data);
         } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : "Không thể tải số liệu thống kê";
-            setErrorMessage(msg);
+            setErrorMessage(getErrorMessage(err));
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
@@ -47,7 +47,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     };
 
     useEffect(() => {
-        loadStats();
+        let isCancelled = false;
+        adminApi
+            .getStats()
+            .then((data) => {
+                if (!isCancelled) {
+                    setStats(data);
+                }
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) {
+                    setErrorMessage(getErrorMessage(err));
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
     }, []);
 
     return (

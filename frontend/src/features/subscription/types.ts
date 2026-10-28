@@ -77,6 +77,8 @@ export interface AdminVietQRConfig {
 export interface UpdateAdminVietQRConfigPayload {
     client_id?: string;
     api_key?: string;
+    clear_client_id?: boolean;
+    clear_api_key?: boolean;
     bank_bin: string;
     bank_name: string;
     account_no: string;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Key, Save, Cpu, RefreshCw, AlertCircle, CheckCircle, ShieldAlert } from "lucide-react";
+import { Key, Save, Cpu, RefreshCw, AlertCircle, CheckCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { adminApi } from "../adminApi";
 import type { AdminAISettings } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
@@ -30,26 +30,57 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
     // Notifications
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
     const [retryResult, setRetryResult] = useState<string | null>(null);
+    const [deletingKeyIndex, setDeletingKeyIndex] = useState<number | null>(null);
 
-    const loadSettings = async () => {
-        setIsLoading(true);
+    const handleDeleteKey = async (index: number) => {
+        if (!window.confirm(`Bạn có chắc chắn muốn xóa API Key #${index + 1}?`)) {
+            return;
+        }
+        setDeletingKeyIndex(index);
+        setFeedback(null);
         try {
-            const data = await adminApi.getAISettings();
-            setSettings(data);
-            setModelName(data.model_name || "gemini-3.5-flash-lite");
-            setTemperatureEval(data.temperature_eval ?? 0.2);
-            setTemperatureGen(data.temperature_gen ?? 0.7);
-            setCooldownSeconds(data.cooldown_seconds ?? 60);
+            const updated = await adminApi.deleteAIKey(index);
+            setSettings(updated);
+            setFeedback({
+                type: "success",
+                message: `Đã xóa Key #${index + 1} thành công. Hệ thống còn lại ${updated.key_count} keys.`,
+            });
+            onSettingsUpdated();
         } catch (err: unknown) {
-            const errorMsg = err instanceof Error ? err.message : "Không thể tải cấu hình AI";
-            setFeedback({ type: "error", message: errorMsg });
+            setFeedback({ type: "error", message: getErrorMessage(err) });
         } finally {
-            setIsLoading(false);
+            setDeletingKeyIndex(null);
         }
     };
 
+
     useEffect(() => {
-        loadSettings();
+        let isCancelled = false;
+        adminApi
+            .getAISettings()
+            .then((data) => {
+                if (!isCancelled) {
+                    setSettings(data);
+                    setModelName(data.model_name || "gemini-3.5-flash-lite");
+                    setTemperatureEval(data.temperature_eval ?? 0.2);
+                    setTemperatureGen(data.temperature_gen ?? 0.7);
+                    setCooldownSeconds(data.cooldown_seconds ?? 60);
+                }
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) {
+                    setFeedback({ type: "error", message: getErrorMessage(err) });
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
     }, []);
 
     const handleSaveSettings = async (e: React.FormEvent) => {
@@ -285,13 +316,22 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                             {settings.api_keys_masked.map((maskedKey, idx) => (
                                 <div
                                     key={idx}
-                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-50 border border-gray-200 text-xs font-mono text-gray-700 shadow-2xs"
+                                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gray-50 border border-gray-200 text-xs font-mono text-gray-700 shadow-2xs hover:border-gray-300 transition-colors"
                                 >
                                     <Key className="w-3.5 h-3.5 text-gray-400" />
                                     <span>{maskedKey}</span>
                                     <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-sans font-medium">
                                         Key #{idx + 1}
                                     </span>
+                                    <button
+                                        type="button"
+                                        title={`Xóa Key #${idx + 1}`}
+                                        disabled={deletingKeyIndex !== null}
+                                        onClick={() => handleDeleteKey(idx)}
+                                        className="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Trash2 className={`w-3.5 h-3.5 ${deletingKeyIndex === idx ? "animate-spin" : ""}`} />
+                                    </button>
                                 </div>
                             ))}
                         </div>
