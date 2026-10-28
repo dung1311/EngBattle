@@ -23,6 +23,7 @@ import { battleApi } from "../api/battleApi";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { BattleResultComparisonView } from "./BattleResultComparisonView";
+import { formatScore } from "../utils/score";
 
 type HistoryFilterType = "all" | "win" | "tie" | "loss" | "pending_evaluation";
 
@@ -535,7 +536,7 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
                                             ) : (
                                                 <div className="flex items-baseline gap-2">
                                                     <span className="text-xl font-black text-gray-900">
-                                                        {item.user_score !== null ? item.user_score.toFixed(1) : "—"}
+                                                        {formatScore(item.user_score)}
                                                     </span>
                                                     <span className="text-xs font-bold text-gray-500">
                                                         / 100

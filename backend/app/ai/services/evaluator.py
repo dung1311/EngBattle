@@ -295,17 +295,17 @@ class AIEvaluationService:
         total_naturalness = sum(item["naturalness_score"] for item in ordered_eval_items)
 
         count = max(len(sentences), 1)
-        avg_accuracy = round(total_accuracy / count, 1)
-        avg_grammar = round(total_grammar / count, 1)
-        avg_vocab = round(total_vocabulary / count, 1)
-        avg_naturalness = round(total_naturalness / count, 1)
+        avg_accuracy = round(total_accuracy / count, 2)
+        avg_grammar = round(total_grammar / count, 2)
+        avg_vocab = round(total_vocabulary / count, 2)
+        avg_naturalness = round(total_naturalness / count, 2)
 
         match_total_score = round(
             avg_accuracy * 0.35
             + avg_grammar * 0.25
             + avg_vocab * 0.20
             + avg_naturalness * 0.20,
-            1,
+            2,
         )
 
         # Generate summary feedback

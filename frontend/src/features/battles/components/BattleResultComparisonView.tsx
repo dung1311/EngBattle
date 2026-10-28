@@ -15,6 +15,7 @@ import {
 import type { BattleResult, PlayerResultItem, SentenceEvaluationItem } from "../types";
 import type { User } from "../../../types/user";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
+import { formatScore } from "../utils/score";
 
 /**
  * Visual styling configuration for each podium rank.
@@ -110,7 +111,7 @@ const PodiumPillar: React.FC<PodiumPillarProps> = ({
                     )}
                 </div>
                 <p className={`text-xs sm:text-sm font-mono font-extrabold ${styles.scoreText}`}>
-                    {Math.round(player.total_score)}đ
+                    {formatScore(player.total_score)}đ
                 </p>
             </div>
 
@@ -328,7 +329,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                                 )}
                                             </div>
                                             <p className="text-xs sm:text-sm font-mono font-extrabold text-amber-600">
-                                                {Math.round(player.total_score)}đ
+                                                {formatScore(player.total_score)}đ
                                             </p>
                                         </div>
                                     </div>
@@ -443,7 +444,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                         </span>
                                     )}
                                     <span className="font-mono font-bold text-gray-600">
-                                        {Math.round(p.total_score)}đ
+                                        {formatScore(p.total_score)}đ
                                     </span>
                                 </div>
                             );
@@ -543,25 +544,25 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
 
                                         <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
                                             <span className="inline-block px-2.5 py-0.5 rounded-lg bg-blue-50 text-brand-blue font-extrabold border border-blue-100">
-                                                {Math.round(player.accuracy_score)}đ
+                                                {formatScore(player.accuracy_score)}đ
                                             </span>
                                         </td>
 
                                         <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
                                             <span className="inline-block px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold border border-emerald-100">
-                                                {Math.round(player.grammar_score)}đ
+                                                {formatScore(player.grammar_score)}đ
                                             </span>
                                         </td>
 
                                         <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
                                             <span className="inline-block px-2.5 py-0.5 rounded-lg bg-purple-50 text-purple-700 font-extrabold border border-purple-100">
-                                                {Math.round(player.vocabulary_score)}đ
+                                                {formatScore(player.vocabulary_score)}đ
                                             </span>
                                         </td>
 
                                         <td className="py-3.5 px-3 sm:px-4 text-center font-mono">
                                             <span className="inline-block px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-700 font-extrabold border border-amber-100">
-                                                {Math.round(player.naturalness_score)}đ
+                                                {formatScore(player.naturalness_score)}đ
                                             </span>
                                         </td>
 
@@ -571,7 +572,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                                     player.total_score
                                                 )}`}
                                             >
-                                                {Math.round(player.total_score)}đ
+                                                {formatScore(player.total_score)}đ
                                             </span>
                                         </td>
                                     </tr>
@@ -613,7 +614,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                         className={`font-mono text-[11px] px-1 rounded ${isSelected ? "bg-blue-800 text-white" : "bg-gray-200 text-gray-700"
                                             }`}
                                     >
-                                        #{opp.rank} • {Math.round(opp.total_score)}đ
+                                        #{opp.rank} • {formatScore(opp.total_score)}đ
                                     </span>
                                 </button>
                             );
@@ -669,13 +670,13 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                         {isP1Higher && (
                                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                                                 <Crown className="w-3 h-3 text-emerald-600" />
-                                                <span>Bạn thắng câu này (+{Math.round(score1 - score2)}đ)</span>
+                                                <span>Bạn thắng câu này (+{formatScore(score1 - score2)}đ)</span>
                                             </span>
                                         )}
                                         {isP2Higher && selectedOpponent && (
                                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
                                                 <Crown className="w-3 h-3 text-amber-600" />
-                                                <span>{selectedOpponent.display_name} thắng câu này (+{Math.round(score2 - score1)}đ)</span>
+                                                <span>{selectedOpponent.display_name} thắng câu này (+{formatScore(score2 - score1)}đ)</span>
                                             </span>
                                         )}
                                     </div>
@@ -748,7 +749,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                                     score1
                                                 )}`}
                                             >
-                                                {Math.round(score1)}/100
+                                                {formatScore(score1)}/100
                                             </span>
                                         </div>
 
@@ -809,7 +810,7 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                                         score2
                                                     )}`}
                                                 >
-                                                    {Math.round(score2)}/100
+                                                    {formatScore(score2)}/100
                                                 </span>
                                             </div>
 

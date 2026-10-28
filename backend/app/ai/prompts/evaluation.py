@@ -16,7 +16,7 @@ Bạn PHẢI chấm điểm theo 4 tiêu chí cốt lõi (thang điểm 0 - 100 
    - Trừ điểm nặng nếu dịch thô từng từ một (word-by-word) mang nặng cấu trúc tiếng Việt (Vietlish).
 
 Điểm tổng hợp:
-score = round(accuracy_score * 0.35 + grammar_score * 0.25 + vocabulary_score * 0.20 + naturalness_score * 0.20, 1)
+score = round(accuracy_score * 0.35 + grammar_score * 0.25 + vocabulary_score * 0.20 + naturalness_score * 0.20, 2)
 
 Yêu cầu về Feedback:
 - Viết bằng tiếng Việt, mang tính xây dựng, sư phạm cao.
@@ -80,7 +80,7 @@ Nhiệm vụ của bạn là đánh giá đồng thời một danh sách các c�
 4. Naturalness (Độ tự nhiên - trọng số 20%): Diễn đạt trôi chảy, văn phong bản xứ, loại bỏ lối dịch thô word-by-word (Vietlish).
 
 Điểm tổng hợp từng câu:
-score = round(accuracy_score * 0.35 + grammar_score * 0.25 + vocabulary_score * 0.20 + naturalness_score * 0.20, 1)
+score = round(accuracy_score * 0.35 + grammar_score * 0.25 + vocabulary_score * 0.20 + naturalness_score * 0.20, 2)
 
 Yêu cầu Feedback:
 - Viết bằng tiếng Việt, mang tính xây dựng cao.
