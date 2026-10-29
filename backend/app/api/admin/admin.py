@@ -244,6 +244,46 @@ async def retry_pending_evaluations(
     }
 
 
+@admin_router.post("/rooms/{room_id}/retry-eval", response_model=dict)
+@admin_router.post("/battles/{room_id}/retry", response_model=dict)
+async def retry_single_room_evaluation(
+    room_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> dict[str, Any]:
+    """Re-evaluates a specific room currently in pending_evaluation or failed status."""
+    stmt = select(Room).where(Room.id == room_id)
+    res = await db.execute(stmt)
+    room = res.scalars().first()
+
+    if not room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy phòng thi đấu.",
+        )
+
+    try:
+        await BattleService.run_evaluation(db, room.id)
+        return {
+            "success": True,
+            "room_id": str(room.id),
+            "room_code": room.room_code,
+            "status": "finished",
+            "message": "Chấm bù phòng thành công.",
+        }
+    except Exception as e:
+        await db.rollback()
+        fresh_stmt = select(Room).where(Room.id == room_id)
+        fresh_room = (await db.execute(fresh_stmt)).scalars().first()
+        err_msg = fresh_room.evaluation_error if fresh_room and fresh_room.evaluation_error else str(e)
+        logger.error("Single room retry evaluation failed for %s: %s", room.room_code, e)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chấm bù thất bại: {err_msg}",
+        )
+
+
+
 @admin_router.get("/users", response_model=AdminUserListResponse)
 async def list_users(
     page: int = 1,

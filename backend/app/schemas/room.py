@@ -10,7 +10,7 @@ class CreateRoomRequest(BaseModel):
     difficulty: str | None = Field(default=None, description="Độ khó nếu random")
     sentence_count: int | None = Field(default=None, ge=3, le=20, description="Số câu mong muốn nếu random")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
-    max_players: int = Field(default=2, ge=2, le=10, description="Số người tối đa (chỉ Pro mới được > 2)")
+    max_players: int = Field(default=2, ge=2, le=4, description="Maximum participants allowed in room (2-4 players, > 2 requires PRO)")
     match_duration_minutes: int = Field(default=15, ge=5, le=60, description="Thời gian làm bài thi đấu cả trận (phút, 5-60)")
     is_ai_generated: bool = Field(default=False, description="Tự tạo đề thi bằng AI theo chủ đề")
 

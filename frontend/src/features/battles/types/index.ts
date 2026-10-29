@@ -14,6 +14,8 @@ export interface BattleExam {
     match_duration_minutes: number;
     started_at?: string | null;
     remaining_seconds?: number | null;
+    is_submitted?: boolean;
+    user_submissions?: Record<number, string>;
     sentences: ExamSentence[];
 }
 

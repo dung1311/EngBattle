@@ -1,6 +1,7 @@
 import asyncio
 import datetime
 import logging
+import traceback
 from typing import Any
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +52,7 @@ class BattleService:
             .options(
                 selectinload(Room.participants),
                 selectinload(Room.exam).selectinload(Exam.sentences),
+                selectinload(Room.submissions),
             )
         )
         res = await db.execute(stmt)
@@ -60,8 +62,8 @@ class BattleService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
 
         # Check user is participant
-        is_member = any(p.user_id == user.id for p in room.participants if p.status != "left")
-        if not is_member:
+        my_participant = next((p for p in room.participants if p.user_id == user.id and p.status != "left"), None)
+        if not my_participant:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Bạn không phải là thành viên của phòng đấu này.",
@@ -90,6 +92,18 @@ class BattleService:
             for s in room.exam.sentences
         ]
 
+        user_submissions = {
+            (s.sentence_index - 1): s.translated_text
+            for s in (room.submissions or [])
+            if s.user_id == user.id and s.sentence_index >= 1
+        }
+
+        is_submitted = (
+            my_participant.status == "submitted"
+            or room.status in ("evaluating", "finished")
+            or (len(user_submissions) >= len(sentences) and len(sentences) > 0)
+        )
+
         now = datetime.datetime.now(datetime.timezone.utc)
         remaining_seconds = None
         if room.started_at:
@@ -107,6 +121,8 @@ class BattleService:
             match_duration_minutes=room.match_duration_minutes,
             started_at=room.started_at,
             remaining_seconds=remaining_seconds,
+            is_submitted=is_submitted,
+            user_submissions=user_submissions,
             sentences=sentences,
         )
 
@@ -356,17 +372,17 @@ class BattleService:
                 await AISettingsService.sync_key_pool_from_db(db)
 
             if participants_to_evaluate:
-                eval_tasks = [
-                    AIEvaluationService.evaluate_player_submission(
-                        submissions=[s for s in full_room.submissions if s.user_id == p.user_id],
-                        sentences=exam_sentences,
-                        context_text=context_text,
-                    )
-                    for p in participants_to_evaluate
-                ]
-                eval_results = await asyncio.gather(*eval_tasks)
+                eval_results_map = await AIEvaluationService.evaluate_room_submission(
+                    participants=participants_to_evaluate,
+                    submissions=full_room.submissions,
+                    sentences=exam_sentences,
+                    context_text=context_text,
+                )
 
-                for p, eval_data in zip(participants_to_evaluate, eval_results):
+                for p in participants_to_evaluate:
+                    eval_data = eval_results_map.get(p.user_id)
+                    if not eval_data:
+                        continue
                     insert_stmt = (
                         pg_insert(BattleResult)
                         .values(
@@ -416,10 +432,11 @@ class BattleService:
         except Exception as e:
             await db.rollback()
             try:
+                err_traceback = traceback.format_exc()
                 stmt_fail = (
                     update(Room)
                     .where(Room.id == room_id)
-                    .values(status="pending_evaluation", evaluation_error=str(e)[:MAX_EVALUATION_ERROR_LENGTH])
+                    .values(status="pending_evaluation", evaluation_error=err_traceback)
                 )
                 await db.execute(stmt_fail)
                 await db.commit()

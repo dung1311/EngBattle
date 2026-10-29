@@ -262,7 +262,7 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
     }
 
     return (
-        <div className={`flex-1 w-full bg-brand-canvas py-6 sm:py-8 px-4 sm:px-6 lg:px-8 space-y-6 overflow-y-auto animate-fadeIn ${!isSidebarOpen ? "pl-14 sm:pl-16" : ""}`}>
+        <div className={`flex-1 w-full bg-brand-canvas px-4 sm:px-6 lg:px-8 pb-8 space-y-6 overflow-y-auto animate-fadeIn ${!isSidebarOpen ? "pt-14 sm:pt-16" : "pt-8"}`}>
             <div className="max-w-6xl mx-auto space-y-6">
                 {/* Header Row */}
                 <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs">

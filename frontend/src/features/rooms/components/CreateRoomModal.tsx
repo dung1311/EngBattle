@@ -179,7 +179,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
 
         const finalMaxPlayers = isPro
             ? typeof maxPlayers === "number"
-                ? Math.min(10, Math.max(2, maxPlayers))
+                ? Math.min(4, Math.max(2, maxPlayers))
                 : 2
             : 2;
 
@@ -657,7 +657,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             <div className="w-4 h-4 rounded-full bg-linear-to-r from-amber-400 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs border border-white/60">
                                                 <Crown className="w-2.5 h-2.5 fill-current" />
                                             </div>
-                                            <span>Tối đa 10 người</span>
+                                            <span>Tối đa 4 người</span>
                                         </span>
                                     </div>
                                     <div className="relative">
@@ -665,7 +665,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             id="max-players-input"
                                             type="number"
                                             min={2}
-                                            max={10}
+                                            max={4}
                                             value={isPro ? maxPlayers : 2}
                                             disabled={!isPro}
                                             onChange={(e) => {
@@ -682,8 +682,8 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                             onBlur={() => {
                                                 if (maxPlayers === "" || maxPlayers < 2) {
                                                     setMaxPlayers(2);
-                                                } else if (maxPlayers > 10) {
-                                                    setMaxPlayers(10);
+                                                } else if (maxPlayers > 4) {
+                                                    setMaxPlayers(4);
                                                 }
                                             }}
                                             className={`w-full h-10.5 px-3.5 pr-14 border rounded-xl text-[14px] font-semibold transition-all outline-none ${isPro
@@ -698,7 +698,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                     </div>
                                     {!isPro && (
                                         <p className="text-[11px] text-gray-400 mt-1">
-                                            Cố định 2 người 1 vs 1 (PRO tới 10 người).
+                                            Cố định 2 người 1 vs 1 (PRO chọn 2 đến 4 người).
                                         </p>
                                     )}
                                 </div>

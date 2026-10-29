@@ -82,6 +82,32 @@ export const adminApi = {
     },
 
     /**
+     * Retry evaluation for a single room.
+     */
+    async retrySingleRoomEvaluation(roomId: string): Promise<{
+        success: boolean;
+        room_id: string;
+        room_code: string;
+        status: string;
+        message: string;
+    }> {
+        const response = await apiClient.post<{
+            success: boolean;
+            room_id: string;
+            room_code: string;
+            status: string;
+            message: string;
+        }>(
+            `/v1/admin/rooms/${roomId}/retry-eval`,
+            null,
+            {
+                timeout: 120000,
+            }
+        );
+        return response.data;
+    },
+
+    /**
      * Get paginated and filtered list of users.
      */
     async getUsers(params?: {

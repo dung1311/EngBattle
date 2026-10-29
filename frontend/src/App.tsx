@@ -88,6 +88,7 @@ export default function App() {
 
     const handleBackFromAdmin = () => {
         setIsAdminView(false);
+        setMainNavTab("battle");
         window.history.pushState({}, "", "/");
     };
 
@@ -119,6 +120,7 @@ export default function App() {
     const handleLeaveRoom = (message?: string) => {
         sessionStorage.removeItem("active_room_code");
         setCurrentRoom(null);
+        setMainNavTab("battle");
         if (message) {
             setRoomAlertMessage(message);
         }
@@ -136,6 +138,7 @@ export default function App() {
         // 1. If currently in Admin view -> return to room list
         if (isAdminView) {
             setIsAdminView(false);
+            setMainNavTab("battle");
             return;
         }
 
@@ -154,7 +157,14 @@ export default function App() {
             }
         }
 
-        // 3. Already on RoomListPage -> smooth scroll to top
+        // 3. If currently viewing another tab like history -> switch to room list (battle)
+        if (mainNavTab !== "battle") {
+            setMainNavTab("battle");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            return;
+        }
+
+        // 4. Already on RoomListPage -> smooth scroll to top
         window.scrollTo({ top: 0, behavior: "smooth" });
     };
 

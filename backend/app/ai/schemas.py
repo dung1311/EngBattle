@@ -14,6 +14,22 @@ class SentenceEvaluationAIResponse(BaseModel):
     feedback: str = Field(..., description="Detailed constructive feedback in Vietnamese explaining strengths, errors, and fixes")
 
 
+class PlayerCoEvaluationAIItem(BaseModel):
+    """Evaluation output for a single player in comparative co-evaluation."""
+    user_id: str = Field(..., description="Identifier or user ID of the player")
+    ai_feedback_summary: str = Field(..., description="Overall pedagogical and comparative summary for this player")
+    strengths: list[str] = Field(default_factory=list, description="Key strengths demonstrated in the match")
+    areas_for_improvement: list[str] = Field(default_factory=list, description="Key areas to improve")
+    sentence_evaluations: list[SentenceEvaluationAIResponse] = Field(
+        default_factory=list, description="Sentence-level evaluations"
+    )
+
+
+class RoomCoEvaluationAIResponse(BaseModel):
+    """Top-level comparative co-evaluation output for all room participants."""
+    players: list[PlayerCoEvaluationAIItem] = Field(..., description="List of evaluated players")
+
+
 class GeneratedSentenceSchema(BaseModel):
     """Schema for each sentence extracted from the generated context story."""
     order_index: int = Field(..., description="0-based sequence index")

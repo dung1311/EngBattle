@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import String, Boolean, Integer, DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy import String, Boolean, Integer, DateTime, ForeignKey, UniqueConstraint, func, Text
 from typing import TYPE_CHECKING
 from .base import Base, TimestampMixin
 
@@ -95,7 +95,7 @@ class Room(Base, TimestampMixin):
     )
 
     evaluation_error: Mapped[str | None] = mapped_column(
-        String(500),
+        Text,
         nullable=True
     )
 

@@ -12,6 +12,8 @@ class BattleExamResponse(BaseModel):
     match_duration_minutes: int
     started_at: datetime.datetime | None = None
     remaining_seconds: int | None = None
+    is_submitted: bool = False
+    user_submissions: dict[int, str] = Field(default_factory=dict)
     sentences: list[ExamSentencePublic]
 
 class SubmitSentenceRequest(BaseModel):

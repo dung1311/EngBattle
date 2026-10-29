@@ -583,6 +583,105 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                 </div>
             </div>
 
+            {/* Section 2.5: Global AI Match Assessment & Feedback */}
+            <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200 shadow-2xs space-y-4">
+                <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+                    <Sparkles className="w-5 h-5 text-amber-500" />
+                    <div>
+                        <h3 className="text-base font-bold text-gray-900">
+                            Đánh Giá Toàn Cục & Nhận Định Từ AI
+                        </h3>
+                        <p className="text-xs text-gray-500">
+                            Phân tích chuyên sâu về phong cách diễn đạt, vốn từ và tương quan năng lực giữa các thí sinh
+                        </p>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {sortedPlayers.map((player) => {
+                        const isYou = player.user_id === currentUser.id;
+                        return (
+                            <div
+                                key={player.user_id}
+                                className={`p-4 sm:p-5 rounded-2xl border space-y-3 transition-all ${isYou
+                                    ? "bg-blue-50/40 border-blue-200 ring-1 ring-blue-100"
+                                    : "bg-gray-50/60 border-gray-200"
+                                    }`}
+                            >
+                                <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <img
+                                            src={getAvatarUrl(player)}
+                                            alt={player.display_name}
+                                            className="w-8 h-8 rounded-xl object-cover border border-gray-200 shadow-2xs"
+                                        />
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                                                    {player.display_name}
+                                                </span>
+                                                {isYou && (
+                                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-brand-blue text-white font-bold">
+                                                        Bạn
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="text-[11px] font-mono text-gray-500">
+                                                Hạng #{player.rank} • {formatScore(player.total_score)}đ
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {player.ai_feedback_summary && (
+                                    <p className="text-xs sm:text-[13px] leading-relaxed text-gray-700 bg-white p-3 rounded-xl border border-gray-100">
+                                        {player.ai_feedback_summary}
+                                    </p>
+                                )}
+
+                                {player.strengths && player.strengths.length > 0 && (
+                                    <div className="space-y-1">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">
+                                            Điểm mạnh nổi bật:
+                                        </span>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {player.strengths.map((s, sIdx) => (
+                                                <span
+                                                    key={sIdx}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200/80"
+                                                >
+                                                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                                    <span>{s}</span>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {player.areas_for_improvement && player.areas_for_improvement.length > 0 && (
+                                    <div className="space-y-1">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 block">
+                                            Cần cải thiện:
+                                        </span>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {player.areas_for_improvement.map((area, aIdx) => (
+                                                <span
+                                                    key={aIdx}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-medium border border-amber-200/80"
+                                                >
+                                                    <span>•</span>
+                                                    <span>{area}</span>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+
             {/* Section 3: Opponent Selector Chips (Shown whenever there are multiple opponents) */}
             {opponents.length > 1 && (
                 <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
@@ -670,13 +769,13 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                         {isP1Higher && (
                                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                                                 <Crown className="w-3 h-3 text-emerald-600" />
-                                                <span>Bạn thắng câu này (+{formatScore(score1 - score2)}đ)</span>
+                                                <span>Bạn thắng câu này</span>
                                             </span>
                                         )}
                                         {isP2Higher && selectedOpponent && (
                                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
                                                 <Crown className="w-3 h-3 text-amber-600" />
-                                                <span>{selectedOpponent.display_name} thắng câu này (+{formatScore(score2 - score1)}đ)</span>
+                                                <span>{selectedOpponent.display_name} thắng câu này</span>
                                             </span>
                                         )}
                                     </div>

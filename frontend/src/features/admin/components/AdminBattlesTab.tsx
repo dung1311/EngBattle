@@ -3,6 +3,7 @@ import { Users, Clock, AlertTriangle, RefreshCw, CheckCircle2, Filter } from "lu
 import { adminApi } from "../adminApi";
 import type { AdminRecentRoomItem } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { AdminRoomErrorModal } from "./AdminRoomErrorModal";
 
 interface AdminBattlesTabProps {
     initialRooms?: AdminRecentRoomItem[];
@@ -19,6 +20,7 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
     const [isLoading, setIsLoading] = useState(true);
     const [isRetrying, setIsRetrying] = useState(false);
     const [actionMsg, setActionMsg] = useState<string | null>(null);
+    const [selectedErrorRoom, setSelectedErrorRoom] = useState<AdminRecentRoomItem | null>(null);
 
     const limit = 15;
 
@@ -244,13 +246,16 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                                             </div>
                                         </td>
                                         <td className="py-3.5 px-6 text-right">
-                                            {room.evaluation_error ? (
-                                                <div
-                                                    className="inline-block max-w-50 truncate text-[11px] text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
-                                                    title={room.evaluation_error}
+                                            {room.evaluation_error || room.status === "pending_evaluation" ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedErrorRoom(room)}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs transition-all cursor-pointer group"
+                                                    title="Bấm để xem chi tiết lỗi và thử chấm lại"
                                                 >
-                                                    {room.evaluation_error}
-                                                </div>
+                                                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 group-hover:scale-110 transition-transform" />
+                                                    <span>Xem lỗi chi tiết</span>
+                                                </button>
                                             ) : (
                                                 <span className="text-gray-400 text-[11px]">--</span>
                                             )}
@@ -291,6 +296,19 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                     </div>
                 )}
             </div>
+
+            {/* Error Detail & Single Room Retry Modal */}
+            <AdminRoomErrorModal
+                isOpen={Boolean(selectedErrorRoom)}
+                room={selectedErrorRoom}
+                onClose={() => setSelectedErrorRoom(null)}
+                onRetrySuccess={() => {
+                    loadRooms();
+                    if (onRefreshParent) {
+                        onRefreshParent();
+                    }
+                }}
+            />
         </div>
     );
 };
