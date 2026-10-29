@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: engbattle_prod_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-engbattle}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-engbattle@123}
+      POSTGRES_DB: ${POSTGRES_DB:-engbattle}
+    volumes:
+      - engbattle_prod_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-engbattle} -d ${POSTGRES_DB:-engbattle}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - engbattle_prod_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: engbattle_prod_redis
+    restart: unless-stopped
+    volumes:
+      - engbattle_prod_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - engbattle_prod_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: engbattle_prod_backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      APP_ENVIRONMENT: PRODUCTION
+      DEBUG_MODE: "False"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - engbattle_prod_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    container_name: engbattle_prod_frontend
+    restart: "no"
+    volumes:
+      - ./frontend/dist:/dist_output
+    networks:
+      - engbattle_prod_network
+
+volumes:
+  engbattle_prod_postgres_data:
+  engbattle_prod_redis_data:
+
+networks:
+  engbattle_prod_network:
+    driver: bridge
+

@@ -13,14 +13,17 @@ Tài liệu hướng dẫn cấu hình và kích hoạt tên miền `engbattle.s
 
 *(Lưu ý: Nếu dùng Cloudflare, bạn có thể tạm thời tắt Proxy đám mây màu cam sang DNS-Only màu xám trong lần đầu cấp chứng chỉ Certbot).*
 
-### Bước 1.2: Build mã nguồn Frontend trên VPS
-Trước khi Nginx phục vụ web, build ứng dụng React Vite:
+### Bước 1.2: Khởi chạy Production bằng Docker Compose
+Khởi chạy toàn bộ Backend (Uvicorn 8080), PostgreSQL, Redis và tự động build xuất bản Frontend `dist` bằng Docker:
 ```bash
-cd /var/www/engbattle/frontend   # (hoặc đường dẫn thư mục frontend của bạn)
-npm install
-npm run build
+# 1. Chuẩn bị file môi trường
+cp .env.prod.example .env
+
+# 2. Khởi chạy cụm production
+docker compose -f docker-compose.prod.yml up -d --build
 ```
-Đảm bảo thư mục `/var/www/engbattle/frontend/dist` đã được tạo và chứa file `index.html` cùng thư mục `assets/`.
+Container `frontend` sẽ tự động build Vite React và đồng bộ toàn bộ file tĩnh vào `frontend/dist`.
+Container `backend` sẽ chờ PostgreSQL sẵn sàng, tự động chạy migration `alembic upgrade head`, và lắng nghe tại `127.0.0.1:8080` (sẵn sàng để Nginx VPS reverse proxy).
 
 ---
 
