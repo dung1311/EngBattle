@@ -2,11 +2,15 @@ import asyncio
 import datetime
 import logging
 from typing import Any
+import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, exists, not_
+from sqlalchemy import select, func, exists, not_, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import selectinload, aliased
 from fastapi import HTTPException, status
 
+from app.core.database import AsyncSessionLocal
+from app.core.redis import get_redis
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
 from app.models.battle import BattleSubmission, BattleResult
@@ -216,11 +220,8 @@ class BattleService:
                     p.status = "submitted"
                     p.submitted_at = now
             await db.commit()
-            # Trigger AI evaluation
-            try:
-                await BattleService.run_evaluation(db, room)
-            except Exception as e:
-                logger.warning("AI evaluation failed during submit_sentence; room is in %s: %s", room.status, e)
+            room_id = room.id
+            asyncio.create_task(BattleService.run_evaluation_background(room_id))
 
         return {
             "success": True,
@@ -265,10 +266,8 @@ class BattleService:
                         p.status = "submitted"
                         p.submitted_at = now
                 await db.commit()
-                try:
-                    await BattleService.run_evaluation(db, room)
-                except Exception as e:
-                    logger.warning("AI evaluation failed during get_progress timeout; room is in %s: %s", room.status, e)
+                room_id = room.id
+                asyncio.create_task(BattleService.run_evaluation_background(room_id))
 
         progress_items = []
         for p in room.participants:
@@ -296,42 +295,67 @@ class BattleService:
         )
 
     @staticmethod
-    async def run_evaluation(db: AsyncSession, room: Room) -> None:
+    async def run_evaluation_background(room_id: uuid.UUID) -> None:
+        """Executes AI evaluation in a decoupled background task with an isolated database session."""
+        async with AsyncSessionLocal() as session:
+            try:
+                await BattleService.run_evaluation(session, room_id)
+            except Exception as e:
+                logger.error("Background evaluation failed for room %s: %s", room_id, e)
+
+    @staticmethod
+    async def run_evaluation(db: AsyncSession, room_or_id: Room | uuid.UUID) -> None:
         """Runs the 4-criteria AI evaluation for active participants in the finished room."""
-        # Refresh with submissions and sentences
-        stmt = (
-            select(Room)
-            .where(Room.id == room.id)
-            .options(
-                selectinload(Room.participants).selectinload(RoomParticipant.user),
-                selectinload(Room.exam).selectinload(Exam.sentences),
-                selectinload(Room.submissions),
-                selectinload(Room.results),
-            )
-        )
-        res = await db.execute(stmt)
-        full_room = res.scalars().first()
-        if not full_room or not full_room.exam:
+        room_id = room_or_id.id if isinstance(room_or_id, Room) else room_or_id
+
+        # Acquire distributed lock to ensure single evaluation execution per room
+        lock_acquired = False
+        redis = None
+        lock_key = f"lock:battle_eval:{room_id}"
+        try:
+            redis = await get_redis()
+            lock_acquired = bool(await redis.set(lock_key, "1", nx=True, ex=180))
+        except Exception as lock_err:
+            logger.warning("Could not acquire Redis lock for room %s: %s", room_id, lock_err)
+            lock_acquired = True
+
+        if not lock_acquired:
+            logger.info("Evaluation for room %s is already running in another process.", room_id)
             return
 
-        exam_sentences = full_room.exam.sentences
-        context_text = full_room.exam.context_text or ""
-        active_participants = [p for p in full_room.participants if p.status in ("submitted", "in_battle")]
+        try:
+            # Query room with participants, exam, sentences, and submissions
+            stmt = (
+                select(Room)
+                .where(Room.id == room_id)
+                .options(
+                    selectinload(Room.participants).selectinload(RoomParticipant.user),
+                    selectinload(Room.exam).selectinload(Exam.sentences),
+                    selectinload(Room.submissions),
+                )
+            )
+            res = await db.execute(stmt)
+            full_room = res.scalars().first()
+            if not full_room or not full_room.exam:
+                return
 
-        # Determine participants who have not been evaluated yet to ensure each player is evaluated only once
-        existing_result_user_ids = {r.user_id for r in full_room.results}
-        participants_to_evaluate = [
-            p for p in active_participants if p.user_id not in existing_result_user_ids
-        ]
+            exam_sentences = full_room.exam.sentences
+            context_text = full_room.exam.context_text or ""
+            active_participants = [p for p in full_room.participants if p.status in ("submitted", "in_battle")]
 
-        # Sync key pool if currently empty
-        if gemini_key_pool.key_count == 0:
-            await AISettingsService.sync_key_pool_from_db(db)
+            # Query existing results directly from database to avoid identity map cache stale data
+            stmt_existing = select(BattleResult.user_id).where(BattleResult.room_id == room_id)
+            existing_result_user_ids = set((await db.execute(stmt_existing)).scalars().all())
 
-        all_results = list(full_room.results)
-        if participants_to_evaluate:
-            try:
-                # Concurrently evaluate each active participant's submission batch only if not already evaluated
+            participants_to_evaluate = [
+                p for p in active_participants if p.user_id not in existing_result_user_ids
+            ]
+
+            # Sync key pool if currently empty
+            if gemini_key_pool.key_count == 0:
+                await AISettingsService.sync_key_pool_from_db(db)
+
+            if participants_to_evaluate:
                 eval_tasks = [
                     AIEvaluationService.evaluate_player_submission(
                         submissions=[s for s in full_room.submissions if s.user_id == p.user_id],
@@ -343,38 +367,72 @@ class BattleService:
                 eval_results = await asyncio.gather(*eval_tasks)
 
                 for p, eval_data in zip(participants_to_evaluate, eval_results):
-                    res_obj = BattleResult(
-                        room_id=full_room.id,
-                        user_id=p.user_id,
-                        total_score=eval_data["total_score"],
-                        accuracy_score=eval_data["accuracy_score"],
-                        grammar_score=eval_data["grammar_score"],
-                        vocabulary_score=eval_data["vocabulary_score"],
-                        naturalness_score=eval_data["naturalness_score"],
-                        ai_feedback=eval_data["ai_feedback"],
-                        sentence_evaluations=eval_data["sentence_evaluations"],
+                    insert_stmt = (
+                        pg_insert(BattleResult)
+                        .values(
+                            room_id=full_room.id,
+                            user_id=p.user_id,
+                            total_score=eval_data["total_score"],
+                            accuracy_score=eval_data["accuracy_score"],
+                            grammar_score=eval_data["grammar_score"],
+                            vocabulary_score=eval_data["vocabulary_score"],
+                            naturalness_score=eval_data["naturalness_score"],
+                            ai_feedback=eval_data["ai_feedback"],
+                            sentence_evaluations=eval_data["sentence_evaluations"],
+                        )
+                        .on_conflict_do_update(
+                            constraint="uq_room_user_result",
+                            set_={
+                                "total_score": eval_data["total_score"],
+                                "accuracy_score": eval_data["accuracy_score"],
+                                "grammar_score": eval_data["grammar_score"],
+                                "vocabulary_score": eval_data["vocabulary_score"],
+                                "naturalness_score": eval_data["naturalness_score"],
+                                "ai_feedback": eval_data["ai_feedback"],
+                                "sentence_evaluations": eval_data["sentence_evaluations"],
+                            },
+                        )
                     )
-                    db.add(res_obj)
-                    all_results.append(res_obj)
+                    await db.execute(insert_stmt)
+                await db.flush()
 
-            except Exception as e:
-                # Overloaded or no key: Set pending_evaluation, record internal error
-                full_room.status = "pending_evaluation"
-                full_room.evaluation_error = str(e)[:MAX_EVALUATION_ERROR_LENGTH]
+            # Retrieve all evaluated results and update competition ranks
+            stmt_all_results = (
+                select(BattleResult)
+                .where(BattleResult.room_id == room_id)
+                .order_by(BattleResult.total_score.desc())
+            )
+            all_results = (await db.execute(stmt_all_results)).scalars().all()
+            current_rank = 1
+            for idx, r in enumerate(all_results):
+                if idx > 0 and r.total_score < all_results[idx - 1].total_score:
+                    current_rank = idx + 1
+                r.rank = current_rank
+
+            full_room.status = "finished"
+            full_room.evaluation_error = None
+            await db.commit()
+
+        except Exception as e:
+            await db.rollback()
+            try:
+                stmt_fail = (
+                    update(Room)
+                    .where(Room.id == room_id)
+                    .values(status="pending_evaluation", evaluation_error=str(e)[:MAX_EVALUATION_ERROR_LENGTH])
+                )
+                await db.execute(stmt_fail)
                 await db.commit()
-                raise e
+            except Exception:
+                await db.rollback()
+            raise e
 
-        # Sort and assign ranks using competition ranking
-        all_results.sort(key=lambda r: r.total_score, reverse=True)
-        current_rank = 1
-        for idx, r in enumerate(all_results):
-            if idx > 0 and r.total_score < all_results[idx - 1].total_score:
-                current_rank = idx + 1
-            r.rank = current_rank
-
-        full_room.status = "finished"
-        full_room.evaluation_error = None
-        await db.commit()
+        finally:
+            if redis and lock_acquired:
+                try:
+                    await redis.delete(lock_key)
+                except Exception:
+                    pass
 
     @staticmethod
     async def get_results(
@@ -399,27 +457,35 @@ class BattleService:
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
 
-        # If evaluating or pending_evaluation and results not generated yet, attempt evaluation
-        if room.status in ("evaluating", "pending_evaluation") or (room.status == "finished" and not room.results):
-            try:
-                await BattleService.run_evaluation(db, room)
-                # Re-fetch
-                res = await db.execute(stmt.execution_options(populate_existing=True))
-                room = res.scalars().first()
-            except Exception:
-                if room and room.status == "pending_evaluation":
-                    raise HTTPException(
-                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                        detail="Hệ thống AI hiện đang quá tải. Bài làm của bạn đã được ghi nhận an toàn và sẽ được tự động chấm điểm ngay khi hệ thống ổn định.",
-                    )
+        # If evaluating, return response with evaluating status so frontend polls smoothly
+        if room.status == "evaluating":
+            return BattleResultResponse(
+                room_code=room.room_code,
+                room_name=room.name,
+                status="evaluating",
+                winner_name=None,
+                is_tie=False,
+                context_text=room.exam.context_text if room.exam else None,
+                results=[],
+                evaluated_at=None,
+            )
 
-        if not room:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
+        if room.status == "pending_evaluation":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Hệ thống AI hiện đang quá tải. Bài làm của bạn đã được ghi nhận an toàn và sẽ được tự động chấm điểm ngay khi hệ thống ổn định.",
+            )
 
         if room.status == "waiting":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Trận đấu chưa bắt đầu, chưa có kết quả.",
+            )
+
+        if room.status == "finished" and not room.results:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Đang xử lý kết quả thi đấu. Vui lòng tải lại trang sau giây lát.",
             )
 
         results_by_score = sorted(room.results, key=lambda r: r.total_score, reverse=True)

@@ -227,11 +227,14 @@ async def retry_pending_evaluations(
     failed_count = 0
 
     for room in pending_rooms:
+        target_room_id = room.id
+        target_room_code = room.room_code
         try:
-            await BattleService.run_evaluation(db, room)
+            await BattleService.run_evaluation(db, target_room_id)
             success_count += 1
         except Exception as e:
-            logger.warning("Retry evaluation for room %s failed: %s", room.room_code, e)
+            await db.rollback()
+            logger.warning("Retry evaluation for room %s failed: %s", target_room_code, e)
             failed_count += 1
 
     return {
