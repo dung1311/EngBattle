@@ -285,6 +285,24 @@ class BattleService:
                 room_id = room.id
                 asyncio.create_task(BattleService.run_evaluation_background(room_id))
 
+        # Auto-recover rooms stuck in evaluating state for over 3 minutes
+        EVALUATING_STUCK_THRESHOLD_SECONDS = 180
+        if room.status == "evaluating" and room.finished_at:
+            stuck_seconds = (now - room.finished_at).total_seconds()
+            if stuck_seconds > EVALUATING_STUCK_THRESHOLD_SECONDS:
+                logger.warning(
+                    "Room %s stuck in evaluating for %.0fs, triggering auto-recovery.",
+                    room.room_code,
+                    stuck_seconds,
+                )
+                try:
+                    redis = await get_redis()
+                    await redis.delete(f"lock:battle_eval:{room.id}")
+                except Exception:
+                    pass
+                room_id = room.id
+                asyncio.create_task(BattleService.run_evaluation_background(room_id))
+
         progress_items = []
         for p in room.participants:
             if p.status == "left":

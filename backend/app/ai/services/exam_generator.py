@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.models.exam import Exam, ExamSentence
 from ..client import gemini_client
 from ..prompts.exam_generation import SYSTEM_EXAM_GEN_INSTRUCTION, build_exam_generation_prompt
-from ..schemas import ExamGenerationAIResponse
+from ..schemas import ExamGenerationAIResponse, EXAM_GENERATION_RESPONSE_SCHEMA
 
 logger = logging.getLogger("engbattle.ai.exam_generator")
 
@@ -38,6 +38,7 @@ class AIExamGeneratorService:
             system_instruction=SYSTEM_EXAM_GEN_INSTRUCTION,
             model=model,
             temperature=temperature,
+            response_schema=EXAM_GENERATION_RESPONSE_SCHEMA,
         )
 
         return ExamGenerationAIResponse.model_validate(data)

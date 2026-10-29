@@ -1,3 +1,4 @@
+import asyncio
 import re
 import uuid
 import logging
@@ -13,7 +14,12 @@ from ..prompts.evaluation import (
     build_batch_evaluation_prompt,
     build_co_evaluation_prompt,
 )
-from ..schemas import SentenceEvaluationAIResponse
+from ..schemas import (
+    SentenceEvaluationAIResponse,
+    CO_EVALUATION_RESPONSE_SCHEMA,
+    SENTENCE_EVALUATION_RESPONSE_SCHEMA,
+    BATCH_EVALUATION_RESPONSE_SCHEMA,
+)
 
 logger = logging.getLogger("engbattle.ai.evaluator")
 
@@ -105,6 +111,7 @@ class AIEvaluationService:
             system_instruction=SYSTEM_EVALUATION_INSTRUCTION,
             model=model,
             temperature=temperature,
+            response_schema=SENTENCE_EVALUATION_RESPONSE_SCHEMA,
         )
 
         return SentenceEvaluationAIResponse.model_validate(data)
@@ -210,6 +217,7 @@ class AIEvaluationService:
                     system_instruction=SYSTEM_BATCH_EVALUATION_INSTRUCTION,
                     model=model,
                     temperature=temperature,
+                    response_schema=BATCH_EVALUATION_RESPONSE_SCHEMA,
                 )
 
                 # Normalize response into list of items
@@ -480,6 +488,7 @@ class AIEvaluationService:
                     system_instruction=SYSTEM_CO_EVALUATION_INSTRUCTION,
                     model=model,
                     temperature=temperature,
+                    response_schema=CO_EVALUATION_RESPONSE_SCHEMA,
                 )
 
                 # Normalize JSON response format
@@ -495,13 +504,24 @@ class AIEvaluationService:
                 elif isinstance(raw_response, list):
                     players_list = raw_response
 
-                # Map AI evaluation results to corresponding participants
+                # Map AI evaluation results to corresponding participants defensively
                 for p_dict in players_list:
-                    resp_uid = str(p_dict.get("user_id", "")).strip()
+                    resp_uid = str(p_dict.get("user_id", "")).strip().lower()
                     matched_p = next(
-                        (p for p in participants if str(p.user_id) == resp_uid),
+                        (p for p in participants if str(p.user_id).lower() == resp_uid or str(p.user_id).lower() in resp_uid or resp_uid in str(p.user_id).lower()),
                         None,
                     )
+                    if not matched_p:
+                        for p in participants:
+                            d_name = getattr(getattr(p, "user", None), "display_name", "") or ""
+                            email = getattr(getattr(p, "user", None), "email", "") or ""
+                            if d_name and (d_name.lower() in resp_uid or resp_uid in d_name.lower()):
+                                matched_p = p
+                                break
+                            if email and (email.lower() in resp_uid or resp_uid in email.lower()):
+                                matched_p = p
+                                break
+
                     if not matched_p and len(participants) == 1:
                         matched_p = participants[0]
 
@@ -517,8 +537,20 @@ class AIEvaluationService:
 
                     sent_evals = p_dict.get("sentence_evaluations", [])
                     for s_item in sent_evals:
-                        s_idx = s_item.get("sentence_index")
+                        raw_idx = s_item.get("sentence_index")
+                        try:
+                            s_idx = int(raw_idx)
+                        except (ValueError, TypeError):
+                            continue
+
+                        # Check 1-based order_index match first
                         target_sent = next((s for s in sentences if s.order_index == s_idx), None)
+                        # Fallback for 0-based index from AI
+                        if not target_sent:
+                            target_sent = next((s for s in sentences if s.order_index == s_idx + 1), None)
+                            if target_sent:
+                                s_idx = target_sent.order_index
+
                         if target_sent and s_idx not in player_eval_map[matched_uid]:
                             sub = sub_map.get((matched_uid, s_idx))
                             raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
@@ -541,20 +573,22 @@ class AIEvaluationService:
                 logger.error("Comparative Co-Evaluation AI call failed: %s", ai_err)
                 raise ai_err
 
-        # 3. Verify completeness and backfill any omitted sentences per participant
+        # 3. Verify completeness and backfill any omitted sentences concurrently
+        missing_tasks = []
+        missing_keys = []
         for p in participants:
             u_id = p.user_id
             for sent in sentences:
                 s_idx = sent.order_index
                 if s_idx not in player_eval_map[u_id]:
                     logger.warning(
-                        "Sentence #%d for user %s missing from co-eval response; evaluating individually.",
+                        "Sentence #%d for user %s missing from co-eval response; evaluating concurrently.",
                         s_idx,
                         u_id,
                     )
                     sub = sub_map.get((u_id, s_idx))
                     raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
-                    single_res = await cls.evaluate_sentence(
+                    task = cls.evaluate_sentence(
                         content_vi=sent.content_vi,
                         user_text=raw_user_text,
                         context_text=context_text,
@@ -563,19 +597,28 @@ class AIEvaluationService:
                         model=model,
                         temperature=temperature,
                     )
-                    player_eval_map[u_id][s_idx] = {
-                        "sentence_index": s_idx,
-                        "content_vi": sent.content_vi,
-                        "user_translation": raw_user_text,
-                        "reference_translation": single_res.ai_suggestion,
-                        "ai_suggestion": single_res.ai_suggestion,
-                        "score": single_res.score,
-                        "accuracy_score": single_res.accuracy_score,
-                        "grammar_score": single_res.grammar_score,
-                        "vocabulary_score": single_res.vocabulary_score,
-                        "naturalness_score": single_res.naturalness_score,
-                        "feedback": single_res.feedback,
-                    }
+                    missing_tasks.append(task)
+                    missing_keys.append((u_id, s_idx, sent, raw_user_text))
+
+        if missing_tasks:
+            backfill_results = await asyncio.gather(*missing_tasks, return_exceptions=True)
+            for (u_id, s_idx, sent, raw_user_text), res in zip(missing_keys, backfill_results):
+                if isinstance(res, Exception):
+                    logger.error("Backfill evaluation failed for user %s sentence %d: %s", u_id, s_idx, res)
+                    raise res
+                player_eval_map[u_id][s_idx] = {
+                    "sentence_index": s_idx,
+                    "content_vi": sent.content_vi,
+                    "user_translation": raw_user_text,
+                    "reference_translation": res.ai_suggestion,
+                    "ai_suggestion": res.ai_suggestion,
+                    "score": res.score,
+                    "accuracy_score": res.accuracy_score,
+                    "grammar_score": res.grammar_score,
+                    "vocabulary_score": res.vocabulary_score,
+                    "naturalness_score": res.naturalness_score,
+                    "feedback": res.feedback,
+                }
 
         # 4. Calculate weighted scores and assemble final payload for each participant
         results: dict[Any, dict[str, Any]] = {}

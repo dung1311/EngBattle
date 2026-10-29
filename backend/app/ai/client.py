@@ -82,9 +82,11 @@ class GeminiClient:
         model: Optional[str] = None,
         temperature: float = 0.2,
         max_retries: Optional[int] = None,
+        response_schema: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """
-        Generates content from Google Gemini API with responseMimeType="application/json".
+        Generates structured content from Google Gemini API with responseMimeType="application/json".
+        Enforces schema adherence via responseSchema when provided.
         Automatically rotates keys if 429 RateLimit/ResourceExhausted occurs.
         """
         active_model = model or self.default_model
@@ -107,6 +109,13 @@ class GeminiClient:
 
             url = f"{GEMINI_API_BASE_URL}/{active_model}:generateContent?key={api_key}"
 
+            generation_config: dict[str, Any] = {
+                "responseMimeType": "application/json",
+                "temperature": temperature,
+            }
+            if response_schema:
+                generation_config["responseSchema"] = response_schema
+
             payload: dict[str, Any] = {
                 "contents": [
                     {
@@ -115,10 +124,7 @@ class GeminiClient:
                         ]
                     }
                 ],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "temperature": temperature,
-                },
+                "generationConfig": generation_config,
             }
 
             if system_instruction:

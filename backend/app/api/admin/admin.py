@@ -4,10 +4,11 @@ from datetime import datetime, timezone, timedelta
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.redis import get_redis
 from app.core.permissions import require_admin
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
@@ -210,10 +211,22 @@ async def retry_pending_evaluations(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
-    """Scans and re-evaluates all rooms currently in pending_evaluation status."""
+    """Scans and re-evaluates rooms in pending_evaluation or stuck evaluating status."""
+    now = datetime.now(timezone.utc)
+    stuck_threshold = now - timedelta(minutes=3)
+
     stmt = (
         select(Room)
-        .where(Room.status == "pending_evaluation")
+        .where(
+            or_(
+                Room.status == "pending_evaluation",
+                and_(
+                    Room.status == "evaluating",
+                    Room.finished_at.is_not(None),
+                    Room.finished_at < stuck_threshold,
+                ),
+            )
+        )
         .options(
             selectinload(Room.participants),
             selectinload(Room.submissions),
@@ -230,6 +243,11 @@ async def retry_pending_evaluations(
         target_room_id = room.id
         target_room_code = room.room_code
         try:
+            try:
+                redis = await get_redis()
+                await redis.delete(f"lock:battle_eval:{target_room_id}")
+            except Exception:
+                pass
             await BattleService.run_evaluation(db, target_room_id)
             success_count += 1
         except Exception as e:
@@ -263,6 +281,11 @@ async def retry_single_room_evaluation(
         )
 
     try:
+        try:
+            redis = await get_redis()
+            await redis.delete(f"lock:battle_eval:{room.id}")
+        except Exception:
+            pass
         await BattleService.run_evaluation(db, room.id)
         return {
             "success": True,

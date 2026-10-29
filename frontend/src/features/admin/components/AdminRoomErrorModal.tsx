@@ -37,7 +37,11 @@ export const AdminRoomErrorModal: React.FC<AdminRoomErrorModalProps> = ({
 
     if (!isOpen || !room) return null;
 
-    const errorContent = room.evaluation_error || "Không tìm thấy nội dung lỗi chi tiết.";
+    const errorContent =
+        room.evaluation_error ||
+        (room.status === "evaluating"
+            ? "Phòng đang ở trạng thái 'evaluating' (Đang chấm AI). Nếu tiến trình chấm bị gián đoạn do khởi động lại server hoặc lỗi mạng, bạn có thể bấm 'Thử chấm điểm lại' bên dưới để giải phóng lock và tiến hành chấm điểm ngay."
+            : "Không tìm thấy nội dung lỗi chi tiết.");
 
     const handleCopy = async () => {
         try {

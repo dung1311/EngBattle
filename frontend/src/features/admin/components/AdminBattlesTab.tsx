@@ -256,6 +256,16 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                                                     <AlertTriangle className="w-3.5 h-3.5 text-rose-600 group-hover:scale-110 transition-transform" />
                                                     <span>Xem lỗi chi tiết</span>
                                                 </button>
+                                            ) : room.status === "evaluating" ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedErrorRoom(room)}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 shadow-2xs transition-all cursor-pointer group"
+                                                    title="Bấm để kích hoạt chấm lại nếu phòng bị kẹt"
+                                                >
+                                                    <RefreshCw className="w-3.5 h-3.5 text-indigo-600 group-hover:rotate-180 transition-transform" />
+                                                    <span>Khôi phục / Chấm lại</span>
+                                                </button>
                                             ) : (
                                                 <span className="text-gray-400 text-[11px]">--</span>
                                             )}

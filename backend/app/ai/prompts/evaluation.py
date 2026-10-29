@@ -168,13 +168,13 @@ BẮT BUỘC trả về định dạng JSON thuần túy (không kèm markdown `
 {
   "players": [
     {
-      "user_id": "string",
+      "user_id": "chuỗi_ID_của_thí_sinh_được_cung_cấp",
       "ai_feedback_summary": "Tổng quan nhận xét bài thi và nhận định tương quan đối đầu toàn trận bằng tiếng Việt.",
       "strengths": ["Điểm mạnh 1", "Điểm mạnh 2"],
       "areas_for_improvement": ["Điểm cần cải thiện 1", "Điểm cần cải thiện 2"],
       "sentence_evaluations": [
         {
-          "sentence_index": 0,
+          "sentence_index": 1,
           "score": 85.5,
           "accuracy_score": 90.0,
           "grammar_score": 85.0,

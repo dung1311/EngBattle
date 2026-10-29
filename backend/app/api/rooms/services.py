@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 import secrets
 import datetime
@@ -90,20 +91,58 @@ class RoomService:
             await db.delete(r)
             cancelled_count += 1
 
-        # Update abandoned in_progress rooms
-        in_progress_stmt = select(Room).where(
-            Room.status == "in_progress",
-            Room.started_at.is_not(None),
+        # Handle timed-out in_progress rooms and recover stuck rooms
+        from app.api.battles.services import BattleService
+
+        in_progress_stmt = (
+            select(Room)
+            .where(
+                Room.status == "in_progress",
+                Room.started_at.is_not(None),
+            )
+            .options(
+                selectinload(Room.participants),
+                selectinload(Room.submissions),
+            )
         )
         in_progress_res = await db.execute(in_progress_stmt)
         active_rooms = in_progress_res.scalars().all()
 
         for r in active_rooms:
             if r.started_at:
-                max_seconds = (r.match_duration_minutes * 60) + 300
-                if (now - r.started_at).total_seconds() > max_seconds:
-                    r.status = "cancelled"
-                    cancelled_count += 1
+                match_seconds = r.match_duration_minutes * 60
+                elapsed = (now - r.started_at).total_seconds()
+                if elapsed >= match_seconds:
+                    has_submissions = len(r.submissions or []) > 0 or any(
+                        p.status == "submitted" for p in (r.participants or [])
+                    )
+                    if has_submissions:
+                        r.status = "evaluating"
+                        r.finished_at = now
+                        for p in r.participants:
+                            if p.status in ("in_battle", "joined", "ready"):
+                                p.status = "submitted"
+                                p.submitted_at = now
+                        cancelled_count += 1
+                        asyncio.create_task(BattleService.run_evaluation_background(r.id))
+                    elif elapsed > match_seconds + 300:
+                        r.status = "cancelled"
+                        cancelled_count += 1
+
+        # Recover stuck evaluating rooms
+        evaluating_stmt = select(Room).where(
+            Room.status == "evaluating",
+            Room.finished_at.is_not(None),
+        )
+        evaluating_res = await db.execute(evaluating_stmt)
+        for r in evaluating_res.scalars().all():
+            if (now - r.finished_at).total_seconds() > 180:
+                try:
+                    redis = await get_redis()
+                    await redis.delete(f"lock:battle_eval:{r.id}")
+                except Exception:
+                    pass
+                asyncio.create_task(BattleService.run_evaluation_background(r.id))
 
         if cancelled_count > 0:
             await db.commit()
@@ -504,7 +543,9 @@ class RoomService:
         user: User,
         room_code: str,
     ) -> dict[str, str | bool]:
-        """Process user exit from room."""
+        """Process user exit from room. Triggers evaluation when all remaining players have submitted."""
+        from app.api.battles.services import BattleService
+
         code = room_code.strip().upper()
         room = await RoomService.get_room_by_code(db, code)
 
@@ -512,11 +553,33 @@ class RoomService:
         if not participant:
             return {"success": True, "message": "Bạn không ở trong phòng này."}
 
+        now = datetime.datetime.now(datetime.timezone.utc)
+
         # Handle host departure
         if room.host_id == user.id:
-            # Delete room if match never started
+            room_was_deleted = False
+
             if room.started_at is None:
                 await db.delete(room)
+                await db.commit()
+                room_was_deleted = True
+            elif room.status == "in_progress":
+                participant.status = "submitted"
+                participant.submitted_at = now
+
+                other_active = [p for p in room.participants if p.user_id != user.id and p.status in ("in_battle", "submitted")]
+                for p in other_active:
+                    if p.status == "in_battle":
+                        p.status = "submitted"
+                        p.submitted_at = now
+
+                room.status = "evaluating"
+                room.finished_at = now
+                await db.commit()
+                room_id = room.id
+                asyncio.create_task(BattleService.run_evaluation_background(room_id))
+            elif room.status in ("evaluating", "pending_evaluation", "finished"):
+                participant.status = "left"
                 await db.commit()
             else:
                 room.status = "cancelled"
@@ -534,23 +597,45 @@ class RoomService:
 
             return {
                 "success": True,
-                "room_cancelled": True,
-                "message": "Chủ phòng đã rời phòng. Phòng đấu đã bị hủy bỏ.",
+                "room_cancelled": room_was_deleted or (not room_was_deleted and room.status == "cancelled"),
+                "message": "Chủ phòng đã rời phòng. Phòng đấu đã bị hủy bỏ." if room_was_deleted else "Chủ phòng đã rời trận đấu.",
             }
 
         # Normal player leaves
-        participant.status = "left"
-        participant.is_ready = False
+        remaining_with_submitted = [
+            p for p in room.participants
+            if p.status in ("joined", "ready", "in_battle", "submitted") and p.user_id != user.id
+        ]
 
-        # If all participants have left, cancel or delete room
-        remaining = [p for p in room.participants if p.status in ("joined", "ready", "in_battle") and p.user_id != user.id]
-        if len(remaining) == 0:
-            if room.started_at is None:
-                await db.delete(room)
+        if room.status == "in_progress" and len(remaining_with_submitted) > 0:
+            participant.status = "submitted"
+            participant.submitted_at = now
+
+            all_now_submitted = all(
+                p.status == "submitted" for p in remaining_with_submitted
+            )
+            if all_now_submitted:
+                room.status = "evaluating"
+                room.finished_at = now
+                await db.commit()
+                room_id = room.id
+                asyncio.create_task(BattleService.run_evaluation_background(room_id))
             else:
-                room.status = "cancelled"
+                await db.commit()
+        else:
+            participant.status = "left"
+            participant.is_ready = False
 
-        await db.commit()
+            remaining_active = [
+                p for p in room.participants
+                if p.status in ("joined", "ready", "in_battle", "submitted") and p.user_id != user.id
+            ]
+            if len(remaining_active) == 0:
+                if room.started_at is None:
+                    await db.delete(room)
+                else:
+                    room.status = "cancelled"
+            await db.commit()
 
         try:
             redis = await get_redis()
@@ -560,7 +645,7 @@ class RoomService:
 
         return {
             "success": True,
-            "room_cancelled": len(remaining) == 0,
+            "room_cancelled": False,
             "message": "Bạn đã rời khỏi phòng đấu.",
         }
 
