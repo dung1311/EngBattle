@@ -468,6 +468,22 @@ export const BattlePage: React.FC<BattlePageProps> = ({
     );
     const isUrgentTime = timeRemaining <= URGENT_TIME_SECONDS;
 
+    // Check whether all participants have finished submission or evaluation is ongoing
+    const isAllSubmitted = Boolean(
+        progress?.status === "evaluating" ||
+        room.status === "evaluating" ||
+        (progress?.participants &&
+            progress.participants.length > 0 &&
+            progress.participants.every((p) => p.is_completed || p.status === "submitted")) ||
+        (room.participants &&
+            room.participants.length > 0 &&
+            room.participants.every(
+                (p) =>
+                    p.status === "submitted" ||
+                    (p.current_sentence_index != null && room.sentence_count != null && p.current_sentence_index >= room.sentence_count)
+            ))
+    );
+
     // Loading screen while fetching initial exam
     if (isLoadingExam) {
         return (
@@ -762,22 +778,28 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                     Bạn đã nộp bài thi!
                                 </h3>
 
-                                {/* Room Remaining Countdown Badge */}
-                                <div className="flex items-center justify-center gap-2 pt-1">
-                                    <span
-                                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-mono font-bold border transition-colors shadow-2xs ${isUrgentTime
-                                            ? "bg-red-50 text-red-600 border-red-300 animate-pulse"
-                                            : "bg-amber-50 text-amber-900 border-amber-200"
-                                            }`}
-                                    >
-                                        <Clock className="w-4 h-4 text-amber-600" />
-                                        <span>Thời gian phòng thi còn lại: {formatTime(timeRemaining)}</span>
-                                    </span>
-                                </div>
+                                {/* Room Remaining Countdown Badge (shown while waiting for opponents) */}
+                                {!isAllSubmitted && (
+                                    <div className="flex items-center justify-center gap-2 pt-1">
+                                        <span
+                                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-mono font-bold border transition-colors shadow-2xs ${isUrgentTime
+                                                ? "bg-red-50 text-red-600 border-red-300 animate-pulse"
+                                                : "bg-amber-50 text-amber-900 border-amber-200"
+                                                }`}
+                                        >
+                                            <Clock className="w-4 h-4 text-amber-600" />
+                                            <span>Thời gian phòng thi còn lại: {formatTime(timeRemaining)}</span>
+                                        </span>
+                                    </div>
+                                )}
 
                                 <div className="inline-flex items-center gap-2 text-[13px] text-brand-blue font-semibold bg-blue-50 px-4 py-2 rounded-xl">
                                     <span className="w-3.5 h-3.5 border-2 border-brand-blue border-t-transparent rounded-full animate-spin" />
-                                    <span>Hãy đợi đối thủ hoàn thành bài thi để xem kết quả.</span>
+                                    <span>
+                                        {isAllSubmitted
+                                            ? "Tất cả bài đã được nộp, đang thực hiện chấm điểm"
+                                            : "Hãy đợi đối thủ hoàn thành bài thi để xem kết quả."}
+                                    </span>
                                 </div>
                             </div>
                         )}
