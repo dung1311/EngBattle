@@ -22,6 +22,7 @@ interface RoomListPageProps {
     roomAlertMessage?: string | null;
     onClearRoomAlert?: () => void;
     onUpgradePro?: () => void;
+    onQuotasChanged?: () => void;
     isSidebarOpen?: boolean;
 }
 
@@ -31,6 +32,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     roomAlertMessage,
     onClearRoomAlert,
     onUpgradePro,
+    onQuotasChanged,
     isSidebarOpen = true,
 }) => {
     const [rooms, setRooms] = useState<RoomSummary[]>([]);
@@ -330,7 +332,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                                                                 return (
                                                                     <div
                                                                         className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11.5px] font-semibold border ${diffMeta.badgeClass}`}
-                                                                        title={`Mức độ: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                                                        title={`Mức độ: ${diffMeta.label}`}
                                                                     >
                                                                         <span>{diffMeta.shortLabel}</span>
                                                                     </div>
@@ -377,6 +379,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                 onClose={() => setIsCreateModalOpen(false)}
                 currentUser={currentUser}
                 onUpgradePro={onUpgradePro}
+                onQuotasChanged={onQuotasChanged}
                 onRoomCreated={(createdRoom) => {
                     setIsCreateModalOpen(false);
                     fetchRooms();

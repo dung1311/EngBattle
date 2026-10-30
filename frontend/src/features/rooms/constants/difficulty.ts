@@ -7,6 +7,7 @@ export interface DifficultyOption {
     label: string;
     shortLabel: string;
     languageLevel: string;
+    sentenceCount: number | null;
     badgeClass: string;
 }
 
@@ -16,27 +17,31 @@ export const DIFFICULTY_OPTIONS: DifficultyOption[] = [
         label: "Tất cả mức độ (Ngẫu nhiên)",
         shortLabel: "Mọi mức độ",
         languageLevel: "",
+        sentenceCount: null,
         badgeClass: "bg-gray-100 text-gray-700 border-gray-200",
     },
     {
         value: "easy",
-        label: "Dễ (Easy)",
+        label: "Dễ",
         shortLabel: "Dễ",
         languageLevel: "B1 / IELTS 5.0 - 5.5 / TOEIC Writing 120 - 150",
+        sentenceCount: 5,
         badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
     },
     {
         value: "medium",
-        label: "Vừa (Medium)",
+        label: "Vừa",
         shortLabel: "Vừa",
         languageLevel: "B2 / IELTS 6.0 - 6.5 / TOEIC Writing 160 - 170",
+        sentenceCount: 7,
         badgeClass: "bg-blue-50 text-blue-700 border-blue-200/80",
     },
     {
         value: "hard",
-        label: "Khó (Hard)",
+        label: "Khó",
         shortLabel: "Khó",
         languageLevel: "C1 / IELTS 7.0 - 7.5+ / TOEIC Writing 180 - 200",
+        sentenceCount: 8,
         badgeClass: "bg-amber-50 text-amber-700 border-amber-200/80",
     },
 ];
@@ -56,6 +61,7 @@ export function getDifficultyMeta(difficulty?: string | null): DifficultyOption 
             label: "Ngẫu nhiên",
             shortLabel: "Ngẫu nhiên",
             languageLevel: "",
+            sentenceCount: null,
             badgeClass: "bg-gray-100 text-gray-700 border-gray-200",
         };
     }
@@ -69,6 +75,7 @@ export function getDifficultyMeta(difficulty?: string | null): DifficultyOption 
         label: difficulty,
         shortLabel: difficulty,
         languageLevel: "",
+        sentenceCount: null,
         badgeClass: "bg-gray-100 text-gray-700 border-gray-200",
     };
 }

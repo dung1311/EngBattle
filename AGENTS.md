@@ -59,3 +59,11 @@ Arbitrary or unconfirmed fallbacks are strictly prohibited across the codebase.
 When integrating, modifying, or calling external third-party services and APIs (e.g., Google Gemini / Generative Language API, VietQR, Google OAuth GIS, Cloudinary, etc.):
 - **Mandatory Web Search Verification**: If the user has not provided direct links or references to the official API documentation, the agent MUST perform web searches to look up and understand the latest updates, breaking changes, supported model identifiers, endpoint schemas, and API contracts.
 - **Zero Hallucination / Assumption on External Specs**: Never assume or guess API model names, endpoint URLs, request/response payloads, or pricing/quota tiers. All external specifications must be cross-checked against current documentation via web search before writing code or proposing configurations.
+
+---
+
+## 6. Testing Policy
+
+- **No Unrequested Tests**: Never write, generate, or modify automated test files (unit, integration, or end-to-end) unless the user explicitly requests it.
+- **No Unrequested Test Runs**: Do not run test suites unless the user explicitly requests it. Verification is limited to builds, linting, and import checks; the user performs functional testing in the browser and reports the results.
+- **Python Environment**: When a Python environment is required, use the `py311` conda environment (`conda activate py311`).

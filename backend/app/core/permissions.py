@@ -258,23 +258,20 @@ async def reserve_ai_exam_quota(user: User) -> str:
         The incremented Redis key, to be passed to release_quota when generation fails.
 
     Raises:
-        HTTPException: 403 when the user is not PRO, 429 when the daily limit is reached.
+        HTTPException: 429 when the daily limit of the user's tier is reached.
     """
-    if not user.is_pro:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chức năng tự tạo đề thi bằng AI chỉ dành cho tài khoản PRO. Vui lòng nâng cấp để trải nghiệm.",
-        )
-
+    daily_limit = (
+        settings.ai_exam_gen_pro_daily_limit if user.is_pro else settings.ai_exam_gen_free_daily_limit
+    )
     key = get_ai_exam_quota_key(user.id)
     exceeded_positions = await _reserve_quota_script(
         keys=[key],
-        args=[settings.ai_exam_gen_pro_daily_limit, get_seconds_until_midnight_vn()],
+        args=[daily_limit, get_seconds_until_midnight_vn()],
     )
     if exceeded_positions:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã sử dụng hết hạn mức {settings.ai_exam_gen_pro_daily_limit} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
+            detail=f"Bạn đã sử dụng hết hạn mức {daily_limit} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
         )
     return key
 

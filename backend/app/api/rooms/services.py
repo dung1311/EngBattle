@@ -10,6 +10,7 @@ from redis.exceptions import RedisError
 
 import logging
 from app.core.config import settings
+from app.core.constants import EXAM_DIFFICULTY_SENTENCE_COUNTS
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
@@ -232,7 +233,7 @@ class RoomService:
                     detail="Vui lòng nhập chủ đề để AI biên soạn đề thi.",
                 )
 
-            # Reserve one AI generation from the daily PRO quota
+            # Reserve one AI generation from the user's daily quota
             quota_key = await reserve_ai_exam_quota(user)
 
             try:
@@ -241,12 +242,10 @@ class RoomService:
                 model_name = raw_settings.get("model_name") or None
                 temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
-                ai_difficulty = payload.difficulty or "medium"
-                target_sentences = payload.sentence_count or 5
                 generated = await AIExamGeneratorService.generate_exam(
                     topic=ai_topic,
-                    difficulty=ai_difficulty,
-                    sentence_count=target_sentences,
+                    difficulty=payload.difficulty,
+                    sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[payload.difficulty],
                     model=model_name,
                     temperature=temp_gen,
                 )
@@ -254,7 +253,7 @@ class RoomService:
                 exam = await AIExamGeneratorService.save_exam_to_db(
                     db=db,
                     generated=generated,
-                    difficulty=ai_difficulty,
+                    difficulty=payload.difficulty,
                     creator_id=user.id,
                 )
             except Exception as exc:

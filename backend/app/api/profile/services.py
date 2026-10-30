@@ -19,7 +19,7 @@ SYSTEM_QUOTAS = [
     {
         "feature_key": "ai_exam_gen",
         "name": "Tạo đề bằng AI",
-        "free_limit": 0,
+        "free_limit": settings.ai_exam_gen_free_daily_limit,
         "pro_limit": settings.ai_exam_gen_pro_daily_limit,
     },
 ]

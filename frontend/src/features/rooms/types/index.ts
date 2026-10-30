@@ -20,12 +20,11 @@ export interface RoomSummary {
 
 export interface CreateRoomPayload {
     name: string;
-    sentence_count?: number;
     password?: string;
     max_players?: number;
     match_duration_minutes?: number;
     topic?: string;
-    difficulty?: string;
+    difficulty: string;
     exam_id?: string;
     is_ai_generated?: boolean;
 }

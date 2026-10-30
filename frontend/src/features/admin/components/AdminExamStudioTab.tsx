@@ -112,7 +112,7 @@ export const AdminExamStudioTab: React.FC = () => {
                         >
                             {EXAM_DIFFICULTY_OPTIONS.map((lvl) => (
                                 <option key={lvl.value} value={lvl.value}>
-                                    {lvl.label} - {lvl.languageLevel}
+                                    {lvl.label}
                                 </option>
                             ))}
                         </select>

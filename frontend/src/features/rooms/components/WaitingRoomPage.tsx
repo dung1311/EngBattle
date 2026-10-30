@@ -337,7 +337,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             return (
                                 <span
                                     className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-xl font-semibold text-[12px] border shrink-0 ${diffMeta.badgeClass}`}
-                                    title={`Mức độ đề thi: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                    title={`Mức độ đề thi: ${diffMeta.label}`}
                                 >
                                     <span>Mức độ: {diffMeta.shortLabel}</span>
                                 </span>
@@ -638,9 +638,6 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                 <span className="text-gray-500">Mức độ</span>
                                 <span className="font-semibold text-gray-900 text-right">
                                     {getDifficultyMeta(room.exam?.difficulty).label}
-                                    <span className="block text-[11px] font-normal text-gray-500">
-                                        {getDifficultyMeta(room.exam?.difficulty).languageLevel}
-                                    </span>
                                 </span>
                             </div>
                             <div className="py-2.5 flex items-center justify-between">
@@ -854,11 +851,10 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                                             key={mins}
                                             type="button"
                                             onClick={() => setSettingsDuration(mins)}
-                                            className={`py-2 px-1.5 rounded-xl text-[12.5px] font-semibold border transition-all cursor-pointer flex flex-col items-center justify-center ${
-                                                settingsDuration === mins
-                                                    ? "bg-brand-blue text-white border-brand-blue shadow-xs"
-                                                    : "bg-white text-gray-700 border-gray-200 hover:border-blue-200 hover:bg-blue-50/40"
-                                            }`}
+                                            className={`py-2 px-1.5 rounded-xl text-[12.5px] font-semibold border transition-all cursor-pointer flex flex-col items-center justify-center ${settingsDuration === mins
+                                                ? "bg-brand-blue text-white border-brand-blue shadow-xs"
+                                                : "bg-white text-gray-700 border-gray-200 hover:border-blue-200 hover:bg-blue-50/40"
+                                                }`}
                                         >
                                             <span>{mins} phút</span>
                                             {mins === 15 && (
@@ -880,11 +876,10 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
 
                                 <label
                                     onClick={() => setPrivacyHasPassword(false)}
-                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                                        !privacyHasPassword
-                                            ? "border-emerald-500 bg-emerald-50/50 shadow-xs"
-                                            : "border-gray-200 hover:border-gray-300 bg-white"
-                                    }`}
+                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${!privacyHasPassword
+                                        ? "border-emerald-500 bg-emerald-50/50 shadow-xs"
+                                        : "border-gray-200 hover:border-gray-300 bg-white"
+                                        }`}
                                 >
                                     <input
                                         type="radio"
@@ -906,11 +901,10 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
 
                                 <label
                                     onClick={() => setPrivacyHasPassword(true)}
-                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                                        privacyHasPassword
-                                            ? "border-amber-500 bg-amber-50/50 shadow-xs"
-                                            : "border-gray-200 hover:border-gray-300 bg-white"
-                                    }`}
+                                    className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${privacyHasPassword
+                                        ? "border-amber-500 bg-amber-50/50 shadow-xs"
+                                        : "border-gray-200 hover:border-gray-300 bg-white"
+                                        }`}
                                 >
                                     <input
                                         type="radio"

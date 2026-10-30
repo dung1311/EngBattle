@@ -111,6 +111,13 @@ export default function App() {
         }
     }, [currentUser?.id]);
 
+    const handleQuotasChanged = () => {
+        profileApi
+            .getQuotas()
+            .then(setQuotas)
+            .catch((err) => console.error("Failed to refresh daily quotas:", err));
+    };
+
     const handleEnterRoom = (room: RoomDetail) => {
         sessionStorage.setItem("active_room_code", room.room_code);
         setCurrentRoom(room);
@@ -509,6 +516,7 @@ export default function App() {
                                 roomAlertMessage={roomAlertMessage}
                                 onClearRoomAlert={() => setRoomAlertMessage(null)}
                                 onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                onQuotasChanged={handleQuotasChanged}
                                 isSidebarOpen={isSidebarOpen}
                             />
                         ) : mainNavTab === "history" ? (

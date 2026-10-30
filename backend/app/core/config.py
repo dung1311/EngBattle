@@ -89,6 +89,7 @@ class Settings(BaseSettings):
 
     # Daily Quotas
     free_match_daily_limit: int = 5
+    ai_exam_gen_free_daily_limit: int = 1
     ai_exam_gen_pro_daily_limit: int = 5
 
     # Payments

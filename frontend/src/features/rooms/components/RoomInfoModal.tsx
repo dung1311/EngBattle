@@ -240,7 +240,7 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
                                 return (
                                     <div
                                         className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[12px] font-semibold border ${diffMeta.badgeClass}`}
-                                        title={`Mức độ: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                        title={`Mức độ: ${diffMeta.label}`}
                                     >
                                         <span>{diffMeta.shortLabel}</span>
                                     </div>

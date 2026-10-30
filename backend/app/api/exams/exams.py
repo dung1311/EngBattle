@@ -8,8 +8,7 @@ from app.core.database import get_db
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.deps import get_current_user
-from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
-from app.core.constants import EXAM_DIFFICULTY_PATTERN
+from app.core.constants import EXAM_DIFFICULTY_PATTERN, EXAM_DIFFICULTY_SENTENCE_COUNTS
 from app.core.permissions import release_quota, reserve_ai_exam_quota
 from app.models.user import User
 from app.schemas.exam import (
@@ -105,18 +104,16 @@ async def create_exam(
 async def generate_exam_user(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200, description="Topic for AI exam generation"),
-    difficulty: str = Query(default="medium", pattern=EXAM_DIFFICULTY_PATTERN, description="Difficulty level (easy, medium, hard)"),
-    sentence_count: int = Query(
-        default=5,
-        ge=AI_EXAM_MIN_SENTENCES,
-        le=AI_EXAM_MAX_SENTENCES,
-        description="Number of sentences in the generated exam",
+    difficulty: str = Query(
+        ...,
+        pattern=EXAM_DIFFICULTY_PATTERN,
+        description="Difficulty level (easy, medium, hard); determines the sentence count",
     ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExamDetail:
-    """Generate a custom exam using Gemini AI (PRO users only, max 5 successful/day)."""
-    # Reserve one AI generation from the daily PRO quota
+    """Generate a custom exam using Gemini AI, limited by the per-tier daily AI exam quota."""
+    # Reserve one AI generation from the user's daily quota
     quota_key = await reserve_ai_exam_quota(current_user)
 
     try:
@@ -128,7 +125,7 @@ async def generate_exam_user(
         generated = await AIExamGeneratorService.generate_exam(
             topic=topic.strip(),
             difficulty=difficulty,
-            sentence_count=sentence_count,
+            sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
             model=model_name,
             temperature=temp_gen,
         )

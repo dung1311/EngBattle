@@ -14,15 +14,25 @@ def _validate_room_password_bytes(v: str | None) -> str | None:
         return v
     return None
 
-def _validate_room_difficulty(v: str | None) -> str | None:
-    if v is not None:
-        v = v.strip().lower()
-        if not v:
-            return None
-        if v not in EXAM_DIFFICULTIES:
-            raise ValueError("Độ khó không hợp lệ. Vui lòng chọn easy, medium, hoặc hard.")
-        return v
-    return None
+def _validate_room_difficulty(v: object) -> str:
+    """
+    Normalize and validate a required room difficulty value.
+
+    Parameters:
+        v: Raw difficulty input.
+
+    Returns:
+        The lowercased difficulty key (easy, medium, or hard).
+
+    Raises:
+        ValueError: When the value is missing, empty, or not a supported difficulty.
+    """
+    if not isinstance(v, str) or not v.strip():
+        raise ValueError("Vui lòng chọn mức độ bài thi.")
+    v = v.strip().lower()
+    if v not in EXAM_DIFFICULTIES:
+        raise ValueError("Độ khó không hợp lệ. Vui lòng chọn easy, medium, hoặc hard.")
+    return v
 
 def _validate_room_topic(v: str | None) -> str | None:
     if v is not None:
@@ -36,8 +46,7 @@ class CreateRoomRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100, description="Tên phòng đấu")
     exam_id: uuid.UUID | None = Field(default=None, description="Chọn bài văn cụ thể (nếu có)")
     topic: str | None = Field(default=None, description="Chủ đề nếu random")
-    difficulty: str | None = Field(default=None, description="Độ khó nếu random")
-    sentence_count: int | None = Field(default=None, ge=3, le=20, description="Số câu mong muốn nếu random")
+    difficulty: str = Field(description="Độ khó bài thi (easy, medium, hard); quyết định số câu khi AI tạo đề")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
     max_players: int = Field(default=2, ge=2, le=4, description="Maximum participants allowed in room (2-4 players, > 2 requires PRO)")
     match_duration_minutes: int = Field(default=15, ge=5, le=60, description="Thời gian làm bài thi đấu cả trận (phút, 5-60)")
@@ -50,7 +59,7 @@ class CreateRoomRequest(BaseModel):
 
     @field_validator("difficulty", mode="before")
     @classmethod
-    def validate_difficulty(cls, v: str | None) -> str | None:
+    def validate_difficulty(cls, v: object) -> str:
         return _validate_room_difficulty(v)
 
     @field_validator("topic", mode="before")
