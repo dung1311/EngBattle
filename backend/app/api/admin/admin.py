@@ -2,9 +2,9 @@ import uuid
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, and_
+from sqlalchemy import ColumnElement, select, func, or_, and_
 from sqlalchemy.orm import selectinload
 from redis.exceptions import RedisError
 
@@ -17,12 +17,12 @@ from app.core.permissions import require_admin
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
+from app.ai.config import AI_EXAM_DIFFICULTY_PATTERN, AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
 from app.ai.key_pool import gemini_key_pool
 from app.ai.client import gemini_client
 from app.ai.schemas import (
     AdminAISettingsResponse,
     UpdateAdminAISettingsPayload,
-    ExamGenerationAIResponse,
 )
 from app.schemas.admin import (
     AdminStatsResponse,
@@ -36,7 +36,7 @@ from app.schemas.admin import (
     AdminRoomListResponse,
 )
 from app.models.payment import PaymentOrder
-from app.services.vietqr import VietQRService
+from app.services.vietqr import VIETQR_DEFAULT_TEMPLATE, VietQRService
 from app.schemas.payment import (
     AdminPaymentOrderItem,
     AdminPaymentOrderListResponse,
@@ -60,7 +60,12 @@ async def get_admin_stats(
     total_users_res = await db.execute(select(func.count(User.id)))
     total_users = total_users_res.scalar() or 0
 
-    pro_users_res = await db.execute(select(func.count(User.id)).where(User.tier == "pro"))
+    pro_users_res = await db.execute(
+        select(func.count(User.id)).where(
+            User.tier == "pro",
+            or_(User.tier_expires_at.is_(None), User.tier_expires_at > func.now()),
+        )
+    )
     pro_users = pro_users_res.scalar() or 0
     free_users = max(0, total_users - pro_users)
 
@@ -163,9 +168,9 @@ async def delete_ai_key(
 @limiter.limit(settings.rate_limit_ai_generate_room)
 async def generate_exam_with_ai(
     request: Request,
-    topic: str,
-    difficulty: str = "B2",
-    sentence_count: int = 5,
+    topic: str = Query(..., min_length=2, max_length=200),
+    difficulty: str = Query(default="B2", pattern=AI_EXAM_DIFFICULTY_PATTERN),
+    sentence_count: int = Query(default=5, ge=AI_EXAM_MIN_SENTENCES, le=AI_EXAM_MAX_SENTENCES),
     save_to_db: bool = True,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
@@ -179,7 +184,7 @@ async def generate_exam_with_ai(
         temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
         generated = await AIExamGeneratorService.generate_exam(
-            topic=topic,
+            topic=topic.strip(),
             difficulty=difficulty,
             sentence_count=sentence_count,
             model=model_name,
@@ -210,23 +215,30 @@ async def generate_exam_with_ai(
         )
 
 
+def _retryable_evaluation_condition() -> ColumnElement[bool]:
+    """
+    Build the SQL condition matching rooms in pending_evaluation or stuck in evaluating.
+
+    Returns:
+        SQLAlchemy boolean expression; evaluating rooms match when idle longer than the evaluation lock TTL.
+    """
+    stuck_threshold = datetime.now(timezone.utc) - timedelta(seconds=settings.evaluation_lock_ttl_seconds)
+    return or_(
+        Room.status == "pending_evaluation",
+        and_(
+            Room.status == "evaluating",
+            Room.updated_at < stuck_threshold,
+        ),
+    )
+
+
 @admin_router.post("/battles/retry-pending", response_model=dict)
 async def retry_pending_evaluations(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
     """Reset attempts and enqueue evaluation for rooms in pending_evaluation or stuck evaluating status."""
-    stuck_threshold = datetime.now(timezone.utc) - timedelta(seconds=settings.evaluation_lock_ttl_seconds)
-
-    stmt = select(Room).where(
-        or_(
-            Room.status == "pending_evaluation",
-            and_(
-                Room.status == "evaluating",
-                Room.updated_at < stuck_threshold,
-            ),
-        )
-    )
+    stmt = select(Room).where(_retryable_evaluation_condition())
     pending_rooms = (await db.execute(stmt)).scalars().all()
 
     for room in pending_rooms:
@@ -252,14 +264,24 @@ async def retry_single_room_evaluation(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
-    """Reset attempts and enqueue evaluation for a specific room."""
-    stmt = select(Room).where(Room.id == room_id).with_for_update()
+    """Reset attempts and enqueue evaluation for a room in pending_evaluation or stuck evaluating status."""
+    stmt = (
+        select(Room)
+        .where(Room.id == room_id, _retryable_evaluation_condition())
+        .with_for_update()
+    )
     room = (await db.execute(stmt)).scalars().first()
 
     if not room:
+        room_exists = (await db.execute(select(Room.id).where(Room.id == room_id))).scalar_one_or_none()
+        if not room_exists:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Không tìm thấy phòng thi đấu.",
+            )
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy phòng thi đấu.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Chỉ có thể chấm lại phòng đang chờ chấm bù hoặc bị kẹt ở trạng thái đang chấm.",
         )
 
     room.evaluation_attempts = 0
@@ -279,8 +301,8 @@ async def retry_single_room_evaluation(
 
 @admin_router.get("/users", response_model=AdminUserListResponse)
 async def list_users(
-    page: int = 1,
-    limit: int = 20,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=settings.admin_max_page_size),
     search: str | None = None,
     tier: str | None = None,
     role: str | None = None,
@@ -524,8 +546,8 @@ async def update_user_tier(
 
 @admin_router.get("/rooms", response_model=AdminRoomListResponse)
 async def list_rooms(
-    page: int = 1,
-    limit: int = 20,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=settings.admin_max_page_size),
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
@@ -573,8 +595,8 @@ async def list_rooms(
 # ------------------------------------------------------------------------------
 @admin_router.get("/payments/orders", response_model=AdminPaymentOrderListResponse)
 async def list_payment_orders(
-    page: int = 1,
-    limit: int = 20,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=settings.admin_max_page_size),
     search: str | None = None,
     status: str | None = None,
     db: AsyncSession = Depends(get_db),
@@ -767,11 +789,11 @@ async def get_vietqr_settings(
     return AdminVietQRConfigResponse(
         client_id_masked=client_id_masked,
         api_key_masked=api_key_masked,
-        bank_bin=cfg.get("bank_bin", "970422"),
-        bank_name=cfg.get("bank_name", "MBBank"),
-        account_no=cfg.get("account_no", ""),
-        account_name=cfg.get("account_name", ""),
-        template=cfg.get("template", "compact2"),
+        bank_bin=cfg["bank_bin"],
+        bank_name=cfg["bank_name"],
+        account_no=cfg["account_no"],
+        account_name=cfg["account_name"],
+        template=cfg["template"],
     )
 
 
@@ -802,7 +824,7 @@ async def update_vietqr_settings(
         "bank_name": payload.bank_name.strip(),
         "account_no": payload.account_no.strip(),
         "account_name": payload.account_name.strip().upper(),
-        "template": payload.template or "compact2",
+        "template": payload.template or VIETQR_DEFAULT_TEMPLATE,
         "client_id": client_id_val,
         "api_key": api_key_val,
     }

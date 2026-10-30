@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.battles.services import BattleService, get_evaluation_lock_key
+from app.ai.client import gemini_client
 from app.api.rooms.services import RoomService
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
@@ -130,11 +131,12 @@ async def startup(ctx: dict[str, Any]) -> None:
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     """
-    Release database and Redis resources owned by the worker process.
+    Release database, Redis, and Gemini HTTP resources owned by the worker process.
 
     Parameters:
         ctx: ARQ worker context.
     """
+    await gemini_client.aclose()
     await redis_client.aclose()
     await engine.dispose()
 

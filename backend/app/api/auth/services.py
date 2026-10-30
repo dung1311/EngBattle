@@ -1,6 +1,8 @@
+import logging
 import secrets
 import uuid
-from fastapi import BackgroundTasks, Depends, HTTPException, status
+from collections.abc import Awaitable, Callable
+from fastapi import Depends, HTTPException, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,23 +11,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.constants import get_random_default_avatar
 from app.core.database import get_db
+from app.core.exceptions import EMAIL_DELIVERY_FAILED_MESSAGE
 from app.core.redis import (
     acquire_redis_lock,
     delete_otp,
     get_otp,
     increment_otp_attempts,
+    REFRESH_TOKEN_ROTATED,
+    REFRESH_TOKEN_VALID,
+    consume_password_reset_token,
     is_otp_cooldown_active,
-    is_refresh_token_valid,
     reset_otp_attempts,
     revoke_all_user_refresh_tokens,
     revoke_refresh_token,
+    rotate_refresh_token,
     set_otp,
     set_otp_cooldown,
+    store_password_reset_token,
     store_refresh_token,
 )
 from app.core.security import (
     async_hash_password,
-    async_verify_password,
+    async_verify_password_constant_time,
     create_access_token,
     create_password_reset_token,
     create_refresh_token,
@@ -45,17 +52,47 @@ from app.schemas.auth import (
     VerifyResetOtpRequest,
     VerifyResetOtpResponse,
 )
-from app.utils.email import send_forgot_password_otp_email, send_otp_email
+from app.utils.email import EmailDeliveryError, send_forgot_password_otp_email, send_otp_email
+
+logger = logging.getLogger("engbattle.auth")
 
 
 class AuthService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    @staticmethod
+    async def _deliver_otp_email(
+        send_email: Callable[[str, str], Awaitable[None]],
+        email: str,
+        otp: str,
+        purpose: str,
+    ) -> None:
+        """
+        Send an OTP email, discarding the stored OTP when delivery fails.
+
+        Parameters:
+            send_email: Coroutine function sending the OTP email.
+            email: Recipient address.
+            otp: One-time password to deliver.
+            purpose: OTP purpose key used in Redis.
+
+        Raises:
+            HTTPException: 503 when the email cannot be delivered.
+        """
+        try:
+            await send_email(email, otp)
+        except EmailDeliveryError:
+            logger.exception("OTP email delivery failed for %s (purpose=%s).", email, purpose)
+            await delete_otp(email, purpose=purpose)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=EMAIL_DELIVERY_FAILED_MESSAGE,
+            )
+
     async def register(
         self,
         payload: UserRegisterRequest,
-        background_tasks: BackgroundTasks,
     ) -> MessageResponse:
         """Register a new user account with email & OTP verification."""
         clean_email = payload.email.lower().strip()
@@ -120,12 +157,10 @@ class AuthService:
             )
             await reset_otp_attempts(clean_email, purpose="register")
 
-            # Schedule OTP email delivery
-            background_tasks.add_task(send_otp_email, clean_email, otp)
-
-            return MessageResponse(
-                message=f"Mã OTP đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư để kích hoạt tài khoản."
-            )
+        await self._deliver_otp_email(send_otp_email, clean_email, otp, purpose="register")
+        return MessageResponse(
+            message="Mã OTP đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư để kích hoạt tài khoản."
+        )
 
     async def verify_otp(self, payload: VerifyOtpRequest) -> TokenResponse:
         """Verify OTP, activate user account, and issue token pair."""
@@ -199,57 +234,49 @@ class AuthService:
     async def resend_otp(
         self,
         payload: ResendOtpRequest,
-        background_tasks: BackgroundTasks,
     ) -> MessageResponse:
-        """Resend OTP if within cooldown policy."""
+        """
+        Resend the registration OTP when the email belongs to an active account awaiting verification.
+
+        Every request starts the same cooldown and receives the same message whether or not an OTP is sent.
+
+        Raises:
+            HTTPException: 429 while the cooldown is active, 503 when the OTP email cannot be delivered.
+        """
         clean_email = payload.email.lower().strip()
-
-        if await is_otp_cooldown_active(clean_email, purpose="register"):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi gửi lại mã OTP.",
-            )
-
-        stmt = select(User).where(User.email == clean_email)
-        result = await self.db.execute(stmt)
-        user = result.scalar_one_or_none()
-
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Không tìm thấy tài khoản email này.",
-            )
-
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
-            )
-
-        if user.is_verified:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tài khoản này đã được kích hoạt. Bạn có thể đăng nhập ngay.",
-            )
-
-        otp = f"{secrets.randbelow(900000) + 100000}"
-        await set_otp(
-            clean_email,
-            otp,
-            expire_seconds=settings.otp_expired_minutes * 60,
-            purpose="register",
+        generic_response = MessageResponse(
+            message="Nếu email này đang chờ kích hoạt, mã OTP mới đã được gửi đến hộp thư của bạn."
         )
-        await set_otp_cooldown(
-            clean_email,
-            cooldown_seconds=settings.otp_resend_cooldown_seconds,
-            purpose="register",
-        )
-        await reset_otp_attempts(clean_email, purpose="register")
-        background_tasks.add_task(send_otp_email, clean_email, otp)
 
-        return MessageResponse(
-            message=f"Mã OTP mới đã được gửi đến {clean_email}."
-        )
+        async with acquire_redis_lock(f"lock:register:{clean_email}", timeout=10):
+            if await is_otp_cooldown_active(clean_email, purpose="register"):
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi gửi lại mã OTP.",
+                )
+            await set_otp_cooldown(
+                clean_email,
+                cooldown_seconds=settings.otp_resend_cooldown_seconds,
+                purpose="register",
+            )
+
+            stmt = select(User).where(User.email == clean_email)
+            result = await self.db.execute(stmt)
+            user = result.scalar_one_or_none()
+            if not user or not user.is_active or user.is_verified:
+                return generic_response
+
+            otp = f"{secrets.randbelow(900000) + 100000}"
+            await set_otp(
+                clean_email,
+                otp,
+                expire_seconds=settings.otp_expired_minutes * 60,
+                purpose="register",
+            )
+            await reset_otp_attempts(clean_email, purpose="register")
+
+        await self._deliver_otp_email(send_otp_email, clean_email, otp, purpose="register")
+        return generic_response
 
     async def login(self, payload: UserLoginRequest) -> TokenResponse:
         """Authenticate user, verify active status, and generate token pair."""
@@ -259,7 +286,9 @@ class AuthService:
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
-        password_valid = await async_verify_password(payload.password, user.hashed_password) if user else False
+        password_valid = await async_verify_password_constant_time(
+            payload.password, user.hashed_password if user else None
+        )
         if not user or not user.hashed_password or not password_valid:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -309,17 +338,20 @@ class AuthService:
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Verify token identifier against Redis whitelist
-        if not await is_refresh_token_valid(user_id_str, jti):
+        # Consume token identifier from Redis whitelist
+        token_state = await rotate_refresh_token(user_id_str, jti)
+        if token_state == REFRESH_TOKEN_ROTATED:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Phiên đăng nhập vừa được làm mới bởi một yêu cầu khác. Vui lòng thử lại.",
+            )
+        if token_state != REFRESH_TOKEN_VALID:
             await revoke_all_user_refresh_tokens(user_id_str)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Phiên làm việc đã hết hiệu lực vì lý do bảo mật. Vui lòng đăng nhập lại.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-
-        # Revoke existing refresh token
-        await revoke_refresh_token(user_id_str, jti)
 
         try:
             user_uuid = uuid.UUID(user_id_str)
@@ -466,7 +498,6 @@ class AuthService:
     async def forgot_password(
         self,
         payload: ForgotPasswordRequest,
-        background_tasks: BackgroundTasks,
     ) -> MessageResponse:
         """Issue password reset OTP to registered email."""
         clean_email = payload.email.lower().strip()
@@ -507,10 +538,8 @@ class AuthService:
             )
             await reset_otp_attempts(clean_email, purpose="forgot_password")
 
-            # Send email via background task
-            background_tasks.add_task(send_forgot_password_otp_email, clean_email, otp)
-
-            return generic_response
+        await self._deliver_otp_email(send_forgot_password_otp_email, clean_email, otp, purpose="forgot_password")
+        return generic_response
 
     async def verify_reset_otp(
         self,
@@ -563,8 +592,9 @@ class AuthService:
             await delete_otp(clean_email, purpose="forgot_password")
             await reset_otp_attempts(clean_email, purpose="forgot_password")
 
-            # Generate 15-minute reset token
-            reset_token = create_password_reset_token(str(user.id), clean_email)
+            # Generate single-use reset token
+            reset_token, reset_jti, reset_expire_seconds = create_password_reset_token(str(user.id), clean_email)
+            await store_password_reset_token(reset_jti, str(user.id), reset_expire_seconds)
 
             return VerifyResetOtpResponse(
                 reset_token=reset_token,
@@ -580,7 +610,12 @@ class AuthService:
 
         if payload.reset_token:
             token_data = decode_token(payload.reset_token)
-            if not token_data or token_data.get("type") != "password_reset":
+            if (
+                not token_data
+                or token_data.get("type") != "password_reset"
+                or not token_data.get("jti")
+                or not await consume_password_reset_token(token_data["jti"])
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng thực hiện lại.",

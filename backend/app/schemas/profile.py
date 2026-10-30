@@ -1,6 +1,7 @@
 import datetime
 from typing import Any
 from pydantic import BaseModel, Field, field_validator
+from app.core.config import settings
 from app.utils.date import parse_dd_mm_yyyy
 
 VALID_GENDERS = {"Nam", "Nữ", "Khác", "nam", "nữ", "khác", "nu", "male", "female", "other"}
@@ -53,11 +54,20 @@ class UpdateProfileRequest(BaseModel):
     @field_validator("avatar_url")
     @classmethod
     def validate_avatar_url(cls, v: str | None) -> str | None:
-        """Strip whitespace and normalize blank avatar url to None."""
-        if v is not None:
-            cleaned = v.strip()
-            return cleaned if cleaned else None
-        return None
+        """
+        Strip whitespace, normalize blank avatar url to None, and restrict it to the configured avatar host.
+
+        Raises:
+            ValueError: When the URL does not start with the configured avatar URL prefix.
+        """
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not cleaned.startswith(settings.avatar_url_prefix):
+            raise ValueError("Ảnh đại diện không hợp lệ. Vui lòng chọn ảnh từ danh sách có sẵn.")
+        return cleaned
 
 
 class QuotaDetail(BaseModel):

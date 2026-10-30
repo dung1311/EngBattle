@@ -85,12 +85,12 @@ export const roomApi = {
     },
 
     /**
-     * Host kicks a player from waiting room.
+     * Host kicks a player from waiting room, optionally blocking them from rejoining.
      */
-    kickPlayer: async (roomCode: string, targetUserId: string): Promise<RoomDetail> => {
+    kickPlayer: async (roomCode: string, targetUserId: string, block = false): Promise<RoomDetail> => {
         const response = await apiClient.post<RoomDetail>(
             `/rooms/${roomCode.toUpperCase()}/kick`,
-            { target_user_id: targetUserId }
+            { target_user_id: targetUserId, block }
         );
         return response.data;
     },

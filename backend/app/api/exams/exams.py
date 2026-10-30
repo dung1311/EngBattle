@@ -8,7 +8,8 @@ from app.core.database import get_db
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.deps import get_current_user
-from app.core.permissions import check_user_ai_exam_quota, deduct_user_ai_exam_quota
+from app.ai.config import AI_EXAM_DIFFICULTY_PATTERN, AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
+from app.core.permissions import release_quota, reserve_ai_exam_quota
 from app.models.user import User
 from app.schemas.exam import (
     ExamSummary,
@@ -103,23 +104,26 @@ async def create_exam(
 async def generate_exam_user(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200, description="Topic for AI exam generation"),
-    difficulty: str = Query(default="B2", description="Difficulty level (A2, B1, B2, C1, C2)"),
-    sentence_count: int = Query(default=5, ge=3, le=20, description="Number of sentences in the generated exam"),
+    difficulty: str = Query(default="B2", pattern=AI_EXAM_DIFFICULTY_PATTERN, description="Difficulty level (A2, B1, B2, C1, C2)"),
+    sentence_count: int = Query(
+        default=5,
+        ge=AI_EXAM_MIN_SENTENCES,
+        le=AI_EXAM_MAX_SENTENCES,
+        description="Number of sentences in the generated exam",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExamDetail:
     """Generate a custom exam using Gemini AI (PRO users only, max 5 successful/day)."""
-    # 1. Check PRO tier and daily quota (5 successful/day)
-    await check_user_ai_exam_quota(current_user)
-
-    # 2. Sync keys and AI settings
-    await gemini_key_pool.ensure_synced(db)
-
-    raw_settings = await AISettingsService.get_raw_settings(db)
-    model_name = raw_settings.get("model_name") or None
-    temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+    # Reserve one AI generation from the daily PRO quota
+    quota_key = await reserve_ai_exam_quota(current_user)
 
     try:
+        await gemini_key_pool.ensure_synced(db)
+        raw_settings = await AISettingsService.get_raw_settings(db)
+        model_name = raw_settings.get("model_name") or None
+        temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+
         generated = await AIExamGeneratorService.generate_exam(
             topic=topic.strip(),
             difficulty=difficulty.strip(),
@@ -133,17 +137,15 @@ async def generate_exam_user(
             generated=generated,
             creator_id=current_user.id,
         )
-
-        # Deduct quota ONLY after generation & save succeeds
-        await deduct_user_ai_exam_quota(current_user.id)
-    except (HTTPException, RedisError):
-        raise
-    except Exception:
+    except Exception as exc:
+        await release_quota([quota_key])
+        if isinstance(exc, (HTTPException, RedisError)):
+            raise
         logger.exception("AI exam generation failed for user %s.", current_user.id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=AI_GENERATION_FAILED_MESSAGE,
-        )
+        ) from exc
 
     # Load with sentences for response serialization
     exam_with_sentences = await ExamService.get_exam_by_id(db, exam.id)

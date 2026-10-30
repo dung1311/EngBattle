@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.exceptions import setup_exception_handlers
-from app.core.logging import setup_logging, RequestIDMiddleware
+from app.core.logging import setup_logging, RequestIDMiddleware, UnhandledExceptionMiddleware
 from app.core.queue import init_arq_pool, close_arq_pool
 from app.api import (
     health_router,
@@ -40,6 +40,12 @@ async def lifespan(app: FastAPI):
     await close_arq_pool()
 
     try:
+        from app.ai.client import gemini_client
+        await gemini_client.aclose()
+    except Exception as e:
+        logger.warning("Error closing Gemini HTTP client on shutdown: %s", e)
+
+    try:
         from app.core.redis import redis_client
         await redis_client.aclose()
     except Exception as e:
@@ -64,6 +70,7 @@ app.state.limiter = limiter
 
 setup_exception_handlers(app)
 
+app.add_middleware(UnhandledExceptionMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

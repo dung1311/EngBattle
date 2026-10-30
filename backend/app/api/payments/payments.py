@@ -31,10 +31,9 @@ PLANS_DEFINITION: dict[str, dict[str, Any]] = {
         "id": "pro_1m",
         "name": "Gói PRO 1 Tháng",
         "duration_days": 30,
-        "price": 39000,
+        "price": settings.plan_price_pro_1m,
         "original_price": 39000,
         "discount_percent": 0,
-        "daily_cost": 1300,
         "is_popular": False,
         "is_best_value": False,
         "features": [
@@ -48,10 +47,9 @@ PLANS_DEFINITION: dict[str, dict[str, Any]] = {
         "id": "pro_6m",
         "name": "Gói PRO 6 Tháng",
         "duration_days": 180,
-        "price": 199000,
+        "price": settings.plan_price_pro_6m,
         "original_price": 234000,
         "discount_percent": 15,
-        "daily_cost": 1100,
         "is_popular": True,
         "is_best_value": False,
         "features": [
@@ -65,10 +63,9 @@ PLANS_DEFINITION: dict[str, dict[str, Any]] = {
         "id": "pro_1y",
         "name": "Gói PRO 1 Năm",
         "duration_days": 365,
-        "price": 399000,
+        "price": settings.plan_price_pro_1y,
         "original_price": 468000,
         "discount_percent": 20,
-        "daily_cost": 1090,
         "is_popular": False,
         "is_best_value": True,
         "features": [
@@ -79,6 +76,10 @@ PLANS_DEFINITION: dict[str, dict[str, Any]] = {
         ],
     },
 }
+
+
+for _plan in PLANS_DEFINITION.values():
+    _plan["daily_cost"] = _plan["price"] // _plan["duration_days"] // 10 * 10
 
 
 @payment_router.get("/plans", response_model=list[PaymentPlanItem])
@@ -119,7 +120,7 @@ async def create_payment_order(
         raise RuntimeError(f"Could not generate a unique order code after {ORDER_CODE_MAX_ATTEMPTS} attempts.")
 
     now = datetime.now(timezone.utc)
-    expires_at = now + timedelta(minutes=15)
+    expires_at = now + timedelta(minutes=settings.payment_order_expire_minutes)
 
     # Generate VietQR server-side (raises ValueError if bank account not configured)
     try:
@@ -198,7 +199,7 @@ async def check_order_status(
             detail="Bạn không có quyền truy cập đơn hàng này.",
         )
 
-    # Auto expire pending orders after 15 minutes
+    # Auto expire pending orders past their expiry time
     now = datetime.now(timezone.utc)
     if order.status == "pending" and order.expires_at < now:
         await db.execute(
@@ -255,7 +256,7 @@ async def confirm_transfer(
         await db.commit()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Đơn hàng đã hết hạn thanh toán (quá 15 phút). Vui lòng tạo đơn hàng mới.",
+            detail=f"Đơn hàng đã hết hạn thanh toán (quá {settings.payment_order_expire_minutes} phút). Vui lòng tạo đơn hàng mới.",
         )
 
     if order.status == "pending":

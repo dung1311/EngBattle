@@ -9,17 +9,16 @@ from fastapi import HTTPException, status
 from redis.exceptions import RedisError
 
 import logging
+from app.core.config import settings
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.core.security import async_hash_password, async_verify_password
 from app.core.permissions import (
-    FREE_MATCH_DAILY_LIMIT,
     check_user_match_quota,
     reserve_match_quota,
-    release_match_quota,
-    check_user_ai_exam_quota,
-    deduct_user_ai_exam_quota,
+    release_quota,
+    reserve_ai_exam_quota,
 )
 from app.models.room import Room, RoomParticipant
 from app.models.user import User
@@ -42,6 +41,46 @@ from app.ai.services.exam_generator import AIExamGeneratorService
 logger = logging.getLogger("engbattle.rooms")
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
+LOBBY_PARTICIPANT_STATUSES = ("joined", "ready")
+
+
+def get_room_heartbeat_key(room_code: str, user_id: uuid.UUID) -> str:
+    """
+    Build the Redis key holding the presence heartbeat of a participant in a room.
+
+    Parameters:
+        room_code: 6-character room code.
+        user_id: Participant user identifier.
+
+    Returns:
+        The Redis key string.
+    """
+    return f"room:heartbeat:{room_code}:{user_id}"
+
+
+async def touch_room_heartbeat(room_code: str, user_id: uuid.UUID) -> None:
+    """
+    Refresh the presence heartbeat of a participant for the configured TTL.
+
+    Parameters:
+        room_code: 6-character room code.
+        user_id: Participant user identifier.
+    """
+    redis = await get_redis()
+    await redis.setex(get_room_heartbeat_key(room_code, user_id), settings.room_heartbeat_ttl_seconds, "alive")
+
+
+async def clear_room_heartbeat(room_code: str, user_id: uuid.UUID) -> None:
+    """
+    Delete the presence heartbeat of a participant.
+
+    Parameters:
+        room_code: 6-character room code.
+        user_id: Participant user identifier.
+    """
+    redis = await get_redis()
+    await redis.delete(get_room_heartbeat_key(room_code, user_id))
+
 
 class RoomService:
     @staticmethod
@@ -61,31 +100,60 @@ class RoomService:
     @staticmethod
     async def cleanup_stale_rooms(db: AsyncSession) -> int:
         """
-        Delete stale waiting rooms, and close timed-out in-progress rooms.
+        Remove disconnected lobby participants, and close timed-out in-progress rooms.
 
-        Timed-out rooms with submissions move to evaluating and get an evaluation job enqueued;
-        timed-out rooms without submissions are cancelled after an extra 5 minutes.
+        In waiting rooms, lobby participants without a presence heartbeat are marked as left and host
+        ownership moves to the earliest-joined remaining participant; rooms with no remaining
+        participant are deleted. Timed-out in-progress rooms with submissions move to evaluating and get
+        an evaluation job enqueued; those without submissions are cancelled after the abandon grace period.
 
         Parameters:
             db: Active database session.
 
         Returns:
-            Number of rooms deleted, cancelled, or moved to evaluating.
+            Number of rooms updated, deleted, cancelled, or moved to evaluating.
         """
         now = datetime.datetime.now(datetime.timezone.utc)
-        stale_threshold_waiting = now - datetime.timedelta(minutes=15)
+        presence_threshold = now - datetime.timedelta(seconds=settings.room_heartbeat_ttl_seconds)
 
-        # Delete stale waiting rooms
-        waiting_stmt = select(Room).where(
-            Room.status == "waiting",
-            Room.created_at < stale_threshold_waiting,
+        waiting_stmt = (
+            select(Room)
+            .where(Room.status == "waiting")
+            .options(selectinload(Room.participants))
+            .with_for_update(of=Room, skip_locked=True)
         )
-        waiting_res = await db.execute(waiting_stmt)
-        stale_waiting = waiting_res.scalars().all()
+        waiting_rooms = (await db.execute(waiting_stmt)).scalars().all()
+        redis = await get_redis()
 
         cancelled_count = 0
-        for r in stale_waiting:
-            await db.delete(r)
+        for r in waiting_rooms:
+            lobby = [p for p in r.participants if p.status in LOBBY_PARTICIPANT_STATUSES]
+            heartbeats = (
+                await redis.mget([get_room_heartbeat_key(r.room_code, p.user_id) for p in lobby]) if lobby else []
+            )
+            stale = [
+                p for p, heartbeat in zip(lobby, heartbeats)
+                if heartbeat is None and p.joined_at < presence_threshold
+            ]
+            live = [p for p in lobby if p not in stale]
+            if not live:
+                await db.delete(r)
+                cancelled_count += 1
+                continue
+            if not stale:
+                continue
+
+            for p in stale:
+                p.status = "left"
+                p.is_ready = False
+            if any(p.user_id == r.host_id for p in stale):
+                for p in stale:
+                    p.role = "player"
+                new_host = min(live, key=lambda p: p.joined_at)
+                new_host.role = "host"
+                new_host.is_ready = True
+                new_host.status = "ready"
+                r.host_id = new_host.user_id
             cancelled_count += 1
 
         # Delete legacy cancelled rooms
@@ -130,12 +198,11 @@ class RoomService:
                             p.submitted_at = now
                     cancelled_count += 1
                     rooms_to_evaluate.append(r.id)
-                elif elapsed > match_seconds + 300:
+                elif elapsed > match_seconds + settings.battle_abandon_grace_seconds:
                     r.status = "cancelled"
                     cancelled_count += 1
 
-        if cancelled_count > 0:
-            await db.commit()
+        await db.commit()
         for room_id in rooms_to_evaluate:
             await enqueue_evaluation(room_id)
         return cancelled_count
@@ -158,10 +225,6 @@ class RoomService:
 
         # 3. Resolve Exam
         if payload.is_ai_generated:
-            # 1. Check PRO tier and daily quota (5 successful/day)
-            await check_user_ai_exam_quota(user)
-
-            # 2. Validate topic
             ai_topic = (payload.topic or "").strip()
             if not ai_topic:
                 raise HTTPException(
@@ -169,14 +232,15 @@ class RoomService:
                     detail="Vui lòng nhập chủ đề để AI biên soạn đề thi.",
                 )
 
-            # 3. Ensure API keys are synced
-            await gemini_key_pool.ensure_synced(db)
-
-            raw_settings = await AISettingsService.get_raw_settings(db)
-            model_name = raw_settings.get("model_name") or None
-            temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+            # Reserve one AI generation from the daily PRO quota
+            quota_key = await reserve_ai_exam_quota(user)
 
             try:
+                await gemini_key_pool.ensure_synced(db)
+                raw_settings = await AISettingsService.get_raw_settings(db)
+                model_name = raw_settings.get("model_name") or None
+                temp_gen = float(raw_settings.get("temperature_gen", 0.7))
+
                 target_sentences = payload.sentence_count or 5
                 generated = await AIExamGeneratorService.generate_exam(
                     topic=ai_topic,
@@ -191,17 +255,15 @@ class RoomService:
                     generated=generated,
                     creator_id=user.id,
                 )
-
-                # Deduct quota ONLY after generation & save succeeds
-                await deduct_user_ai_exam_quota(user.id)
-            except (HTTPException, RedisError):
-                raise
-            except Exception:
+            except Exception as exc:
+                await release_quota([quota_key])
+                if isinstance(exc, (HTTPException, RedisError)):
+                    raise
                 logger.exception("AI exam generation failed during room creation.")
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail=AI_GENERATION_FAILED_MESSAGE,
-                )
+                ) from exc
         elif payload.exam_id:
             exam = await ExamService.get_exam_by_id(db, payload.exam_id)
         else:
@@ -245,10 +307,7 @@ class RoomService:
         db.add(host_participant)
         await db.commit()
 
-        # Set initial Redis heartbeat
-        redis = await get_redis()
-        await redis.setex(f"room:heartbeat:{room_code}:{user.id}", 30, "alive")
-        await redis.setex(f"room:host:{room_code}", 45, str(user.id))
+        await touch_room_heartbeat(room_code, user.id)
 
         return await RoomService.get_room_by_code(db, room_code)
 
@@ -370,12 +429,19 @@ class RoomService:
         payload: JoinRoomRequest,
     ) -> Room:
         code = payload.room_code.strip().upper()
-        room = await RoomService.get_room_by_code(db, code)
+        room = await RoomService.get_room_by_code(db, code, lock=True)
 
         if room.status != "waiting":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Phòng đấu này đã bắt đầu hoặc đã kết thúc.",
+            )
+
+        existing = next((p for p in room.participants if p.user_id == user.id), None)
+        if existing and existing.status == "blocked":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn đã bị chủ phòng chặn tham gia phòng đấu này.",
             )
 
         # Check password if required
@@ -393,8 +459,6 @@ class RoomService:
             p for p in room.participants if p.status in ("joined", "ready", "in_battle")
         ]
 
-        # Check if user is already in the room
-        existing = next((p for p in room.participants if p.user_id == user.id), None)
         if existing:
             if existing.status in ("left", "kicked"):
                 if len(active_participants) >= room.max_players:
@@ -406,10 +470,7 @@ class RoomService:
                 existing.status = "joined"
                 existing.is_ready = False
                 await db.commit()
-
-                # Set Redis presence
-                redis = await get_redis()
-                await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+                await touch_room_heartbeat(code, user.id)
             return await RoomService.get_room_by_code(db, code)
 
         # New participant: verify daily match quota
@@ -431,10 +492,7 @@ class RoomService:
         new_participant.user = user
         db.add(new_participant)
         await db.commit()
-
-        # Set Redis presence
-        redis = await get_redis()
-        await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+        await touch_room_heartbeat(code, user.id)
 
         return await RoomService.get_room_by_code(db, code)
 
@@ -520,7 +578,7 @@ class RoomService:
             )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Người chơi {exceeded_names} đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay.",
+                detail=f"Người chơi {exceeded_names} đã sử dụng hết {settings.free_match_daily_limit} lượt thi đấu miễn phí hôm nay.",
             )
 
         # Start match
@@ -533,7 +591,7 @@ class RoomService:
         try:
             await db.commit()
         except Exception:
-            await release_match_quota(reserved_keys)
+            await release_quota(reserved_keys)
             raise
         return room
 
@@ -584,10 +642,7 @@ class RoomService:
                     p.status = "left"
                 await db.commit()
 
-            # Clean Redis keys
-            redis = await get_redis()
-            await redis.delete(f"room:host:{code}")
-            await redis.delete(f"room:heartbeat:{code}:{user.id}")
+            await clear_room_heartbeat(code, user.id)
 
             return {
                 "success": True,
@@ -630,8 +685,7 @@ class RoomService:
                     room.status = "cancelled"
             await db.commit()
 
-        redis = await get_redis()
-        await redis.delete(f"room:heartbeat:{code}:{user.id}")
+        await clear_room_heartbeat(code, user.id)
 
         return {
             "success": True,
@@ -645,9 +699,27 @@ class RoomService:
         user: User,
         room_code: str,
         target_user_id: uuid.UUID,
+        block: bool = False,
     ) -> Room:
+        """
+        Remove a participant from a waiting room.
+
+        Parameters:
+            db: Active database session.
+            user: Host performing the action.
+            room_code: 6-character room code.
+            target_user_id: Identifier of the participant to remove.
+            block: Mark the participant as blocked so they cannot rejoin when True.
+
+        Returns:
+            The updated Room instance.
+
+        Raises:
+            HTTPException: 403 when the caller is not the host, 400 when the room is not waiting or
+                the host targets themselves, 404 when the target is not removable.
+        """
         code = room_code.strip().upper()
-        room = await RoomService.get_room_by_code(db, code)
+        room = await RoomService.get_room_by_code(db, code, lock=True)
 
         if room.host_id != user.id:
             raise HTTPException(
@@ -667,8 +739,9 @@ class RoomService:
                 detail="Chủ phòng không thể tự mời chính mình ra khỏi phòng.",
             )
 
+        removable_statuses = ("joined", "ready", "kicked", "left") if block else ("joined", "ready")
         participant = next(
-            (p for p in room.participants if p.user_id == target_user_id and p.status in ("joined", "ready")),
+            (p for p in room.participants if p.user_id == target_user_id and p.status in removable_statuses),
             None,
         )
         if not participant:
@@ -677,13 +750,11 @@ class RoomService:
                 detail="Không tìm thấy người chơi này trong phòng hoặc người chơi đã rời đi.",
             )
 
-        participant.status = "kicked"
+        participant.status = "blocked" if block else "kicked"
         participant.is_ready = False
         await db.commit()
 
-        # Delete Redis heartbeat for kicked user
-        redis = await get_redis()
-        await redis.delete(f"room:heartbeat:{code}:{target_user_id}")
+        await clear_room_heartbeat(code, target_user_id)
 
         return room
 
@@ -752,9 +823,46 @@ class RoomService:
         room_code: str,
     ) -> None:
         """Records active presence in Redis."""
-        code = room_code.strip().upper()
-        redis = await get_redis()
-        await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
+        await touch_room_heartbeat(room_code.strip().upper(), user.id)
+
+    @staticmethod
+    async def refresh_presence(room: Room, user: User) -> None:
+        """
+        Refresh the presence heartbeat of a user who is a lobby participant of a waiting room.
+
+        Parameters:
+            room: Room being viewed.
+            user: Requesting user.
+        """
+        if room.status == "waiting" and any(
+            p.user_id == user.id and p.status in LOBBY_PARTICIPANT_STATUSES for p in room.participants
+        ):
+            await touch_room_heartbeat(room.room_code, user.id)
+
+    @staticmethod
+    def ensure_room_viewer(room: Room, user: User) -> None:
+        """
+        Verify that a user may view room details.
+
+        Admins, users with a participant record, and anyone viewing a public waiting room are allowed.
+
+        Parameters:
+            room: Room to view.
+            user: Requesting user.
+
+        Raises:
+            HTTPException: 403 when the user may not view the room.
+        """
+        if user.role == "admin":
+            return
+        if any(p.user_id == user.id for p in room.participants):
+            return
+        if room.status == "waiting" and not room.has_password:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không phải là thành viên của phòng đấu này.",
+        )
 
     @staticmethod
     def build_room_detail_response(room: Room) -> RoomDetailResponse:

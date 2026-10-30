@@ -2,12 +2,11 @@ import uuid
 from typing import Callable
 from fastapi import Depends, HTTPException, status
 
+from app.core.config import settings
 from app.core.deps import get_current_user
 from app.core.redis import redis_client
 from app.models.user import User
 from app.utils.date import (
-    VIETNAM_TZ,
-    get_vietnam_now,
     get_vietnam_today_str,
     get_seconds_until_midnight_vn,
 )
@@ -93,7 +92,6 @@ def check_daily_quota(
 
     return quota_checker
 
-FREE_MATCH_DAILY_LIMIT = 5
 
 
 async def check_user_match_quota(user: User) -> None:
@@ -108,10 +106,10 @@ async def check_user_match_quota(user: User) -> None:
     val = await redis_client.get(get_match_quota_key(user.id))
     used_count = int(val) if val else 0
 
-    if used_count >= FREE_MATCH_DAILY_LIMIT:
+    if used_count >= settings.free_match_daily_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
+            detail=f"Bạn đã sử dụng hết {settings.free_match_daily_limit} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
         )
 
 def get_match_quota_key(user_id: str | uuid.UUID) -> str:
@@ -127,7 +125,7 @@ def get_match_quota_key(user_id: str | uuid.UUID) -> str:
     return f"quota:match_play:{user_id}:{get_vietnam_today_str()}"
 
 
-_reserve_match_quota_script = redis_client.register_script(
+_reserve_quota_script = redis_client.register_script(
     """
     local limit = tonumber(ARGV[1])
     local ttl = tonumber(ARGV[2])
@@ -149,7 +147,7 @@ _reserve_match_quota_script = redis_client.register_script(
     """
 )
 
-_release_match_quota_script = redis_client.register_script(
+_release_quota_script = redis_client.register_script(
     """
     for _, key in ipairs(KEYS) do
         if redis.call('DECR', key) <= 0 then
@@ -175,24 +173,24 @@ async def reserve_match_quota(user_ids: list[uuid.UUID]) -> tuple[list[str], lis
     if not user_ids:
         return [], []
     keys = [get_match_quota_key(uid) for uid in user_ids]
-    exceeded_positions = await _reserve_match_quota_script(
+    exceeded_positions = await _reserve_quota_script(
         keys=keys,
-        args=[FREE_MATCH_DAILY_LIMIT, get_seconds_until_midnight_vn()],
+        args=[settings.free_match_daily_limit, get_seconds_until_midnight_vn()],
     )
     if exceeded_positions:
         return [], [user_ids[int(pos) - 1] for pos in exceeded_positions]
     return keys, []
 
 
-async def release_match_quota(keys: list[str]) -> None:
+async def release_quota(keys: list[str]) -> None:
     """
-    Atomically decrement match quota counters previously incremented by reserve_match_quota.
+    Atomically decrement quota counters previously incremented by a reserve function.
 
     Parameters:
-        keys: Redis keys returned by reserve_match_quota.
+        keys: Redis keys returned by reserve_match_quota or reserve_ai_exam_quota.
     """
     if keys:
-        await _release_match_quota_script(keys=keys)
+        await _release_quota_script(keys=keys)
 
 async def get_user_quota_status(
     user: User,
@@ -235,12 +233,32 @@ async def get_user_quota_status(
     }
 
 
-AI_EXAM_GEN_PRO_DAILY_LIMIT = 5
 
-async def check_user_ai_exam_quota(user: User) -> None:
+def get_ai_exam_quota_key(user_id: str | uuid.UUID) -> str:
     """
-    Check if the user has permission and remaining quota for AI exam generation today.
-    Only PRO users can generate AI exams. PRO users have a daily limit of 5 successful generations.
+    Build the Redis key holding today's AI exam generation count of a user.
+
+    Parameters:
+        user_id: User identifier.
+
+    Returns:
+        The Redis key string.
+    """
+    return f"quota:ai_exam_gen:{user_id}:{get_vietnam_today_str()}"
+
+
+async def reserve_ai_exam_quota(user: User) -> str:
+    """
+    Atomically reserve one AI exam generation from the user's daily quota.
+
+    Parameters:
+        user: User requesting an AI-generated exam.
+
+    Returns:
+        The incremented Redis key, to be passed to release_quota when generation fails.
+
+    Raises:
+        HTTPException: 403 when the user is not PRO, 429 when the daily limit is reached.
     """
     if not user.is_pro:
         raise HTTPException(
@@ -248,31 +266,15 @@ async def check_user_ai_exam_quota(user: User) -> None:
             detail="Chức năng tự tạo đề thi bằng AI chỉ dành cho tài khoản PRO. Vui lòng nâng cấp để trải nghiệm.",
         )
 
-    today_str = get_vietnam_today_str()
-    redis_key = f"quota:ai_exam_gen:{user.id}:{today_str}"
-    val = await redis_client.get(redis_key)
-    used_count = int(val) if val else 0
-
-    if used_count >= AI_EXAM_GEN_PRO_DAILY_LIMIT:
+    key = get_ai_exam_quota_key(user.id)
+    exceeded_positions = await _reserve_quota_script(
+        keys=[key],
+        args=[settings.ai_exam_gen_pro_daily_limit, get_seconds_until_midnight_vn()],
+    )
+    if exceeded_positions:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã sử dụng hết hạn mức {AI_EXAM_GEN_PRO_DAILY_LIMIT} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
+            detail=f"Bạn đã sử dụng hết hạn mức {settings.ai_exam_gen_pro_daily_limit} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
         )
-
-
-async def deduct_user_ai_exam_quota(user_id: str | uuid.UUID) -> int:
-    """
-    Increment daily AI exam generation count for PRO user.
-    Only called when generation has succeeded.
-    Sets expiration to midnight Vietnam time (UTC+7) on the first usage.
-    """
-    today_str = get_vietnam_today_str()
-    redis_key = f"quota:ai_exam_gen:{user_id}:{today_str}"
-
-    used_count = await redis_client.incr(redis_key)
-    if used_count == 1:
-        seconds_left = get_seconds_until_midnight_vn()
-        await redis_client.expire(redis_key, seconds_left)
-
-    return used_count
+    return key
 

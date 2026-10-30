@@ -45,7 +45,6 @@ export interface AdminStats {
 }
 
 export interface GeneratedSentence {
-    order_index: number;
     content_vi: string;
     reference_translations: string[];
     key_vocabulary: string[];

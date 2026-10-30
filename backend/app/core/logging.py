@@ -73,10 +73,50 @@ def setup_logging(debug_mode: bool = False) -> None:
         u_logger.handlers.clear()
         u_logger.propagate = True
 
+class UnhandledExceptionMiddleware:
+    """
+    Pure ASGI middleware that logs unhandled exceptions and returns a generic 500 JSON response.
+
+    Must be registered inside CORSMiddleware so the 500 response carries CORS headers.
+    Exceptions raised after the response has started are re-raised.
+    """
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def send_wrapper(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception as exc:
+            logger.exception("Unhandled exception on %s %s: %s", scope.get("method"), scope.get("path"), exc)
+            if response_started:
+                raise
+            error_response = JSONResponse(
+                status_code=500,
+                content={
+                    "success": False,
+                    "message": INTERNAL_SERVER_ERROR_MESSAGE,
+                    "detail": INTERNAL_SERVER_ERROR_MESSAGE,
+                },
+            )
+            await error_response(scope, receive, send)
+
+
 class RequestIDMiddleware:
     """
     Pure ASGI middleware that assigns, validates, and propagates X-Request-ID headers.
-    Ensures context variable remains populated during unhandled exception processing.
+    Keeps the request ID context variable populated for the whole request lifecycle.
     """
     def __init__(self, app):
         self.app = app
@@ -98,12 +138,9 @@ class RequestIDMiddleware:
         scope["state"]["request_id"] = req_id
 
         token = request_id_ctx_var.set(req_id)
-        response_started = False
 
         async def send_wrapper(message):
-            nonlocal response_started
             if message["type"] == "http.response.start":
-                response_started = True
                 raw_headers = list(message.get("headers", []))
                 cleaned_headers = [h for h in raw_headers if h[0].lower() != b"x-request-id"]
                 cleaned_headers.append((b"x-request-id", req_id.encode("latin-1")))
@@ -112,20 +149,5 @@ class RequestIDMiddleware:
 
         try:
             await self.app(scope, receive, send_wrapper)
-        except Exception as exc:
-            logger.exception("Unhandled exception on %s %s: %s", scope.get("method"), scope.get("path"), exc)
-            if not response_started:
-                error_response = JSONResponse(
-                    status_code=500,
-                    content={
-                        "success": False,
-                        "message": INTERNAL_SERVER_ERROR_MESSAGE,
-                        "detail": INTERNAL_SERVER_ERROR_MESSAGE,
-                    },
-                    headers={"X-Request-ID": req_id},
-                )
-                await error_response(scope, receive, send)
-            else:
-                raise
         finally:
             request_id_ctx_var.reset(token)

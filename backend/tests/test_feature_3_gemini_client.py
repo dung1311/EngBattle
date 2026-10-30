@@ -3,6 +3,7 @@ import json
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
+from pydantic import BaseModel
 
 from app.ai.client import (
     GeminiClient,
@@ -17,7 +18,16 @@ from app.ai.key_pool import (
 from app.ai.config import GEMINI_CONFIG_VERSION_KEY, GEMINI_API_BASE_URL
 from app.ai.services.settings_service import AISettingsService
 from app.ai.schemas import UpdateAdminAISettingsPayload
+from app.core.crypto import encrypt_secret
 from app.models.setting import SystemSetting
+
+
+class ResultOutput(BaseModel):
+    result: str
+
+
+class SuccessOutput(BaseModel):
+    success: bool
 
 
 class TestGeminiHeaderAuth(unittest.IsolatedAsyncioTestCase):
@@ -51,9 +61,9 @@ class TestGeminiHeaderAuth(unittest.IsolatedAsyncioTestCase):
                 with patch("app.ai.key_pool.redis_client.mget", new_callable=AsyncMock) as mock_mget:
                     mock_mget.return_value = [None]
                     with patch("httpx.AsyncClient.post", side_effect=mock_post):
-                        result = await client.generate_json(prompt="Analyze this text")
+                        result = await client.generate_structured(prompt="Analyze this text", response_model=ResultOutput)
 
-        self.assertEqual(result, {"result": "success"})
+        self.assertEqual(result, ResultOutput(result="success"))
         self.assertEqual(len(captured_requests), 1)
 
         request_url = captured_requests[0]["url"]
@@ -160,7 +170,7 @@ class TestInterProcessSynchronization(unittest.IsolatedAsyncioTestCase):
         mock_setting = MagicMock()
         mock_setting.value = {
             "model_name": "gemini-3.5-flash-lite",
-            "api_keys": ["key-to-delete", "key-to-keep"],
+            "api_keys": [encrypt_secret("key-to-delete"), encrypt_secret("key-to-keep")],
         }
         mock_scalars = MagicMock()
         mock_scalars.first.return_value = mock_setting
@@ -255,8 +265,8 @@ class TestGeminiClientErrorHandling(unittest.IsolatedAsyncioTestCase):
                     mock_mget.return_value = [None, None]
                     with patch("app.ai.key_pool.redis_client.set", new_callable=AsyncMock) as mock_set:
                         with patch("httpx.AsyncClient.post", side_effect=mock_post):
-                            res = await client.generate_json(prompt="Test")
-                            self.assertEqual(res, {"success": True})
+                            res = await client.generate_structured(prompt="Test", response_model=SuccessOutput)
+                            self.assertEqual(res, SuccessOutput(success=True))
                             self.assertEqual(attempts, 2)
                             # Verify key-failing was put on cooldown
                             mock_set.assert_called()
@@ -285,8 +295,8 @@ class TestGeminiClientErrorHandling(unittest.IsolatedAsyncioTestCase):
                     mock_mget.return_value = [None, None]
                     with patch("app.ai.key_pool.redis_client.set", new_callable=AsyncMock) as mock_set:
                         with patch("httpx.AsyncClient.post", side_effect=mock_post):
-                            res = await client.generate_json(prompt="Test")
-                            self.assertEqual(res, {"success": True})
+                            res = await client.generate_structured(prompt="Test", response_model=SuccessOutput)
+                            self.assertEqual(res, SuccessOutput(success=True))
                             mock_set.assert_called_with(
                                 f"gemini:key_cooldown:{pool.hash_key('invalid-key')}",
                                 "1",
@@ -311,7 +321,7 @@ class TestGeminiClientErrorHandling(unittest.IsolatedAsyncioTestCase):
                     mock_mget.return_value = [None]
                     with patch("httpx.AsyncClient.post", side_effect=mock_post):
                         with self.assertRaises(AIServiceException) as ctx:
-                            await client.generate_json(prompt="Test")
+                            await client.generate_structured(prompt="Test", response_model=SuccessOutput)
                         self.assertIn("empty candidates", str(ctx.exception))
 
 

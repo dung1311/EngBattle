@@ -7,13 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.core.config import settings
+from app.core.crypto import decrypt_secret, encrypt_secret
 from app.models.setting import SystemSetting
 
 logger = logging.getLogger("engbattle.services.vietqr")
 
 VIETQR_SETTING_KEY = "vietqr_payment_settings"
 VIETQR_GENERATE_URL = "https://api.vietqr.io/v2/generate"
+VIETQR_DEFAULT_TEMPLATE = "compact2"
 
 
 class VietQRService:
@@ -24,38 +25,42 @@ class VietQRService:
 
     @staticmethod
     async def get_config(db: AsyncSession) -> dict[str, Any]:
-        """Fetch active VietQR settings from database, falling back to app configuration."""
+        """
+        Fetch the VietQR settings stored in the database.
+
+        Parameters:
+            db: Active database session.
+
+        Returns:
+            Configuration dictionary with decrypted client_id and api_key; fields missing from the database
+            record are empty strings and the QR template defaults to VIETQR_DEFAULT_TEMPLATE.
+
+        Raises:
+            SecretDecryptionError: When stored credentials cannot be decrypted.
+        """
         stmt = select(SystemSetting).where(SystemSetting.key == VIETQR_SETTING_KEY)
         res = await db.execute(stmt)
         record = res.scalar_one_or_none()
-
-        if record and isinstance(record.value, dict):
-            val = record.value
-            client_id = val["client_id"] if "client_id" in val else settings.vietqr_client_id
-            api_key = val["api_key"] if "api_key" in val else settings.vietqr_api_key
-            return {
-                "client_id": client_id or "",
-                "api_key": api_key or "",
-                "bank_bin": str(val.get("bank_bin") or settings.vietqr_bank_bin),
-                "bank_name": val.get("bank_name") or settings.vietqr_bank_name,
-                "account_no": str(val.get("account_no") or settings.vietqr_account_no),
-                "account_name": val.get("account_name") or settings.vietqr_account_name,
-                "template": val.get("template") or settings.vietqr_template,
-            }
+        val = record.value if record and isinstance(record.value, dict) else {}
 
         return {
-            "client_id": settings.vietqr_client_id,
-            "api_key": settings.vietqr_api_key,
-            "bank_bin": str(settings.vietqr_bank_bin),
-            "bank_name": settings.vietqr_bank_name,
-            "account_no": str(settings.vietqr_account_no),
-            "account_name": settings.vietqr_account_name,
-            "template": settings.vietqr_template,
+            "client_id": decrypt_secret(val.get("client_id") or ""),
+            "api_key": decrypt_secret(val.get("api_key") or ""),
+            "bank_bin": str(val.get("bank_bin") or ""),
+            "bank_name": val.get("bank_name") or "",
+            "account_no": str(val.get("account_no") or ""),
+            "account_name": val.get("account_name") or "",
+            "template": val.get("template") or VIETQR_DEFAULT_TEMPLATE,
         }
 
     @staticmethod
     async def save_config(db: AsyncSession, config: dict[str, Any]) -> dict[str, Any]:
-        """Save updated VietQR banking and credentials config to DB."""
+        """Save updated VietQR banking config to DB, encrypting client_id and api_key."""
+        config = {
+            **config,
+            "client_id": encrypt_secret(config.get("client_id") or ""),
+            "api_key": encrypt_secret(config.get("api_key") or ""),
+        }
         stmt = select(SystemSetting).where(SystemSetting.key == VIETQR_SETTING_KEY)
         res = await db.execute(stmt)
         record = res.scalar_one_or_none()
@@ -106,7 +111,7 @@ class VietQRService:
         account_name = cfg["account_name"].strip().upper()
         bank_bin = cfg["bank_bin"].strip()
         bank_name = cfg["bank_name"].strip() or "Ngân hàng thụ hưởng"
-        template = cfg.get("template", "compact2")
+        template = cfg["template"]
         client_id = cfg.get("client_id", "").strip()
         api_key = cfg.get("api_key", "").strip()
 

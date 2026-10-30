@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.crypto import decrypt_secret, encrypt_secret
 from app.models.setting import SystemSetting
 from app.core.redis import redis_client
 from ..config import (
@@ -20,6 +21,22 @@ from ..client import gemini_client
 from ..schemas import AdminAISettingsResponse, UpdateAdminAISettingsPayload
 
 logger = logging.getLogger("engbattle.ai.settings_service")
+
+
+def decrypt_api_keys(encrypted_keys: list[str]) -> list[str]:
+    """
+    Decrypt stored Gemini API keys.
+
+    Parameters:
+        encrypted_keys: Fernet tokens stored in the AI settings record.
+
+    Returns:
+        Plaintext API keys in the same order.
+
+    Raises:
+        SecretDecryptionError: When a key cannot be decrypted.
+    """
+    return [decrypt_secret(token) for token in encrypted_keys]
 
 
 class AISettingsService:
@@ -56,7 +73,7 @@ class AISettingsService:
         """
         version = await get_config_version()
         settings = await AISettingsService.get_raw_settings(db)
-        keys = settings.get("api_keys", [])
+        keys = decrypt_api_keys(settings.get("api_keys", []))
         model_name = settings.get("model_name", DEFAULT_MODEL_NAME)
         cooldown = int(settings.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS))
 
@@ -75,7 +92,7 @@ class AISettingsService:
     async def get_admin_settings_view(db: AsyncSession) -> AdminAISettingsResponse:
         """Get sanitized AI settings view for Admin UI with masked keys."""
         settings = await AISettingsService.get_raw_settings(db)
-        keys: list[str] = settings.get("api_keys", [])
+        keys = decrypt_api_keys(settings.get("api_keys", []))
 
         # Mask keys
         masked = []
@@ -117,10 +134,11 @@ class AISettingsService:
 
         if payload.api_keys is not None:
             # Clean and deduplicate keys
-            cleaned_keys = list(dict.fromkeys([k.strip() for k in payload.api_keys if k and k.strip()]))
-            current_data["api_keys"] = cleaned_keys
+            plain_keys = list(dict.fromkeys([k.strip() for k in payload.api_keys if k and k.strip()]))
+            current_data["api_keys"] = [encrypt_secret(k) for k in plain_keys]
         else:
             current_data.setdefault("api_keys", [])
+            plain_keys = decrypt_api_keys(current_data["api_keys"])
 
         if payload.temperature_eval is not None:
             current_data["temperature_eval"] = float(payload.temperature_eval)
@@ -156,7 +174,7 @@ class AISettingsService:
 
         # Apply immediately to runtime
         gemini_key_pool.default_cooldown = current_data["cooldown_seconds"]
-        gemini_key_pool.set_keys(current_data["api_keys"], version=new_version)
+        gemini_key_pool.set_keys(plain_keys, version=new_version)
         gemini_client.default_model = current_data["model_name"]
 
         return await AISettingsService.get_admin_settings_view(db)
@@ -196,5 +214,5 @@ class AISettingsService:
 
         new_version = await redis_client.incr(GEMINI_CONFIG_VERSION_KEY)
 
-        gemini_key_pool.set_keys(current_data["api_keys"], version=new_version)
+        gemini_key_pool.set_keys(decrypt_api_keys(api_keys), version=new_version)
         return await AISettingsService.get_admin_settings_view(db)

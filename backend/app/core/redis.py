@@ -86,12 +86,70 @@ async def reset_otp_attempts(email: str, purpose: str = "register") -> None:
 async def store_refresh_token(user_id: str, jti: str, expire_seconds: int) -> None:
     await redis_client.set(f"refresh:{user_id}:{jti}", "valid", ex=expire_seconds)
 
-async def is_refresh_token_valid(user_id: str, jti: str) -> bool:
-    val = await redis_client.get(f"refresh:{user_id}:{jti}")
-    return val == "valid"
+REFRESH_TOKEN_ROTATED = "rotated"
+REFRESH_TOKEN_MISSING = "missing"
+REFRESH_TOKEN_VALID = "valid"
+
+_rotate_refresh_token_script = redis_client.register_script(
+    """
+    local value = redis.call('GET', KEYS[1])
+    if value == 'valid' then
+        redis.call('SET', KEYS[1], 'rotated', 'EX', tonumber(ARGV[1]))
+        return 'valid'
+    end
+    if value == 'rotated' then
+        return 'rotated'
+    end
+    return 'missing'
+    """
+)
+
+
+async def rotate_refresh_token(user_id: str, jti: str) -> str:
+    """
+    Atomically consume a whitelisted refresh token, keeping it as rotated for the reuse grace period.
+
+    Parameters:
+        user_id: Owner user identifier.
+        jti: Refresh token identifier.
+
+    Returns:
+        REFRESH_TOKEN_VALID when the token was valid and is now rotated,
+        REFRESH_TOKEN_ROTATED when it was already rotated within the grace period,
+        REFRESH_TOKEN_MISSING when it is unknown, revoked, or past the grace period.
+    """
+    return await _rotate_refresh_token_script(
+        keys=[f"refresh:{user_id}:{jti}"],
+        args=[settings.refresh_token_reuse_grace_seconds],
+    )
 
 async def revoke_refresh_token(user_id: str, jti: str) -> None:
     await redis_client.delete(f"refresh:{user_id}:{jti}")
+
+async def store_password_reset_token(jti: str, user_id: str, expire_seconds: int) -> None:
+    """
+    Whitelist a password reset token identifier until it expires.
+
+    Parameters:
+        jti: Password reset token identifier.
+        user_id: Owner user identifier.
+        expire_seconds: Lifetime of the whitelist entry in seconds.
+    """
+    await redis_client.set(f"pwd_reset:{jti}", user_id, ex=expire_seconds)
+
+
+async def consume_password_reset_token(jti: str) -> bool:
+    """
+    Atomically remove a password reset token identifier from the whitelist.
+
+    Parameters:
+        jti: Password reset token identifier.
+
+    Returns:
+        True when the token was whitelisted and is now consumed, False otherwise.
+    """
+    return await redis_client.delete(f"pwd_reset:{jti}") == 1
+
 
 async def revoke_all_user_refresh_tokens(user_id: str) -> None:
     keys = []

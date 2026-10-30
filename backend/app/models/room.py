@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from app.models.exam import Exam
     from app.models.battle import BattleSubmission, BattleResult
 
+PARTICIPANT_BATTLE_STATUSES = ("in_battle", "submitted")
+
 class Room(Base, TimestampMixin):
     __tablename__ = "rooms"
 
@@ -181,7 +183,7 @@ class RoomParticipant(Base):
         String(20),
         default="joined",
         nullable=False
-        # joined, ready, in_battle, submitted, left, disconnected
+        # joined, ready, in_battle, submitted, left, kicked, blocked
     )
 
     joined_at: Mapped[datetime] = mapped_column(

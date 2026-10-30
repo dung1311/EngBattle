@@ -336,8 +336,9 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
     @patch("app.api.auth.services.set_otp", new_callable=AsyncMock)
     @patch("app.api.auth.services.set_otp_cooldown", new_callable=AsyncMock)
     @patch("app.api.auth.services.reset_otp_attempts", new_callable=AsyncMock)
+    @patch("app.api.auth.services.send_otp_email", new_callable=AsyncMock)
     async def test_register_allows_unverified_user_reregistration(
-        self, mock_reset_attempts, mock_set_cooldown, mock_set_otp, mock_lock
+        self, mock_send_email, mock_reset_attempts, mock_set_cooldown, mock_set_otp, mock_lock
     ):
         """Verify unverified user can re-register to update password and resend OTP without 400 error."""
         mock_lock.return_value.__aenter__.return_value = None
@@ -355,9 +356,8 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
         mock_res.scalar_one_or_none.return_value = existing_unverified
         self.mock_db.execute.return_value = mock_res
 
-        bg_tasks = MagicMock()
         payload = UserRegisterRequest(email="pending@example.com", password="NewPassword123")
-        res = await self.service.register(payload, bg_tasks)
+        res = await self.service.register(payload)
 
         self.assertIn("Mã OTP đã được gửi", res.message)
         mock_reset_attempts.assert_called_once_with("pending@example.com", purpose="register")
@@ -418,8 +418,7 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
         mock_res.scalar_one_or_none.return_value = None
         self.mock_db.execute.return_value = mock_res
 
-        bg_tasks = MagicMock()
-        res1 = await self.service.forgot_password(ForgotPasswordRequest(email="unknown@example.com"), bg_tasks)
+        res1 = await self.service.forgot_password(ForgotPasswordRequest(email="unknown@example.com"))
         self.assertIn("Nếu email này tồn tại", res1.message)
         # Cooldown must be set even for unknown emails to eliminate enumeration
         mock_set_cooldown.assert_called_once_with(
@@ -431,7 +430,7 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
         # Call again within cooldown window -> 429 must be raised regardless of account existence
         mock_is_cooldown.return_value = True
         with self.assertRaises(HTTPException) as ctx:
-            await self.service.forgot_password(ForgotPasswordRequest(email="unknown@example.com"), bg_tasks)
+            await self.service.forgot_password(ForgotPasswordRequest(email="unknown@example.com"))
         self.assertEqual(ctx.exception.status_code, 429)
 
     @patch("app.api.auth.services.acquire_redis_lock")
@@ -458,10 +457,9 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
         self.mock_db.execute.assert_not_called()
 
     @patch("app.api.auth.services.decode_token")
-    @patch("app.api.auth.services.is_refresh_token_valid", new_callable=AsyncMock)
-    @patch("app.api.auth.services.revoke_refresh_token", new_callable=AsyncMock)
+    @patch("app.api.auth.services.rotate_refresh_token", new_callable=AsyncMock)
     async def test_refresh_token_requires_verified_user(
-        self, mock_revoke, mock_is_valid, mock_decode
+        self, mock_rotate, mock_decode
     ):
         """Verify refresh_token blocks unverified user with 403."""
         user_id = uuid.uuid4()
@@ -470,7 +468,7 @@ class TestFeature1AuthService(unittest.IsolatedAsyncioTestCase):
             "jti": "jti-123",
             "type": "refresh",
         }
-        mock_is_valid.return_value = True
+        mock_rotate.return_value = "valid"
 
         unverified_user = User(
             id=user_id,

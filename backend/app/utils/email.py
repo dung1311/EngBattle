@@ -7,15 +7,26 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-def _send_smtp_email_sync(to_email: str, subject: str, html_content: str, text_content: str) -> bool:
-    """Synchronous function to send email via SMTP with TLS."""
+
+class EmailDeliveryError(Exception):
+    """Raised when an email cannot be delivered through SMTP."""
+
+
+def _send_smtp_email_sync(to_email: str, subject: str, html_content: str, text_content: str) -> None:
+    """
+    Send an email via SMTP with TLS.
+
+    Parameters:
+        to_email: Recipient address.
+        subject: Email subject.
+        html_content: HTML body.
+        text_content: Plain-text body.
+
+    Raises:
+        EmailDeliveryError: When SMTP credentials are missing or the SMTP server rejects the message.
+    """
     if not settings.smtp_user or not settings.smtp_password:
-        logger.warning(
-            "⚠️ [SMTP NOT CONFIGURED] SMTP_USER or SMTP_PASSWORD is empty in .env! "
-            f"Email to '{to_email}' with subject '{subject}' was not delivered. "
-            "Please configure SMTP credentials."
-        )
-        return False
+        raise EmailDeliveryError("SMTP_USER or SMTP_PASSWORD is not configured.")
 
     msg = EmailMessage()
     msg["Subject"] = subject
@@ -38,16 +49,19 @@ def _send_smtp_email_sync(to_email: str, subject: str, html_content: str, text_c
                     server.starttls()
                 server.login(settings.smtp_user, settings.smtp_password)
                 server.send_message(msg)
-        logger.info(f"✅ Email successfully sent to {to_email}")
-        return True
-    except Exception as e:
-        logger.error(f"❌ Failed to send email to {to_email}: {e}")
-        return False
+        logger.info("Email successfully sent to %s", to_email)
+    except (smtplib.SMTPException, OSError) as e:
+        raise EmailDeliveryError(f"SMTP delivery to {to_email} failed: {e}") from e
 
 
-async def send_otp_email(to_email: str, otp: str) -> bool:
-    """Async wrapper to send branded OTP verification email."""
-    subject = f"[{settings.app_name}] Mã xác thực tài khoản của bạn: {otp}"
+async def send_otp_email(to_email: str, otp: str) -> None:
+    """
+    Send the branded account verification OTP email.
+
+    Raises:
+        EmailDeliveryError: When the email cannot be delivered.
+    """
+    subject = f"[{settings.app_name}] Mã xác thực tài khoản của bạn"
     
     text_content = (
         f"Chào bạn,\n\n"
@@ -99,12 +113,17 @@ async def send_otp_email(to_email: str, otp: str) -> bool:
     </html>
     """
 
-    return await asyncio.to_thread(_send_smtp_email_sync, to_email, subject, html_content, text_content)
+    await asyncio.to_thread(_send_smtp_email_sync, to_email, subject, html_content, text_content)
 
 
-async def send_forgot_password_otp_email(to_email: str, otp: str) -> bool:
-    """Async wrapper to send branded password reset OTP email."""
-    subject = f"[{settings.app_name}] Mã xác thực đặt lại mật khẩu: {otp}"
+async def send_forgot_password_otp_email(to_email: str, otp: str) -> None:
+    """
+    Send the branded password reset OTP email.
+
+    Raises:
+        EmailDeliveryError: When the email cannot be delivered.
+    """
+    subject = f"[{settings.app_name}] Mã xác thực đặt lại mật khẩu"
 
     text_content = (
         f"Chào bạn,\n\n"
@@ -158,5 +177,5 @@ async def send_forgot_password_otp_email(to_email: str, otp: str) -> bool:
     </html>
     """
 
-    return await asyncio.to_thread(_send_smtp_email_sync, to_email, subject, html_content, text_content)
+    await asyncio.to_thread(_send_smtp_email_sync, to_email, subject, html_content, text_content)
 

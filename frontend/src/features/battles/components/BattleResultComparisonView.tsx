@@ -746,7 +746,6 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                     ) || (selectedOpponent?.sentence_evaluations?.[idx] as SentenceEvaluationItem | undefined);
 
                     const contentVi = p1Eval?.content_vi || p2Eval?.content_vi || `Câu ${sentIdx}`;
-                    const aiOptimal = p1Eval?.ai_suggestion || p2Eval?.ai_suggestion || "";
 
                     const score1 = p1Eval?.score != null ? p1Eval.score : 0;
                     const score2 = p2Eval?.score != null ? p2Eval.score : 0;
@@ -803,19 +802,6 @@ export const BattleResultComparisonView: React.FC<BattleResultComparisonViewProp
                                         {contentVi}
                                     </p>
                                 </div>
-
-                                {/* Optimal AI Suggestion (Shown prominently for educational study) */}
-                                {aiOptimal && (
-                                    <div className="p-3 rounded-2xl bg-blue-50/70 border border-blue-200/80 space-y-1">
-                                        <div className="text-[11px] font-bold text-brand-blue uppercase tracking-wider flex items-center gap-1.5">
-                                            <Sparkles className="w-3.5 h-3.5" />
-                                            <span>Bản dịch tiếng Anh tối ưu từ AI:</span>
-                                        </div>
-                                        <p className="text-xs sm:text-sm font-mono font-medium text-blue-900 leading-relaxed">
-                                            {aiOptimal}
-                                        </p>
-                                    </div>
-                                )}
                             </div>
 
                             {/* Card Body: Side-by-Side Dual Columns */}

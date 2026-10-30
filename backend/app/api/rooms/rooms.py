@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.limiter import enforce_rate_limit
+from app.core.limiter import enforce_rate_limit, limiter
 from app.core.deps import get_current_user
 from app.models.user import User
 from app.schemas.room import (
@@ -53,7 +53,9 @@ async def create_room(
     return RoomService.build_room_detail_response(room)
 
 @room_router.post("/join", response_model=RoomDetailResponse)
+@limiter.limit(settings.rate_limit_join_room)
 async def join_room(
+    request: Request,
     payload: JoinRoomRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -78,6 +80,8 @@ async def get_room_detail(
 ) -> RoomDetailResponse:
     """Get room details, participant statuses, and selected exam information."""
     room = await RoomService.get_room_by_code(db, room_code)
+    RoomService.ensure_room_viewer(room, current_user)
+    await RoomService.refresh_presence(room, current_user)
     return RoomService.build_room_detail_response(room)
 
 @room_router.post("/{room_code}/ready", response_model=RoomDetailResponse)
@@ -120,9 +124,9 @@ async def kick_player(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> RoomDetailResponse:
-    """Host kicks a participant from the waiting room."""
+    """Host kicks a participant from the waiting room, optionally blocking them from rejoining."""
     room = await RoomService.kick_player(
-        db, current_user, room_code, payload.target_user_id
+        db, current_user, room_code, payload.target_user_id, payload.block
     )
     return RoomService.build_room_detail_response(room)
 

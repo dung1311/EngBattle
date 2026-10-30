@@ -12,6 +12,7 @@ logger = logging.getLogger("engbattle.exceptions")
 INTERNAL_SERVER_ERROR_MESSAGE = "Hệ thống đang bận hoặc gặp sự cố gián đoạn. Vui lòng thử lại sau giây lát."
 SERVICE_UNAVAILABLE_MESSAGE = "Hệ thống tạm thời gián đoạn. Vui lòng thử lại sau giây lát."
 AI_GENERATION_FAILED_MESSAGE = "Sinh đề bằng AI thất bại. Vui lòng thử lại sau."
+EMAIL_DELIVERY_FAILED_MESSAGE = "Không gửi được email chứa mã xác thực. Vui lòng thử lại sau."
 RATE_LIMIT_EXCEEDED_MESSAGE = "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại."
 
 # Dictionary mapping technical field names to friendly Vietnamese labels

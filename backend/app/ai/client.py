@@ -1,13 +1,34 @@
+import asyncio
 import json
 import logging
+import random
 import re
-from typing import Any, Optional
+from typing import Any, Optional, TypeVar
 import httpx
+from pydantic import BaseModel, ValidationError
 
+from app.core.config import settings
 from .config import DEFAULT_MODEL_NAME, API_REQUEST_TIMEOUT, GEMINI_API_BASE_URL
+from .gemini_types import (
+    Content,
+    GenerateContentRequest,
+    GenerateContentResponse,
+    GenerationConfig,
+    Part,
+    ResponseFormat,
+    TextResponseFormat,
+    build_response_json_schema,
+)
 from .key_pool import gemini_key_pool, AINoKeyConfiguredException, AIQuotaExceededException
 
 logger = logging.getLogger("engbattle.ai.client")
+
+ResponseModelT = TypeVar("ResponseModelT", bound=BaseModel)
+
+GEMINI_TRANSIENT_STATUS_CODES = frozenset({500, 503, 504})
+GEMINI_KEY_ERROR_STATUS_CODES = frozenset({400, 401, 403})
+GEMINI_INVALID_KEY_MARKERS = ("API_KEY_INVALID", "API key not valid")
+GEMINI_INVALID_KEY_COOLDOWN_SECONDS = 3600
 
 
 class AIServiceException(Exception):
@@ -68,146 +89,200 @@ def repair_and_parse_ai_json(raw_text: str) -> dict[str, Any]:
 
 class GeminiClient:
     """
-    High-performance async Google Gemini client supporting multi-key rotation,
-    automatic retry on 429 quota exhaustion, and structured JSON generation.
+    Async Google Gemini client with multi-key rotation, exponential backoff on transient errors,
+    and Pydantic-typed structured output.
     """
 
     def __init__(self, default_model: str = DEFAULT_MODEL_NAME):
         self.default_model = default_model
+        self._http = httpx.AsyncClient(timeout=API_REQUEST_TIMEOUT)
 
-    async def generate_json(
+    async def aclose(self) -> None:
+        """Close the shared HTTP connection pool."""
+        await self._http.aclose()
+
+    @staticmethod
+    def _build_request(
+        prompt: str,
+        system_instruction: str,
+        temperature: float,
+        response_model: type[BaseModel],
+    ) -> GenerateContentRequest:
+        """
+        Build a generateContent request asking for JSON output matching a Pydantic model.
+
+        Parameters:
+            prompt: User prompt text.
+            system_instruction: System instruction text; omitted when empty.
+            temperature: Sampling temperature.
+            response_model: Pydantic model describing the expected JSON output.
+
+        Returns:
+            The typed request body.
+        """
+        return GenerateContentRequest(
+            contents=[Content(parts=[Part(text=prompt)])],
+            system_instruction=Content(parts=[Part(text=system_instruction)]) if system_instruction else None,
+            generation_config=GenerationConfig(
+                temperature=temperature,
+                response_format=ResponseFormat(
+                    text=TextResponseFormat(json_schema=build_response_json_schema(response_model)),
+                ),
+            ),
+        )
+
+    @staticmethod
+    def _parse_response(response: httpx.Response, response_model: type[ResponseModelT]) -> ResponseModelT:
+        """
+        Extract and validate the structured output of a successful generateContent response.
+
+        Parameters:
+            response: HTTP 200 response from Gemini.
+            response_model: Pydantic model describing the expected JSON output.
+
+        Returns:
+            The validated output model.
+
+        Raises:
+            AIServiceException: When the response is blocked, empty, or does not match the model.
+        """
+        try:
+            body = GenerateContentResponse.model_validate(response.json())
+        except (ValueError, ValidationError) as exc:
+            raise AIServiceException(f"Invalid Gemini response body: {exc}") from exc
+
+        if body.prompt_feedback and body.prompt_feedback.block_reason:
+            raise AIServiceException(f"Gemini blocked the prompt: {body.prompt_feedback.block_reason}")
+        if not body.candidates:
+            raise AIServiceException("Gemini API returned empty candidates.")
+
+        candidate = body.candidates[0]
+        parts = candidate.content.parts if candidate.content else []
+        if not parts or parts[0].text is None:
+            raise AIServiceException(
+                f"Gemini response missing text content (finishReason={candidate.finish_reason})."
+            )
+
+        try:
+            return response_model.model_validate(repair_and_parse_ai_json(parts[0].text.strip()))
+        except json.JSONDecodeError as exc:
+            raise AIServiceException(f"Invalid JSON data from AI: {exc}") from exc
+        except ValidationError as exc:
+            raise AIServiceException(f"AI output does not match {response_model.__name__}: {exc}") from exc
+
+    @staticmethod
+    async def _wait_before_transient_retry(transient_attempt: int, last_error: str) -> None:
+        """
+        Sleep with exponential backoff and jitter before retrying a transient Gemini failure.
+
+        Parameters:
+            transient_attempt: 1-based count of consecutive transient failures.
+            last_error: Description of the latest failure.
+
+        Raises:
+            AIServiceException: When the transient retry budget is exhausted.
+        """
+        if transient_attempt > settings.gemini_transient_max_retries:
+            raise AIServiceException(
+                f"Gemini unavailable after {settings.gemini_transient_max_retries} retries. Last error: {last_error}"
+            )
+        delay = min(
+            settings.gemini_backoff_max_seconds,
+            settings.gemini_backoff_base_seconds * 2 ** (transient_attempt - 1),
+        )
+        sleep_seconds = delay / 2 + random.uniform(0, delay / 2)
+        logger.warning(
+            "Transient Gemini failure (%s); retry %d/%d in %.1fs.",
+            last_error,
+            transient_attempt,
+            settings.gemini_transient_max_retries,
+            sleep_seconds,
+        )
+        await asyncio.sleep(sleep_seconds)
+
+    async def generate_structured(
         self,
         prompt: str,
+        response_model: type[ResponseModelT],
         system_instruction: str = "",
         model: Optional[str] = None,
         temperature: float = 0.2,
-        max_retries: Optional[int] = None,
-        response_schema: Optional[dict[str, Any]] = None,
-    ) -> dict[str, Any]:
+    ) -> ResponseModelT:
         """
-        Generates structured content from Google Gemini API with responseMimeType="application/json".
-        Enforces schema adherence via responseSchema when provided.
-        Automatically rotates keys if 429 RateLimit/ResourceExhausted occurs.
+        Generate structured JSON output from Gemini validated against a Pydantic model.
+
+        Keys returning 429 or invalid-key errors are put on cooldown and the next key is used.
+        Network errors and 500/503/504 responses are retried on the same key pool with exponential backoff.
+
+        Parameters:
+            prompt: User prompt text.
+            response_model: Pydantic model describing the expected JSON output.
+            system_instruction: System instruction text.
+            model: Gemini model ID; defaults to the configured model.
+            temperature: Sampling temperature.
+
+        Returns:
+            The validated output model.
+
+        Raises:
+            AINoKeyConfiguredException: When no API key is configured.
+            AIQuotaExceededException: When every key is cooling down or key rotation attempts are exhausted.
+            AIServiceException: On non-retryable API errors, invalid output, or exhausted transient retries.
         """
         await gemini_key_pool.ensure_synced()
-        active_model = model or self.default_model
         total_keys = gemini_key_pool.key_count
-
         if total_keys == 0:
-            raise AINoKeyConfiguredException(
-                "No API key has been configured in the AI system."
-            )
+            raise AINoKeyConfiguredException("No API key has been configured in the AI system.")
 
-        attempts_limit = max_retries or max(total_keys * 2, 2)
-        last_error = None
+        url = f"{GEMINI_API_BASE_URL}/{model or self.default_model}:generateContent"
+        payload = self._build_request(prompt, system_instruction, temperature, response_model).to_payload()
+        key_attempts_limit = max(total_keys * 2, 2)
+        key_attempts = 0
+        transient_attempts = 0
 
-        for attempt in range(attempts_limit):
-            try:
-                api_key = await gemini_key_pool.get_active_key()
-            except (AINoKeyConfiguredException, AIQuotaExceededException) as e:
-                logger.error("Key pool error on attempt %d: %s", attempt + 1, str(e))
-                raise e
-
-            url = f"{GEMINI_API_BASE_URL}/{active_model}:generateContent"
-            headers = {
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            }
-
-            generation_config: dict[str, Any] = {
-                "responseMimeType": "application/json",
-                "temperature": temperature,
-            }
-            if response_schema:
-                generation_config["responseSchema"] = response_schema
-
-            payload: dict[str, Any] = {
-                "contents": [
-                    {
-                        "parts": [
-                            {"text": prompt}
-                        ]
-                    }
-                ],
-                "generationConfig": generation_config,
-            }
-
-            if system_instruction:
-                payload["systemInstruction"] = {
-                    "parts": [
-                        {"text": system_instruction}
-                    ]
-                }
+        while True:
+            api_key = await gemini_key_pool.get_active_key()
+            masked_key = api_key[:6] + "..." if len(api_key) >= 6 else "***"
+            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
             try:
-                async with httpx.AsyncClient(timeout=API_REQUEST_TIMEOUT) as client:
-                    response = await client.post(url, json=payload, headers=headers)
-
-                # Case 1: Success (200 OK)
-                if response.status_code == 200:
-                    data = response.json()
-                    candidates = data.get("candidates", [])
-                    if not candidates:
-                        raise AIServiceException("Gemini API returned empty candidates.")
-
-                    parts = candidates[0].get("content", {}).get("parts", [])
-                    if not parts or "text" not in parts[0]:
-                        raise AIServiceException("Gemini response missing text content.")
-
-                    raw_text = parts[0]["text"].strip()
-
-                    try:
-                        return repair_and_parse_ai_json(raw_text)
-                    except json.JSONDecodeError as decode_err:
-                        raise AIServiceException(f"Invalid JSON data from AI: {decode_err}")
-
-                # Case 2: 429 Quota Exceeded / Resource Exhausted
-                elif response.status_code in (429, 503):
-                    err_msg = response.text
-                    logger.warning(
-                        "Gemini API returned status %d with key %s: %s",
-                        response.status_code,
-                        api_key[:6] + "..." if len(api_key) >= 6 else "***",
-                        err_msg[:200],
-                    )
-                    await gemini_key_pool.mark_key_rate_limited(api_key)
-                    last_error = f"Status {response.status_code}: {err_msg[:150]}"
-                    continue
-
-                # Case 3: 400 Bad Request / 403 Forbidden (Invalid Key)
-                elif response.status_code in (400, 401, 403):
-                    err_body = response.text
-                    # Check if invalid API key
-                    if "API_KEY_INVALID" in err_body or "API key not valid" in err_body:
-                        logger.error("Gemini API key is invalid: %s", api_key[:6] + "...")
-                        await gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=3600)
-                        last_error = "Invalid API key."
-                        continue
-                    else:
-                        logger.error("Gemini API client error %d: %s", response.status_code, err_body)
-                        raise AIServiceException(f"Gemini API client error ({response.status_code}): {err_body[:200]}")
-
-                # Other HTTP errors
-                else:
-                    logger.error("Unexpected Gemini response %d: %s", response.status_code, response.text)
-                    last_error = f"HTTP {response.status_code}: {response.text[:200]}"
-                    continue
-
-            except httpx.TimeoutException:
-                logger.warning("Gemini request timed out with key %s", api_key[:6] + "...")
-                await gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=30)
-                last_error = "AI request timed out."
+                response = await self._http.post(url, json=payload, headers=headers)
+            except httpx.TransportError as exc:
+                transient_attempts += 1
+                await self._wait_before_transient_retry(transient_attempts, f"{type(exc).__name__}: {exc}")
                 continue
 
-            except httpx.RequestError as req_err:
-                logger.error("Network error when connecting to Gemini: %s", req_err)
-                last_error = f"Network error: {req_err}"
+            if response.status_code == 200:
+                return self._parse_response(response, response_model)
+
+            error_text = response.text[:200]
+            if response.status_code in GEMINI_TRANSIENT_STATUS_CODES:
+                transient_attempts += 1
+                await self._wait_before_transient_retry(
+                    transient_attempts, f"HTTP {response.status_code}: {error_text}"
+                )
                 continue
 
-        # If exhausted all attempts
-        raise AIQuotaExceededException(
-            f"Unable to connect to AI after {attempts_limit} attempts. Last error: {last_error}"
-        )
+            if response.status_code == 429:
+                logger.warning("Gemini API returned 429 with key %s: %s", masked_key, error_text)
+                await gemini_key_pool.mark_key_rate_limited(api_key)
+            elif response.status_code in GEMINI_KEY_ERROR_STATUS_CODES and any(
+                marker in response.text for marker in GEMINI_INVALID_KEY_MARKERS
+            ):
+                logger.error("Gemini API key is invalid: %s", masked_key)
+                await gemini_key_pool.mark_key_rate_limited(
+                    api_key, cooldown_seconds=GEMINI_INVALID_KEY_COOLDOWN_SECONDS
+                )
+            else:
+                logger.error("Gemini API error %d: %s", response.status_code, response.text)
+                raise AIServiceException(f"Gemini API error ({response.status_code}): {error_text}")
+
+            key_attempts += 1
+            if key_attempts >= key_attempts_limit:
+                raise AIQuotaExceededException(
+                    f"Unable to get a Gemini response after {key_attempts} key attempts. "
+                    f"Last error: HTTP {response.status_code}: {error_text}"
+                )
 
 
 gemini_client = GeminiClient()

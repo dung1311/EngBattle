@@ -44,7 +44,6 @@ class SentenceEvaluationItem(BaseModel):
     content_vi: str
     user_translation: str
     reference_translation: str
-    ai_suggestion: str
     score: float
     feedback: str
 

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.schemas.auth import (
@@ -54,7 +54,7 @@ async def get_google_config() -> GoogleConfigResponse:
 
 
 @auth_router.post("/google", response_model=TokenResponse)
-@limiter.limit("10/minute")
+@limiter.limit(settings.rate_limit_login)
 async def google_login(
     request: Request,
     response: Response,
@@ -69,19 +69,18 @@ async def google_login(
 
 
 @auth_router.post("/register", status_code=status.HTTP_201_CREATED, response_model=MessageResponse)
-@limiter.limit("5/minute")
+@limiter.limit(settings.rate_limit_register)
 async def register(
     request: Request,
     payload: UserRegisterRequest,
-    background_tasks: BackgroundTasks,
     auth_service: AuthService = Depends(get_auth_service),
 ) -> MessageResponse:
-    """Register account with email verification OTP sent via background task."""
-    return await auth_service.register(payload, background_tasks)
+    """Register account and email a verification OTP."""
+    return await auth_service.register(payload)
 
 
 @auth_router.post("/verify-otp", response_model=TokenResponse)
-@limiter.limit("10/minute")
+@limiter.limit(settings.rate_limit_login)
 async def verify_otp(
     request: Request,
     response: Response,
@@ -96,19 +95,18 @@ async def verify_otp(
 
 
 @auth_router.post("/resend-otp", response_model=MessageResponse)
-@limiter.limit("3/minute")
+@limiter.limit(settings.rate_limit_resend_otp)
 async def resend_otp(
     request: Request,
     payload: ResendOtpRequest,
-    background_tasks: BackgroundTasks,
     auth_service: AuthService = Depends(get_auth_service),
 ) -> MessageResponse:
     """Resend OTP email if cooldown has elapsed."""
-    return await auth_service.resend_otp(payload, background_tasks)
+    return await auth_service.resend_otp(payload)
 
 
 @auth_router.post("/login", response_model=TokenResponse)
-@limiter.limit("10/minute")
+@limiter.limit(settings.rate_limit_login)
 async def login(
     request: Request,
     response: Response,
@@ -123,7 +121,7 @@ async def login(
 
 
 @auth_router.post("/refresh", response_model=TokenResponse)
-@limiter.limit("30/minute")
+@limiter.limit(settings.rate_limit_refresh_token)
 async def refresh_token(
     request: Request,
     response: Response,
@@ -163,19 +161,18 @@ async def logout(
 
 
 @auth_router.post("/forgot-password", response_model=MessageResponse)
-@limiter.limit("5/minute")
+@limiter.limit(settings.rate_limit_password_reset)
 async def forgot_password(
     request: Request,
     payload: ForgotPasswordRequest,
-    background_tasks: BackgroundTasks,
     auth_service: AuthService = Depends(get_auth_service),
 ) -> MessageResponse:
     """Send OTP verification code to reset password."""
-    return await auth_service.forgot_password(payload, background_tasks)
+    return await auth_service.forgot_password(payload)
 
 
 @auth_router.post("/verify-reset-otp", response_model=VerifyResetOtpResponse)
-@limiter.limit("5/minute")
+@limiter.limit(settings.rate_limit_password_reset)
 async def verify_reset_otp(
     request: Request,
     payload: VerifyResetOtpRequest,
@@ -186,7 +183,7 @@ async def verify_reset_otp(
 
 
 @auth_router.post("/reset-password", response_model=MessageResponse)
-@limiter.limit("5/minute")
+@limiter.limit(settings.rate_limit_password_reset)
 async def reset_password(
     request: Request,
     payload: ResetPasswordRequest,

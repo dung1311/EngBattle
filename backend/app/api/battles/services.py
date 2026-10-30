@@ -13,7 +13,7 @@ from redis.exceptions import RedisError
 from app.core.config import settings
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
-from app.models.room import Room, RoomParticipant
+from app.models.room import PARTICIPANT_BATTLE_STATUSES, Room, RoomParticipant
 from app.models.exam import Exam
 from app.models.battle import BattleSubmission, BattleResult
 
@@ -37,6 +37,31 @@ from app.ai.key_pool import gemini_key_pool
 logger = logging.getLogger("engbattle.battles")
 DEFAULT_PLAYER_NAME = "Player"
 MAX_EVALUATION_ERROR_LENGTH = 500
+
+
+def ensure_battle_viewer(room: Room, user: User) -> None:
+    """
+    Verify that a user may view battle progress and results of a room.
+
+    Admins, battle participants, and users with a stored result in the room are allowed.
+
+    Parameters:
+        room: Room with participants loaded.
+        user: Requesting user.
+
+    Raises:
+        HTTPException: 403 when the user did not take part in the battle.
+    """
+    if user.role == "admin":
+        return
+    if any(p.user_id == user.id and p.status in PARTICIPANT_BATTLE_STATUSES for p in room.participants):
+        return
+    if any(r.user_id == user.id for r in room.results):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Bạn không phải là thành viên của phòng đấu này.",
+    )
 
 
 def get_evaluation_lock_key(room_id: uuid.UUID) -> str:
@@ -76,7 +101,10 @@ class BattleService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
 
         # Check user is participant
-        my_participant = next((p for p in room.participants if p.user_id == user.id and p.status != "left"), None)
+        my_participant = next(
+            (p for p in room.participants if p.user_id == user.id and p.status in PARTICIPANT_BATTLE_STATUSES),
+            None,
+        )
         if not my_participant:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -182,7 +210,10 @@ class BattleService:
                 detail="Phòng đấu không ở trạng thái thi đấu.",
             )
 
-        participant = next((p for p in room.participants if p.user_id == user.id and p.status != "left"), None)
+        participant = next(
+            (p for p in room.participants if p.user_id == user.id and p.status in PARTICIPANT_BATTLE_STATUSES),
+            None,
+        )
         if not participant:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -284,6 +315,7 @@ class BattleService:
             .where(Room.room_code == code)
             .options(
                 selectinload(Room.participants).selectinload(RoomParticipant.user),
+                selectinload(Room.results),
             )
         )
         res = await db.execute(stmt)
@@ -291,6 +323,7 @@ class BattleService:
 
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
+        ensure_battle_viewer(room, user)
 
         now = datetime.datetime.now(datetime.timezone.utc)
         remaining_seconds: int | None = None
@@ -300,18 +333,30 @@ class BattleService:
             remaining_seconds = max(0, int(total_duration - elapsed))
 
             if room.status == "in_progress" and elapsed >= total_duration:
-                room.status = "evaluating"
-                room.finished_at = now
-                for p in room.participants:
-                    if p.status in ("in_battle", "joined", "ready"):
-                        p.status = "submitted"
-                        p.submitted_at = now
+                closed = await db.execute(
+                    update(Room)
+                    .where(Room.id == room.id, Room.status == "in_progress")
+                    .values(status="evaluating", finished_at=now)
+                )
+                if closed.rowcount == 1:
+                    await db.execute(
+                        update(RoomParticipant)
+                        .where(
+                            RoomParticipant.room_id == room.id,
+                            RoomParticipant.status.in_(("in_battle", "joined", "ready")),
+                        )
+                        .values(status="submitted", submitted_at=now)
+                    )
                 await db.commit()
-                await enqueue_evaluation(room.id)
+                if closed.rowcount == 1:
+                    await enqueue_evaluation(room.id)
+                room = (
+                    await db.execute(stmt.execution_options(populate_existing=True))
+                ).scalars().first()
 
         progress_items = []
         for p in room.participants:
-            if p.status == "left":
+            if p.status not in PARTICIPANT_BATTLE_STATUSES:
                 continue
             u = p.user
             progress_items.append(
@@ -495,6 +540,7 @@ class BattleService:
 
         if not room:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng đấu.")
+        ensure_battle_viewer(room, user)
 
         # If evaluating, return response with evaluating status so frontend polls smoothly
         if room.status == "evaluating":
@@ -552,7 +598,6 @@ class BattleService:
                         content_vi=s.get("content_vi", ""),
                         user_translation=s.get("user_translation", ""),
                         reference_translation=s.get("reference_translation", ""),
-                        ai_suggestion=s.get("ai_suggestion", ""),
                         score=s.get("score", 0.0),
                         feedback=s.get("feedback", ""),
                     )

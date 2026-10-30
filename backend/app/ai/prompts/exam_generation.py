@@ -26,7 +26,6 @@ BẮT BUỘC trả về định dạng JSON thuần túy theo đúng cấu trúc
   "context_text": "Toàn bộ bài văn ngữ cảnh tiếng Việt hoàn chỉnh...",
   "sentences": [
     {
-      "order_index": 0,
       "content_vi": "Câu 1 tiếng Việt...",
       "reference_translations": [
         "First standard translation...",

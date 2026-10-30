@@ -1,4 +1,5 @@
 from urllib.parse import quote_plus
+from cryptography.fernet import Fernet
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import computed_field, model_validator
 
@@ -50,6 +51,8 @@ class Settings(BaseSettings):
     jwt_access_token_expired_minutes: int = 30
     jwt_refresh_token_expired_days: int = 7
     jwt_password_reset_token_expired_minutes: int = 15
+    settings_encryption_key: str = ""
+    refresh_token_reuse_grace_seconds: int = 30
 
     # OTP
     otp_expired_minutes: int = 5
@@ -74,18 +77,39 @@ class Settings(BaseSettings):
     cloudinary_api_secret: str = ""
     cloudinary_folder: str = "EngBattle"
 
-    # VietQR Payment
-    vietqr_client_id: str = ""
-    vietqr_api_key: str = ""
-    vietqr_bank_bin: str = ""
-    vietqr_bank_name: str = ""
-    vietqr_account_no: str = ""
-    vietqr_account_name: str = ""
-    vietqr_template: str = "compact2"
-
     # Rate Limits
     rate_limit_create_order: str = "10/minute"
     rate_limit_ai_generate_room: str = "5/minute"
+    rate_limit_join_room: str = "10/minute"
+    rate_limit_login: str = "10/minute"
+    rate_limit_register: str = "5/minute"
+    rate_limit_resend_otp: str = "3/minute"
+    rate_limit_refresh_token: str = "30/minute"
+    rate_limit_password_reset: str = "5/minute"
+
+    # Daily Quotas
+    free_match_daily_limit: int = 5
+    ai_exam_gen_pro_daily_limit: int = 5
+
+    # Payments
+    payment_order_expire_minutes: int = 15
+    plan_price_pro_1m: int = 39000
+    plan_price_pro_6m: int = 199000
+    plan_price_pro_1y: int = 399000
+
+    # Rooms
+    room_heartbeat_ttl_seconds: int = 120
+    battle_abandon_grace_seconds: int = 300
+
+    # Database Pool
+    db_pool_size: int = 10
+    db_max_overflow: int = 5
+
+    # Avatars
+    avatar_url_prefix: str = "https://res.cloudinary.com/dxjwzkk8j/image/upload/"
+
+    # Admin
+    admin_max_page_size: int = 100
 
     # Battle & Evaluation Timing
     battle_grace_period_seconds: int = 5
@@ -93,6 +117,11 @@ class Settings(BaseSettings):
     evaluation_job_timeout_seconds: int = 180
     evaluation_lock_ttl_seconds: int = 200
     stale_room_cron_interval_seconds: int = 180
+
+    # Gemini Transient Error Retry
+    gemini_transient_max_retries: int = 3
+    gemini_backoff_base_seconds: float = 1.0
+    gemini_backoff_max_seconds: float = 8.0
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
@@ -115,6 +144,15 @@ class Settings(BaseSettings):
             for origin in self.cors_origins:
                 if "localhost" in origin.lower() or "127.0.0.1" in origin:
                     raise ValueError(f"Insecure CORS origin '{origin}' is not permitted in PRODUCTION environment.")
+            if not self.smtp_user or not self.smtp_password:
+                raise ValueError("smtp_user and smtp_password are required in PRODUCTION environment.")
+            if not self.settings_encryption_key:
+                raise ValueError("settings_encryption_key is required in PRODUCTION environment.")
+        if self.settings_encryption_key:
+            try:
+                Fernet(self.settings_encryption_key.encode("ascii"))
+            except (ValueError, UnicodeEncodeError) as exc:
+                raise ValueError("settings_encryption_key must be a urlsafe base64-encoded 32-byte Fernet key.") from exc
         return self
 
     model_config = SettingsConfigDict(

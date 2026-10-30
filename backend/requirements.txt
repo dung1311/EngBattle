@@ -17,3 +17,4 @@ google-auth==2.38.0
 requests==2.32.3
 cloudinary==1.46.3
 httpx==0.28.1
+cryptography==50.0.2

@@ -50,6 +50,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
     // Kick participant state
     const [kickingParticipant, setKickingParticipant] = useState<ParticipantInfo | null>(null);
     const [isKicking, setIsKicking] = useState<boolean>(false);
+    const [blockKickedPlayer, setBlockKickedPlayer] = useState<boolean>(false);
 
     // Room settings edit state (Duration & Privacy)
     const [isSettingsModalOpen, setIsSettingsModalOpen] = useState<boolean>(false);
@@ -100,6 +101,14 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
             const myP = latest.participants?.find((p) => p.user_id === currentUser.id);
             if (myP?.status === "kicked") {
                 onLeaveRoom("Bạn đã bị chủ phòng mời ra khỏi phòng đấu.");
+                return;
+            }
+            if (myP?.status === "blocked") {
+                onLeaveRoom("Bạn đã bị chủ phòng chặn khỏi phòng đấu này.");
+                return;
+            }
+            if (!myP) {
+                onLeaveRoom("Bạn đã bị đưa ra khỏi phòng do mất kết nối quá lâu.");
                 return;
             }
             setRoom(latest);
@@ -215,9 +224,10 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         setIsKicking(true);
         setError(null);
         try {
-            const updated = await roomApi.kickPlayer(room.room_code, kickingParticipant.user_id);
+            const updated = await roomApi.kickPlayer(room.room_code, kickingParticipant.user_id, blockKickedPlayer);
             setRoom(updated);
             setKickingParticipant(null);
+            setBlockKickedPlayer(false);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -706,7 +716,11 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
             {kickingParticipant && (
                 <div
                     className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
-                    onClick={() => !isKicking && setKickingParticipant(null)}
+                    onClick={() => {
+                        if (isKicking) return;
+                        setKickingParticipant(null);
+                        setBlockKickedPlayer(false);
+                    }}
                 >
                     <div
                         className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-4 text-left animate-fadeIn"
@@ -729,10 +743,24 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             </p>
                         </div>
 
+                        <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={blockKickedPlayer}
+                                onChange={(e) => setBlockKickedPlayer(e.target.checked)}
+                                disabled={isKicking}
+                                className="w-4 h-4 accent-red-600 cursor-pointer"
+                            />
+                            <span>Chặn người chơi này tham gia lại phòng</span>
+                        </label>
+
                         <div className="pt-2 flex items-center gap-3">
                             <button
                                 type="button"
-                                onClick={() => setKickingParticipant(null)}
+                                onClick={() => {
+                                    setKickingParticipant(null);
+                                    setBlockKickedPlayer(false);
+                                }}
                                 disabled={isKicking}
                                 className="flex-1 h-10.5 rounded-xl border border-gray-300 text-gray-700 font-semibold text-[13px] hover:bg-gray-100 transition-colors cursor-pointer"
                             >

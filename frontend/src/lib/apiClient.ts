@@ -28,6 +28,31 @@ apiClient.interceptors.request.use(
     (error) => Promise.reject(error)
 );
 
+const REFRESH_CONFLICT_RETRY_DELAY_MS = 1000;
+
+// Call refresh endpoint; retry once when another tab rotated the shared refresh cookie first (409)
+const requestTokenRefresh = async (): Promise<string> => {
+    try {
+        const response = await axios.post<{ access_token: string }>(
+            `${API_BASE_URL}/auth/refresh`,
+            {},
+            { withCredentials: true }
+        );
+        return response.data.access_token;
+    } catch (err) {
+        if (!axios.isAxiosError(err) || err.response?.status !== 409) {
+            throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, REFRESH_CONFLICT_RETRY_DELAY_MS));
+        const retryResponse = await axios.post<{ access_token: string }>(
+            `${API_BASE_URL}/auth/refresh`,
+            {},
+            { withCredentials: true }
+        );
+        return retryResponse.data.access_token;
+    }
+};
+
 // Handling Silent Refresh on 401
 let isRefreshing = false;
 let failedQueue: Array<{
@@ -84,15 +109,7 @@ apiClient.interceptors.response.use(
 
         try {
             // Trigger refresh endpoint - browser automatically sends HttpOnly refresh_token cookie
-            const refreshResponse = await axios.post<{
-                access_token: string;
-            }>(
-                `${API_BASE_URL}/auth/refresh`,
-                {},
-                { withCredentials: true }
-            );
-
-            const newAccessToken = refreshResponse.data.access_token;
+            const newAccessToken = await requestTokenRefresh();
 
             // Update storage
             if (localStorage.getItem("access_token")) {

@@ -58,7 +58,6 @@ export interface SentenceEvaluationItem {
     content_vi: string;
     user_translation: string;
     reference_translation: string;
-    ai_suggestion: string;
     score: number;
     feedback: string;
 }

@@ -43,6 +43,7 @@ class ReadyRoomRequest(BaseModel):
 
 class KickPlayerRequest(BaseModel):
     target_user_id: uuid.UUID = Field(description="ID người chơi cần kick khỏi phòng")
+    block: bool = Field(default=False, description="Chặn người chơi tham gia lại phòng này")
 
 class UpdateRoomPrivacyRequest(BaseModel):
     has_password: bool = Field(description="Bật/tắt yêu cầu mật khẩu")

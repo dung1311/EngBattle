@@ -1,6 +1,6 @@
 import uuid
 import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class ExamSentencePublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -38,7 +38,7 @@ class ExamTopicSummary(BaseModel):
     exam_count: int
 
 class CreateExamSentenceRequest(BaseModel):
-    order_index: int = Field(ge=0)
+    order_index: int = Field(ge=1)
     content_vi: str = Field(min_length=3)
     reference_translations: list[str] = Field(min_length=1)
     hint: str | None = None
@@ -51,3 +51,15 @@ class CreateExamRequest(BaseModel):
     target_band: str = Field(default="6.0 - 6.5")
     context_text: str = Field(min_length=10)
     sentences: list[CreateExamSentenceRequest] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_sentence_order(self) -> "CreateExamRequest":
+        """
+        Ensure sentence order_index values are exactly 1..N.
+
+        Raises:
+            ValueError: When order_index values are not a contiguous 1-based sequence.
+        """
+        if sorted(s.order_index for s in self.sentences) != list(range(1, len(self.sentences) + 1)):
+            raise ValueError("order_index của các câu phải liên tục từ 1 đến số lượng câu.")
+        return self

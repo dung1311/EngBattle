@@ -2,7 +2,7 @@ import uuid
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy import String, Boolean, Integer, Text, ForeignKey
+from sqlalchemy import String, Boolean, Integer, Text, ForeignKey, UniqueConstraint, CheckConstraint
 from .base import Base, TimestampMixin
 
 class Exam(Base, TimestampMixin):
@@ -83,6 +83,10 @@ class Exam(Base, TimestampMixin):
 
 class ExamSentence(Base):
     __tablename__ = "exam_sentences"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "order_index", name="uq_exam_sentence_order"),
+        CheckConstraint("order_index >= 1", name="ck_exam_sentence_order_index_positive"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

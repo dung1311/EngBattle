@@ -9,3 +9,6 @@ AI_SETTINGS_DB_KEY = "ai_settings"
 GEMINI_CONFIG_VERSION_KEY = "gemini:config_version"
 GEMINI_KEY_COOLDOWN_PREFIX = "gemini:key_cooldown:"
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+AI_EXAM_DIFFICULTY_PATTERN = r"^(A2|B1|B2|C1|C2)$"
+AI_EXAM_MIN_SENTENCES = 3
+AI_EXAM_MAX_SENTENCES = 20

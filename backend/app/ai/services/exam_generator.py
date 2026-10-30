@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.models.exam import Exam, ExamSentence
 from ..client import gemini_client
 from ..prompts.exam_generation import SYSTEM_EXAM_GEN_INSTRUCTION, build_exam_generation_prompt
-from ..schemas import ExamGenerationAIResponse, EXAM_GENERATION_RESPONSE_SCHEMA
+from ..schemas import ExamGenerationAIResponse
 
 logger = logging.getLogger("engbattle.ai.exam_generator")
 
@@ -33,15 +33,13 @@ class AIExamGeneratorService:
             language_level=language_level,
         )
 
-        data = await gemini_client.generate_json(
+        return await gemini_client.generate_structured(
             prompt=prompt,
+            response_model=ExamGenerationAIResponse,
             system_instruction=SYSTEM_EXAM_GEN_INSTRUCTION,
             model=model,
             temperature=temperature,
-            response_schema=EXAM_GENERATION_RESPONSE_SCHEMA,
         )
-
-        return ExamGenerationAIResponse.model_validate(data)
 
     @staticmethod
     async def save_exam_to_db(
@@ -62,10 +60,10 @@ class AIExamGeneratorService:
         db.add(exam)
         await db.flush()
 
-        for s in generated.sentences:
+        for position, s in enumerate(generated.sentences, start=1):
             sent_obj = ExamSentence(
                 exam_id=exam.id,
-                order_index=s.order_index,
+                order_index=position,
                 content_vi=s.content_vi.strip(),
                 reference_translations=s.reference_translations,
                 key_vocabulary=s.key_vocabulary,

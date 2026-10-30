@@ -1,6 +1,7 @@
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.permissions import get_user_quota_status
 from app.models.user import User
@@ -12,14 +13,14 @@ SYSTEM_QUOTAS = [
     {
         "feature_key": "match_play",
         "name": "Lượt thi đấu trong ngày",
-        "free_limit": 5,
+        "free_limit": settings.free_match_daily_limit,
         "pro_limit": None,  # Unlimited
     },
     {
         "feature_key": "ai_exam_gen",
         "name": "Tạo đề bằng AI",
         "free_limit": 0,
-        "pro_limit": 5,
+        "pro_limit": settings.ai_exam_gen_pro_daily_limit,
     },
 ]
 
