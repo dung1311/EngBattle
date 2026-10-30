@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 import secrets
 import datetime
@@ -9,11 +8,14 @@ from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
 
 import logging
+from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.core.security import async_hash_password, async_verify_password
 from app.core.permissions import (
+    FREE_MATCH_DAILY_LIMIT,
     check_user_match_quota,
-    deduct_user_match_quota,
+    reserve_match_quota,
+    release_match_quota,
     check_user_ai_exam_quota,
     deduct_user_ai_exam_quota,
 )
@@ -56,15 +58,18 @@ class RoomService:
 
     @staticmethod
     async def cleanup_stale_rooms(db: AsyncSession) -> int:
-        """Inspect and cancel expired waiting and in-progress rooms with throttle."""
-        try:
-            redis = await get_redis()
-            acquired = await redis.set("room:cleanup_throttle", "1", ex=300, nx=True)
-            if not acquired:
-                return 0
-        except Exception:
-            pass
+        """
+        Delete stale waiting rooms, and close timed-out in-progress rooms.
 
+        Timed-out rooms with submissions move to evaluating and get an evaluation job enqueued;
+        timed-out rooms without submissions are cancelled after an extra 5 minutes.
+
+        Parameters:
+            db: Active database session.
+
+        Returns:
+            Number of rooms deleted, cancelled, or moved to evaluating.
+        """
         now = datetime.datetime.now(datetime.timezone.utc)
         stale_threshold_waiting = now - datetime.timedelta(minutes=15)
 
@@ -91,9 +96,7 @@ class RoomService:
             await db.delete(r)
             cancelled_count += 1
 
-        # Handle timed-out in_progress rooms and recover stuck rooms
-        from app.api.battles.services import BattleService
-
+        # Handle timed-out in_progress rooms
         in_progress_stmt = (
             select(Room)
             .where(
@@ -108,44 +111,31 @@ class RoomService:
         in_progress_res = await db.execute(in_progress_stmt)
         active_rooms = in_progress_res.scalars().all()
 
+        rooms_to_evaluate: list[uuid.UUID] = []
         for r in active_rooms:
-            if r.started_at:
-                match_seconds = r.match_duration_minutes * 60
-                elapsed = (now - r.started_at).total_seconds()
-                if elapsed >= match_seconds:
-                    has_submissions = len(r.submissions or []) > 0 or any(
-                        p.status == "submitted" for p in (r.participants or [])
-                    )
-                    if has_submissions:
-                        r.status = "evaluating"
-                        r.finished_at = now
-                        for p in r.participants:
-                            if p.status in ("in_battle", "joined", "ready"):
-                                p.status = "submitted"
-                                p.submitted_at = now
-                        cancelled_count += 1
-                        asyncio.create_task(BattleService.run_evaluation_background(r.id))
-                    elif elapsed > match_seconds + 300:
-                        r.status = "cancelled"
-                        cancelled_count += 1
-
-        # Recover stuck evaluating rooms
-        evaluating_stmt = select(Room).where(
-            Room.status == "evaluating",
-            Room.finished_at.is_not(None),
-        )
-        evaluating_res = await db.execute(evaluating_stmt)
-        for r in evaluating_res.scalars().all():
-            if (now - r.finished_at).total_seconds() > 180:
-                try:
-                    redis = await get_redis()
-                    await redis.delete(f"lock:battle_eval:{r.id}")
-                except Exception:
-                    pass
-                asyncio.create_task(BattleService.run_evaluation_background(r.id))
+            match_seconds = r.match_duration_minutes * 60
+            elapsed = (now - r.started_at).total_seconds()
+            if elapsed >= match_seconds:
+                has_submissions = len(r.submissions or []) > 0 or any(
+                    p.status == "submitted" for p in (r.participants or [])
+                )
+                if has_submissions:
+                    r.status = "evaluating"
+                    r.finished_at = now
+                    for p in r.participants:
+                        if p.status in ("in_battle", "joined", "ready"):
+                            p.status = "submitted"
+                            p.submitted_at = now
+                    cancelled_count += 1
+                    rooms_to_evaluate.append(r.id)
+                elif elapsed > match_seconds + 300:
+                    r.status = "cancelled"
+                    cancelled_count += 1
 
         if cancelled_count > 0:
             await db.commit()
+        for room_id in rooms_to_evaluate:
+            await enqueue_evaluation(room_id)
         return cancelled_count
 
     @staticmethod
@@ -164,9 +154,6 @@ class RoomService:
         # 2. Daily match quota check for host
         await check_user_match_quota(user)
 
-        # 3. Cleanup stale rooms before proceeding
-        await RoomService.cleanup_stale_rooms(db)
-
         # 3. Resolve Exam
         if payload.is_ai_generated:
             # 1. Check PRO tier and daily quota (5 successful/day)
@@ -181,8 +168,7 @@ class RoomService:
                 )
 
             # 3. Ensure API keys are synced
-            if gemini_key_pool.key_count == 0:
-                await AISettingsService.sync_key_pool_from_db(db)
+            await gemini_key_pool.ensure_synced(db)
 
             raw_settings = await AISettingsService.get_raw_settings(db)
             model_name = raw_settings.get("model_name") or None
@@ -274,7 +260,6 @@ class RoomService:
         offset: int = 0,
     ) -> list[RoomSummaryResponse]:
         """List open public waiting rooms with participant counts."""
-        await RoomService.cleanup_stale_rooms(db)
 
         stmt = (
             select(
@@ -337,8 +322,21 @@ class RoomService:
         return summaries
 
     @staticmethod
-    async def get_room_by_code(db: AsyncSession, room_code: str) -> Room:
-        """Fetch full room with participants and exam."""
+    async def get_room_by_code(db: AsyncSession, room_code: str, lock: bool = False) -> Room:
+        """
+        Fetch full room with participants and exam.
+
+        Parameters:
+            db: Active database session.
+            room_code: 6-character room code.
+            lock: Acquire a row-level lock on the room row when True.
+
+        Returns:
+            The Room instance.
+
+        Raises:
+            HTTPException: 404 when the room does not exist, 410 when it is cancelled.
+        """
         code = room_code.strip().upper()
         stmt = (
             select(Room)
@@ -349,6 +347,8 @@ class RoomService:
                 selectinload(Room.exam),
             )
         )
+        if lock:
+            stmt = stmt.with_for_update(of=Room)
         res = await db.execute(stmt)
         room = res.scalars().first()
 
@@ -483,7 +483,7 @@ class RoomService:
         user: User,
         room_code: str,
     ) -> Room:
-        room = await RoomService.get_room_by_code(db, room_code)
+        room = await RoomService.get_room_by_code(db, room_code, lock=True)
         if room.host_id != user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -516,17 +516,19 @@ class RoomService:
                 detail="Vẫn còn người chơi chưa bấm Sẵn sàng.",
             )
 
-        # Quota check: Verify all participants have remaining daily quota
-        for p in active_participants:
-            if p.user and not p.user.is_pro:
-                try:
-                    await check_user_match_quota(p.user)
-                except HTTPException:
-                    p_name = p.user.display_name or "Người chơi"
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Người chơi '{p_name}' đã sử dụng hết 5 lượt thi đấu miễn phí hôm nay.",
-                    )
+        # Reserve daily match quota for all non-PRO participants atomically
+        free_user_ids = [p.user_id for p in active_participants if p.user and not p.user.is_pro]
+        reserved_keys, exceeded_user_ids = await reserve_match_quota(free_user_ids)
+        if exceeded_user_ids:
+            exceeded_names = ", ".join(
+                f"'{p.user.display_name or 'Người chơi'}'"
+                for p in active_participants
+                if p.user_id in exceeded_user_ids
+            )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Người chơi {exceeded_names} đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay.",
+            )
 
         # Start match
         room.status = "in_progress"
@@ -534,10 +536,12 @@ class RoomService:
         for p in active_participants:
             p.status = "in_battle"
             p.current_sentence_index = 0
-            is_pro = p.user.is_pro if p.user else False
-            await deduct_user_match_quota(p.user_id, is_pro)
 
-        await db.commit()
+        try:
+            await db.commit()
+        except Exception:
+            await release_match_quota(reserved_keys)
+            raise
         return room
 
     @staticmethod
@@ -547,8 +551,6 @@ class RoomService:
         room_code: str,
     ) -> dict[str, str | bool]:
         """Process user exit from room. Triggers evaluation when all remaining players have submitted."""
-        from app.api.battles.services import BattleService
-
         code = room_code.strip().upper()
         room = await RoomService.get_room_by_code(db, code)
 
@@ -579,8 +581,7 @@ class RoomService:
                 room.status = "evaluating"
                 room.finished_at = now
                 await db.commit()
-                room_id = room.id
-                asyncio.create_task(BattleService.run_evaluation_background(room_id))
+                await enqueue_evaluation(room.id)
             elif room.status in ("evaluating", "pending_evaluation", "finished"):
                 participant.status = "left"
                 await db.commit()
@@ -621,8 +622,7 @@ class RoomService:
                 room.status = "evaluating"
                 room.finished_at = now
                 await db.commit()
-                room_id = room.id
-                asyncio.create_task(BattleService.run_evaluation_background(room_id))
+                await enqueue_evaluation(room.id)
             else:
                 await db.commit()
         else:

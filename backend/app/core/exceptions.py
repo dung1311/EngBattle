@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from slowapi.errors import RateLimitExceeded
 
 INTERNAL_SERVER_ERROR_MESSAGE = "Hệ thống đang bận hoặc gặp sự cố gián đoạn. Vui lòng thử lại sau giây lát."
+RATE_LIMIT_EXCEEDED_MESSAGE = "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại."
 
 # Dictionary mapping technical field names to friendly Vietnamese labels
 FIELD_NAMES_VI: dict[str, str] = {
@@ -151,7 +152,7 @@ def setup_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             content={
                 "success": False,
-                "message": "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại.",
-                "detail": "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại.",
+                "message": RATE_LIMIT_EXCEEDED_MESSAGE,
+                "detail": RATE_LIMIT_EXCEEDED_MESSAGE,
             },
         )

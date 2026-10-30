@@ -27,7 +27,9 @@ sys.exit(1)
 EOF
 
 # Apply pending database schema migrations
-alembic upgrade head
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+    alembic upgrade head
+fi
 
 # Execute the primary container command
 exec "$@"

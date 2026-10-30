@@ -1,4 +1,3 @@
-import asyncio
 import datetime
 import logging
 import traceback
@@ -10,7 +9,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import selectinload, aliased
 from fastapi import HTTPException, status
 
-from app.core.database import AsyncSessionLocal
+from app.core.config import settings
+from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
@@ -30,12 +30,25 @@ from app.schemas.battle import (
     BattleHistoryListResponse,
 )
 from app.schemas.exam import ExamSentencePublic
-from app.ai.services import AIEvaluationService, AISettingsService
+from app.ai.services import AIEvaluationService
 from app.ai.key_pool import gemini_key_pool
 
 logger = logging.getLogger("engbattle.battles")
 DEFAULT_PLAYER_NAME = "Player"
 MAX_EVALUATION_ERROR_LENGTH = 500
+
+
+def get_evaluation_lock_key(room_id: uuid.UUID) -> str:
+    """
+    Build the Redis key of the distributed evaluation lock of a room.
+
+    Parameters:
+        room_id: Room identifier.
+
+    Returns:
+        The Redis lock key string.
+    """
+    return f"lock:battle_eval:{room_id}"
 
 
 class BattleService:
@@ -137,10 +150,11 @@ class BattleService:
         stmt = (
             select(Room)
             .where(Room.room_code == code)
+            .with_for_update(of=Room)
+            .execution_options(populate_existing=True)
             .options(
                 selectinload(Room.participants),
                 selectinload(Room.exam).selectinload(Exam.sentences),
-                selectinload(Room.submissions),
             )
         )
         res = await db.execute(stmt)
@@ -174,33 +188,47 @@ class BattleService:
                 detail="Bạn không ở trong phòng đấu này.",
             )
 
-        # 1. Upsert submission for this sentence
-        stmt_sub = select(BattleSubmission).where(
-            BattleSubmission.room_id == room.id,
-            BattleSubmission.user_id == user.id,
-            BattleSubmission.sentence_index == payload.sentence_index,
-        )
-        res_sub = await db.execute(stmt_sub)
-        submission = res_sub.scalar_one_or_none()
-
         now = datetime.datetime.now(datetime.timezone.utc)
-        if submission:
-            submission.translated_text = payload.translated_text.strip()
-            submission.time_spent_seconds = payload.time_spent_seconds
-            submission.submitted_at = now
-        else:
-            submission = BattleSubmission(
-                room_id=room.id,
-                user_id=user.id,
-                sentence_id=payload.sentence_id,
-                sentence_index=payload.sentence_index,
-                translated_text=payload.translated_text.strip(),
-                time_spent_seconds=payload.time_spent_seconds,
+        match_duration_seconds = room.match_duration_minutes * 60
+        elapsed_seconds = (now - room.started_at).total_seconds() if room.started_at else 0.0
+        if elapsed_seconds > match_duration_seconds + settings.battle_grace_period_seconds:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Đã hết thời gian làm bài. Không thể nộp thêm câu trả lời.",
             )
-            db.add(submission)
 
-        await db.flush()
+        sentences = room.exam.sentences if room.exam else []
+        if not 1 <= payload.sentence_index <= len(sentences):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chỉ số câu không hợp lệ.",
+            )
+        if payload.sentence_id != sentences[payload.sentence_index - 1].id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Câu trả lời không khớp với câu hỏi của đề thi.",
+            )
 
+        # 1. Upsert submission for this sentence
+        translated_text = payload.translated_text.strip()
+        upsert_stmt = pg_insert(BattleSubmission).values(
+            room_id=room.id,
+            user_id=user.id,
+            sentence_id=payload.sentence_id,
+            sentence_index=payload.sentence_index,
+            translated_text=translated_text,
+            time_spent_seconds=payload.time_spent_seconds,
+            submitted_at=now,
+        )
+        upsert_stmt = upsert_stmt.on_conflict_do_update(
+            constraint="uq_user_room_sentence",
+            set_={
+                "translated_text": upsert_stmt.excluded.translated_text,
+                "time_spent_seconds": upsert_stmt.excluded.time_spent_seconds,
+                "submitted_at": upsert_stmt.excluded.submitted_at,
+            },
+        )
+        await db.execute(upsert_stmt)
         # 2. Update participant progress based on total answered sentences
         answered_stmt = select(func.count(BattleSubmission.id)).where(
             BattleSubmission.room_id == room.id,
@@ -210,10 +238,7 @@ class BattleService:
         answered_count = res_count.scalar() or 0
         participant.current_sentence_index = answered_count
         total_sents = room.sentence_count
-
-        time_is_up = False
-        if room.started_at:
-            time_is_up = (now - room.started_at).total_seconds() >= (room.match_duration_minutes * 60)
+        time_is_up = elapsed_seconds >= match_duration_seconds
 
         if payload.is_completed or answered_count >= total_sents or time_is_up:
             participant.status = "submitted"
@@ -236,8 +261,7 @@ class BattleService:
                     p.status = "submitted"
                     p.submitted_at = now
             await db.commit()
-            room_id = room.id
-            asyncio.create_task(BattleService.run_evaluation_background(room_id))
+            await enqueue_evaluation(room.id)
 
         return {
             "success": True,
@@ -282,26 +306,7 @@ class BattleService:
                         p.status = "submitted"
                         p.submitted_at = now
                 await db.commit()
-                room_id = room.id
-                asyncio.create_task(BattleService.run_evaluation_background(room_id))
-
-        # Auto-recover rooms stuck in evaluating state for over 3 minutes
-        EVALUATING_STUCK_THRESHOLD_SECONDS = 180
-        if room.status == "evaluating" and room.finished_at:
-            stuck_seconds = (now - room.finished_at).total_seconds()
-            if stuck_seconds > EVALUATING_STUCK_THRESHOLD_SECONDS:
-                logger.warning(
-                    "Room %s stuck in evaluating for %.0fs, triggering auto-recovery.",
-                    room.room_code,
-                    stuck_seconds,
-                )
-                try:
-                    redis = await get_redis()
-                    await redis.delete(f"lock:battle_eval:{room.id}")
-                except Exception:
-                    pass
-                room_id = room.id
-                asyncio.create_task(BattleService.run_evaluation_background(room_id))
+                await enqueue_evaluation(room.id)
 
         progress_items = []
         for p in room.participants:
@@ -329,15 +334,6 @@ class BattleService:
         )
 
     @staticmethod
-    async def run_evaluation_background(room_id: uuid.UUID) -> None:
-        """Executes AI evaluation in a decoupled background task with an isolated database session."""
-        async with AsyncSessionLocal() as session:
-            try:
-                await BattleService.run_evaluation(session, room_id)
-            except Exception as e:
-                logger.error("Background evaluation failed for room %s: %s", room_id, e)
-
-    @staticmethod
     async def run_evaluation(db: AsyncSession, room_or_id: Room | uuid.UUID) -> None:
         """Runs the 4-criteria AI evaluation for active participants in the finished room."""
         room_id = room_or_id.id if isinstance(room_or_id, Room) else room_or_id
@@ -345,10 +341,12 @@ class BattleService:
         # Acquire distributed lock to ensure single evaluation execution per room
         lock_acquired = False
         redis = None
-        lock_key = f"lock:battle_eval:{room_id}"
+        lock_key = get_evaluation_lock_key(room_id)
         try:
             redis = await get_redis()
-            lock_acquired = bool(await redis.set(lock_key, "1", nx=True, ex=180))
+            lock_acquired = bool(
+                await redis.set(lock_key, "1", nx=True, ex=settings.evaluation_lock_ttl_seconds)
+            )
         except Exception as lock_err:
             logger.warning("Could not acquire Redis lock for room %s: %s", room_id, lock_err)
             lock_acquired = True
@@ -358,6 +356,13 @@ class BattleService:
             return
 
         try:
+            await db.execute(
+                update(Room)
+                .where(Room.id == room_id)
+                .values(evaluation_attempts=Room.evaluation_attempts + 1)
+            )
+            await db.commit()
+
             # Query room with participants, exam, sentences, and submissions
             stmt = (
                 select(Room)
@@ -385,9 +390,8 @@ class BattleService:
                 p for p in active_participants if p.user_id not in existing_result_user_ids
             ]
 
-            # Sync key pool if currently empty
-            if gemini_key_pool.key_count == 0:
-                await AISettingsService.sync_key_pool_from_db(db)
+            # Synchronize key pool from database if outdated
+            await gemini_key_pool.ensure_synced(db)
 
             if participants_to_evaluate:
                 eval_results_map = await AIEvaluationService.evaluate_room_submission(

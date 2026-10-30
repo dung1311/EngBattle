@@ -32,6 +32,7 @@ services:
       - engbattle_prod_network
 
   backend:
+    image: engbattle-backend:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -40,7 +41,7 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:
+    environment: &backend-environment
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       REDIS_HOST: redis
@@ -54,6 +55,32 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - engbattle_prod_network
+
+  worker:
+    image: engbattle-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: engbattle_prod_worker
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *backend-environment
+      RUN_MIGRATIONS: "false"
+    command: ["arq", "app.worker.WorkerSettings"]
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:

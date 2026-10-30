@@ -2,11 +2,13 @@ import secrets
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.limiter import limiter
 from app.core.permissions import get_current_user
 from app.models.user import User
 from app.models.payment import PaymentOrder
@@ -84,7 +86,9 @@ async def get_payment_plans() -> list[PaymentPlanItem]:
 
 
 @payment_router.post("/create-order", response_model=PaymentOrderResponse)
+@limiter.limit(settings.rate_limit_create_order)
 async def create_payment_order(
+    request: Request,
     payload: CreatePaymentOrderRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -196,8 +200,13 @@ async def check_order_status(
     # Auto expire pending orders after 15 minutes
     now = datetime.now(timezone.utc)
     if order.status == "pending" and order.expires_at < now:
-        order.status = "expired"
+        await db.execute(
+            update(PaymentOrder)
+            .where(PaymentOrder.id == order.id, PaymentOrder.status == "pending")
+            .values(status="expired")
+        )
         await db.commit()
+        await db.refresh(order)
 
     return PaymentOrderStatusResponse(
         order_code=order.order_code,
@@ -219,7 +228,11 @@ async def confirm_transfer(
     Called when user clicks 'Tôi đã chuyển khoản'.
     Marks order as 'waiting_approval' and returns the thank-you notice.
     """
-    stmt = select(PaymentOrder).where(PaymentOrder.order_code == order_code)
+    stmt = (
+        select(PaymentOrder)
+        .where(PaymentOrder.order_code == order_code)
+        .with_for_update(of=PaymentOrder)
+    )
     res = await db.execute(stmt)
     order = res.scalar_one_or_none()
 
@@ -233,6 +246,15 @@ async def confirm_transfer(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bạn không có quyền cập nhật đơn hàng này.",
+        )
+
+    now = datetime.now(timezone.utc)
+    if order.status == "expired" or (order.status == "pending" and order.expires_at < now):
+        order.status = "expired"
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Đơn hàng đã hết hạn thanh toán (quá 15 phút). Vui lòng tạo đơn hàng mới.",
         )
 
     if order.status == "pending":

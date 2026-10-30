@@ -6,14 +6,16 @@ from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.setting import SystemSetting
+from app.core.redis import redis_client
 from ..config import (
     DEFAULT_MODEL_NAME,
     DEFAULT_TEMPERATURE_EVAL,
     DEFAULT_TEMPERATURE_GEN,
     DEFAULT_COOLDOWN_SECONDS,
     AI_SETTINGS_DB_KEY,
+    GEMINI_CONFIG_VERSION_KEY,
 )
-from ..key_pool import gemini_key_pool
+from ..key_pool import gemini_key_pool, get_config_version
 from ..client import gemini_client
 from ..schemas import AdminAISettingsResponse, UpdateAdminAISettingsPayload
 
@@ -46,20 +48,27 @@ class AISettingsService:
 
     @staticmethod
     async def sync_key_pool_from_db(db: AsyncSession) -> None:
-        """Synchronize the runtime GeminiKeyPool and GeminiClient with the DB settings."""
+        """
+        Synchronize the runtime GeminiKeyPool and GeminiClient with the DB settings.
+
+        Parameters:
+            db: Active database session.
+        """
+        version = await get_config_version()
         settings = await AISettingsService.get_raw_settings(db)
         keys = settings.get("api_keys", [])
         model_name = settings.get("model_name", DEFAULT_MODEL_NAME)
-
         cooldown = int(settings.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS))
+
         gemini_key_pool.default_cooldown = cooldown
-        gemini_key_pool.set_keys(keys)
+        gemini_key_pool.set_keys(keys, version=version)
         gemini_client.default_model = model_name
         logger.info(
-            "AI KeyPool synchronized from DB: %d keys loaded, model=%s, cooldown=%ds",
+            "AI KeyPool synchronized from DB: %d keys loaded, model=%s, cooldown=%ds, version=%d",
             len(keys),
             model_name,
             cooldown,
+            version,
         )
 
     @staticmethod
@@ -143,9 +152,11 @@ class AISettingsService:
 
         await db.commit()
 
+        new_version = await redis_client.incr(GEMINI_CONFIG_VERSION_KEY)
+
         # Apply immediately to runtime
         gemini_key_pool.default_cooldown = current_data["cooldown_seconds"]
-        gemini_key_pool.set_keys(current_data["api_keys"])
+        gemini_key_pool.set_keys(current_data["api_keys"], version=new_version)
         gemini_client.default_model = current_data["model_name"]
 
         return await AISettingsService.get_admin_settings_view(db)
@@ -183,5 +194,7 @@ class AISettingsService:
 
         await db.commit()
 
-        gemini_key_pool.set_keys(current_data["api_keys"])
+        new_version = await redis_client.incr(GEMINI_CONFIG_VERSION_KEY)
+
+        gemini_key_pool.set_keys(current_data["api_keys"], version=new_version)
         return await AISettingsService.get_admin_settings_view(db)

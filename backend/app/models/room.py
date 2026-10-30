@@ -99,6 +99,13 @@ class Room(Base, TimestampMixin):
         nullable=True
     )
 
+    evaluation_attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False
+    )
+
     # Relationships
     host: Mapped["User"] = relationship(
         "User",

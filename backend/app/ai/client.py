@@ -17,12 +17,12 @@ class AIServiceException(Exception):
 
 def repair_and_parse_ai_json(raw_text: str) -> dict[str, Any]:
     """
-    Robust JSON parser for AI outputs that fixes common LLM malformed JSON patterns:
-    1. Markdown code block wrapping (```json ... ```)
-    2. Consecutive broken string literals across lines ("part 1 " \\n "part 2")
-    3. Missing commas between object properties ("val" \\n "prop":)
-    4. Trailing commas before closing braces/brackets ({"a": 1, })
-    5. Fallback extraction of the outermost JSON object
+    JSON parser for AI outputs that repairs common formatting discrepancies:
+    1. Markdown code block wrapping
+    2. Consecutive broken string literals across lines
+    3. Missing commas between object properties
+    4. Trailing commas before closing braces/brackets
+    5. Direct extraction of the outermost JSON object
     """
     clean_json = raw_text.strip()
     clean_json = re.sub(r"^```(?:json)?\s*", "", clean_json, flags=re.IGNORECASE)
@@ -89,6 +89,7 @@ class GeminiClient:
         Enforces schema adherence via responseSchema when provided.
         Automatically rotates keys if 429 RateLimit/ResourceExhausted occurs.
         """
+        await gemini_key_pool.ensure_synced()
         active_model = model or self.default_model
         total_keys = gemini_key_pool.key_count
 
@@ -102,12 +103,16 @@ class GeminiClient:
 
         for attempt in range(attempts_limit):
             try:
-                api_key = gemini_key_pool.get_active_key()
+                api_key = await gemini_key_pool.get_active_key()
             except (AINoKeyConfiguredException, AIQuotaExceededException) as e:
                 logger.error("Key pool error on attempt %d: %s", attempt + 1, str(e))
                 raise e
 
-            url = f"{GEMINI_API_BASE_URL}/{active_model}:generateContent?key={api_key}"
+            url = f"{GEMINI_API_BASE_URL}/{active_model}:generateContent"
+            headers = {
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            }
 
             generation_config: dict[str, Any] = {
                 "responseMimeType": "application/json",
@@ -136,7 +141,7 @@ class GeminiClient:
 
             try:
                 async with httpx.AsyncClient(timeout=API_REQUEST_TIMEOUT) as client:
-                    response = await client.post(url, json=payload)
+                    response = await client.post(url, json=payload, headers=headers)
 
                 # Case 1: Success (200 OK)
                 if response.status_code == 200:
@@ -165,7 +170,7 @@ class GeminiClient:
                         api_key[:6] + "..." if len(api_key) >= 6 else "***",
                         err_msg[:200],
                     )
-                    gemini_key_pool.mark_key_rate_limited(api_key)
+                    await gemini_key_pool.mark_key_rate_limited(api_key)
                     last_error = f"Status {response.status_code}: {err_msg[:150]}"
                     continue
 
@@ -175,7 +180,7 @@ class GeminiClient:
                     # Check if invalid API key
                     if "API_KEY_INVALID" in err_body or "API key not valid" in err_body:
                         logger.error("Gemini API key is invalid: %s", api_key[:6] + "...")
-                        gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=3600)
+                        await gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=3600)
                         last_error = "Invalid API key."
                         continue
                     else:
@@ -190,7 +195,7 @@ class GeminiClient:
 
             except httpx.TimeoutException:
                 logger.warning("Gemini request timed out with key %s", api_key[:6] + "...")
-                gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=30)
+                await gemini_key_pool.mark_key_rate_limited(api_key, cooldown_seconds=30)
                 last_error = "AI request timed out."
                 continue
 

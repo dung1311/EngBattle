@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.limiter import enforce_rate_limit
 from app.core.deps import get_current_user
 from app.models.user import User
 from app.schemas.room import (
@@ -33,6 +35,7 @@ async def list_waiting_rooms(
 
 @room_router.post("", response_model=RoomDetailResponse, status_code=status.HTTP_201_CREATED)
 async def create_room(
+    request: Request,
     payload: CreateRoomRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -44,6 +47,8 @@ async def create_room(
     - Host can choose specific exam_id or let system random by topic/difficulty.
     - Generates 6-character room code.
     """
+    if payload.is_ai_generated:
+        enforce_rate_limit(request, settings.rate_limit_ai_generate_room, "ai_generate_room")
     room = await RoomService.create_room(db, current_user, payload)
     return RoomService.build_room_detail_response(room)
 

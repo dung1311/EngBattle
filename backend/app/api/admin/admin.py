@@ -2,13 +2,15 @@ import uuid
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.redis import get_redis
+from app.core.limiter import limiter
+from app.core.queue import enqueue_evaluation
 from app.core.permissions import require_admin
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
@@ -40,7 +42,6 @@ from app.schemas.payment import (
     AdminVietQRConfigResponse,
 )
 from app.ai.services import AISettingsService, AIExamGeneratorService
-from app.api.battles.services import BattleService
 
 logger = logging.getLogger("engbattle.api.admin")
 
@@ -103,8 +104,7 @@ async def get_admin_stats(
     ]
 
     # 5. AI Engine status
-    if gemini_key_pool.key_count == 0:
-        await AISettingsService.sync_key_pool_from_db(db)
+    await gemini_key_pool.ensure_synced(db)
 
     ai_status = {
         "model_name": gemini_client.default_model,
@@ -132,8 +132,7 @@ async def get_ai_settings(
     admin: User = Depends(require_admin()),
 ) -> AdminAISettingsResponse:
     """Get current AI configuration with masked API keys. Requires Admin role."""
-    if gemini_key_pool.key_count == 0:
-        await AISettingsService.sync_key_pool_from_db(db)
+    await gemini_key_pool.ensure_synced(db)
     return await AISettingsService.get_admin_settings_view(db)
 
 
@@ -159,7 +158,9 @@ async def delete_ai_key(
 
 
 @admin_router.post("/exams/generate", response_model=dict)
+@limiter.limit(settings.rate_limit_ai_generate_room)
 async def generate_exam_with_ai(
+    request: Request,
     topic: str,
     difficulty: str = "B2",
     sentence_count: int = 5,
@@ -168,8 +169,7 @@ async def generate_exam_with_ai(
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
     """Generate a complete exam using AI. Optionally persist immediately to DB."""
-    if gemini_key_pool.key_count == 0:
-        await AISettingsService.sync_key_pool_from_db(db)
+    await gemini_key_pool.ensure_synced(db)
 
     try:
         raw_settings = await AISettingsService.get_raw_settings(db)
@@ -211,54 +211,33 @@ async def retry_pending_evaluations(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
-    """Scans and re-evaluates rooms in pending_evaluation or stuck evaluating status."""
-    now = datetime.now(timezone.utc)
-    stuck_threshold = now - timedelta(minutes=3)
+    """Reset attempts and enqueue evaluation for rooms in pending_evaluation or stuck evaluating status."""
+    stuck_threshold = datetime.now(timezone.utc) - timedelta(seconds=settings.evaluation_lock_ttl_seconds)
 
-    stmt = (
-        select(Room)
-        .where(
-            or_(
-                Room.status == "pending_evaluation",
-                and_(
-                    Room.status == "evaluating",
-                    Room.finished_at.is_not(None),
-                    Room.finished_at < stuck_threshold,
-                ),
-            )
-        )
-        .options(
-            selectinload(Room.participants),
-            selectinload(Room.submissions),
-            selectinload(Room.results),
+    stmt = select(Room).where(
+        or_(
+            Room.status == "pending_evaluation",
+            and_(
+                Room.status == "evaluating",
+                Room.updated_at < stuck_threshold,
+            ),
         )
     )
-    res = await db.execute(stmt)
-    pending_rooms = res.scalars().all()
-
-    success_count = 0
-    failed_count = 0
+    pending_rooms = (await db.execute(stmt)).scalars().all()
 
     for room in pending_rooms:
-        target_room_id = room.id
-        target_room_code = room.room_code
-        try:
-            try:
-                redis = await get_redis()
-                await redis.delete(f"lock:battle_eval:{target_room_id}")
-            except Exception:
-                pass
-            await BattleService.run_evaluation(db, target_room_id)
-            success_count += 1
-        except Exception as e:
-            await db.rollback()
-            logger.warning("Retry evaluation for room %s failed: %s", target_room_code, e)
-            failed_count += 1
+        room.evaluation_attempts = 0
+        room.evaluation_error = None
+    await db.commit()
+
+    for room in pending_rooms:
+        await enqueue_evaluation(room.id)
 
     return {
         "total_pending": len(pending_rooms),
-        "success_count": success_count,
-        "failed_count": failed_count,
+        "success_count": len(pending_rooms),
+        "failed_count": 0,
+        "message": f"Đã đưa {len(pending_rooms)} phòng vào hàng đợi chấm lại.",
     }
 
 
@@ -269,10 +248,9 @@ async def retry_single_room_evaluation(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
-    """Re-evaluates a specific room currently in pending_evaluation or failed status."""
-    stmt = select(Room).where(Room.id == room_id)
-    res = await db.execute(stmt)
-    room = res.scalars().first()
+    """Reset attempts and enqueue evaluation for a specific room."""
+    stmt = select(Room).where(Room.id == room_id).with_for_update()
+    room = (await db.execute(stmt)).scalars().first()
 
     if not room:
         raise HTTPException(
@@ -280,30 +258,18 @@ async def retry_single_room_evaluation(
             detail="Không tìm thấy phòng thi đấu.",
         )
 
-    try:
-        try:
-            redis = await get_redis()
-            await redis.delete(f"lock:battle_eval:{room.id}")
-        except Exception:
-            pass
-        await BattleService.run_evaluation(db, room.id)
-        return {
-            "success": True,
-            "room_id": str(room.id),
-            "room_code": room.room_code,
-            "status": "finished",
-            "message": "Chấm bù phòng thành công.",
-        }
-    except Exception as e:
-        await db.rollback()
-        fresh_stmt = select(Room).where(Room.id == room_id)
-        fresh_room = (await db.execute(fresh_stmt)).scalars().first()
-        err_msg = fresh_room.evaluation_error if fresh_room and fresh_room.evaluation_error else str(e)
-        logger.error("Single room retry evaluation failed for %s: %s", room.room_code, e)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chấm bù thất bại: {err_msg}",
-        )
+    room.evaluation_attempts = 0
+    room.evaluation_error = None
+    await db.commit()
+    await enqueue_evaluation(room.id)
+
+    return {
+        "success": True,
+        "room_id": str(room.id),
+        "room_code": room.room_code,
+        "status": "queued",
+        "message": "Đã đưa phòng vào hàng đợi chấm lại.",
+    }
 
 
 
@@ -672,6 +638,38 @@ async def list_payment_orders(
     )
 
 
+MODIFIABLE_ORDER_STATUSES = ("pending", "waiting_approval", "expired")
+
+
+async def _get_locked_payment_order(db: AsyncSession, order_id: uuid.UUID) -> PaymentOrder:
+    """
+    Fetch a payment order with a row-level lock on the order table only.
+
+    Parameters:
+        db: Active database session.
+        order_id: Payment order identifier.
+
+    Returns:
+        The locked PaymentOrder instance.
+
+    Raises:
+        HTTPException: 404 when the order does not exist.
+    """
+    stmt = (
+        select(PaymentOrder)
+        .where(PaymentOrder.id == order_id)
+        .with_for_update(of=PaymentOrder)
+        .execution_options(populate_existing=True)
+    )
+    order = (await db.execute(stmt)).scalar_one_or_none()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy đơn hàng.",
+        )
+    return order
+
+
 @admin_router.post("/payments/orders/{order_id}/approve", response_model=dict)
 async def approve_payment_order(
     order_id: uuid.UUID,
@@ -679,27 +677,30 @@ async def approve_payment_order(
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
     """Approve a payment order, marking it completed and activating the user's PRO subscription tier."""
-    stmt = select(PaymentOrder).options(selectinload(PaymentOrder.user)).where(PaymentOrder.id == order_id)
-    res = await db.execute(stmt)
-    order = res.scalar_one_or_none()
-
-    if not order:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy đơn hàng.",
-        )
+    order = await _get_locked_payment_order(db, order_id)
 
     if order.status == "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Đơn hàng này đã được phê duyệt trước đó.",
         )
+    if order.status not in MODIFIABLE_ORDER_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Không thể phê duyệt đơn hàng ở trạng thái '{order.status}'.",
+        )
 
     now = datetime.now(timezone.utc)
     order.status = "completed"
     order.completed_at = now
 
-    user = order.user
+    user_stmt = (
+        select(User)
+        .where(User.id == order.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    user = (await db.execute(user_stmt)).scalar_one_or_none()
     if user:
         user.tier = "pro"
         if user.tier_expires_at and user.tier_expires_at > now:
@@ -726,15 +727,13 @@ async def cancel_payment_order(
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
 ) -> dict[str, Any]:
-    """Cancel or reject a pending payment order."""
-    stmt = select(PaymentOrder).where(PaymentOrder.id == order_id)
-    res = await db.execute(stmt)
-    order = res.scalar_one_or_none()
+    """Cancel or reject a pending, waiting-approval, or expired payment order."""
+    order = await _get_locked_payment_order(db, order_id)
 
-    if not order:
+    if order.status not in MODIFIABLE_ORDER_STATUSES:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy đơn hàng.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Không thể hủy đơn hàng ở trạng thái '{order.status}'.",
         )
 
     order.status = "cancelled"

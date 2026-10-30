@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.limiter import limiter
 from app.core.exceptions import setup_exception_handlers
 from app.core.logging import setup_logging, RequestIDMiddleware
+from app.core.queue import init_arq_pool, close_arq_pool
 from app.api import (
     health_router,
     auth_router,
@@ -27,6 +28,8 @@ async def lifespan(app: FastAPI):
     """
     Manages application startup and shutdown lifecycles including database and cache resources.
     """
+    await init_arq_pool()
+
     try:
         from app.core.database import AsyncSessionLocal
         from app.ai.services import AISettingsService
@@ -36,6 +39,8 @@ async def lifespan(app: FastAPI):
         logger.warning("Could not sync AI settings on startup: %s", e)
 
     yield
+
+    await close_arq_pool()
 
     try:
         from app.core.redis import redis_client

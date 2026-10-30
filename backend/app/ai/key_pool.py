@@ -1,7 +1,11 @@
-import time
+import asyncio
+import hashlib
 import logging
 from typing import Optional
-from .config import DEFAULT_COOLDOWN_SECONDS
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.redis import redis_client
+from .config import DEFAULT_COOLDOWN_SECONDS, GEMINI_CONFIG_VERSION_KEY, GEMINI_KEY_COOLDOWN_PREFIX
 
 logger = logging.getLogger("engbattle.ai.key_pool")
 
@@ -16,34 +20,62 @@ class AIQuotaExceededException(Exception):
     pass
 
 
+async def get_config_version() -> int:
+    """
+    Return the Gemini config version stored in Redis, initializing it to 1 when absent.
+
+    Returns:
+        The current config version number.
+    """
+    version_str = await redis_client.get(GEMINI_CONFIG_VERSION_KEY)
+    if version_str is None:
+        await redis_client.set(GEMINI_CONFIG_VERSION_KEY, "1", nx=True)
+        version_str = await redis_client.get(GEMINI_CONFIG_VERSION_KEY)
+    return int(version_str)
+
+
 class GeminiKeyPool:
-    """
-    Manages a pool of Google Gemini API keys with round-robin rotation,
-    automatic cooldown tracking upon encountering 429 RateLimit/ResourceExhausted,
-    and failover to healthy keys.
-    """
+    """Manages a pool of Google Gemini API keys with Redis-backed versioning and distributed cooldown."""
 
     def __init__(self, keys: Optional[list[str]] = None, default_cooldown: int = DEFAULT_COOLDOWN_SECONDS):
         self._keys: list[str] = [k.strip() for k in (keys or []) if k and k.strip()]
-        self._cooldowns: dict[str, float] = {}  # key -> timestamp until cooled down
         self._current_index: int = 0
+        self._local_version: int = 0
+        self._sync_lock = asyncio.Lock()
         self.default_cooldown: int = default_cooldown
-
-    def set_keys(self, keys: list[str]) -> None:
-        """Update the active list of keys from Admin settings."""
-        valid_keys = [k.strip() for k in keys if k and k.strip()]
-        self._keys = valid_keys
-        # Clean up cooldowns for removed keys
-        self._cooldowns = {k: exp for k, exp in self._cooldowns.items() if k in self._keys}
-        self._current_index = 0
-        logger.info("GeminiKeyPool updated with %d keys.", len(self._keys))
 
     @property
     def key_count(self) -> int:
+        """Return the count of configured API keys."""
         return len(self._keys)
 
+    @property
+    def local_version(self) -> int:
+        """Return the local synchronization version number."""
+        return self._local_version
+
+    @staticmethod
+    def hash_key(key: str) -> str:
+        """Return a SHA-256 digest prefix of the API key for Redis storage."""
+        return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+    def set_keys(self, keys: list[str], version: Optional[int] = None) -> None:
+        """
+        Update the active list of keys and local version.
+
+        Parameters:
+            keys: List of Gemini API keys.
+            version: Optional synchronization version number.
+        """
+        valid_keys = [k.strip() for k in keys if k and k.strip()]
+        self._keys = valid_keys
+        if version is not None:
+            self._local_version = version
+        self._current_index = 0
+        logger.info("GeminiKeyPool updated with %d keys (version %s).", len(self._keys), self._local_version)
+
     def get_masked_keys(self) -> list[str]:
-        """Return masked representation of configured keys for safe display in Admin UI."""
+        """Return masked representation of configured keys for admin display."""
         masked = []
         for key in self._keys:
             if len(key) <= 8:
@@ -54,46 +86,85 @@ class GeminiKeyPool:
                 masked.append(f"{prefix}***{suffix}")
         return masked
 
-    def get_active_key(self) -> str:
+    async def ensure_synced(self, db: Optional[AsyncSession] = None) -> None:
         """
-        Get the next healthy API key using round-robin.
-        Throws AINoKeyConfiguredException if no keys are configured.
-        Throws AIQuotaExceededException if all keys are currently cooling down.
+        Synchronize key pool from database if Redis config version differs from local version.
+
+        Parameters:
+            db: Optional active database session.
+        """
+        current_version_str = await redis_client.get(GEMINI_CONFIG_VERSION_KEY)
+
+        needs_sync = False
+        if current_version_str is None:
+            needs_sync = True
+        else:
+            target_version = int(current_version_str)
+            if target_version != self._local_version or len(self._keys) == 0:
+                needs_sync = True
+
+        if not needs_sync:
+            return
+
+        async with self._sync_lock:
+            target_version = await get_config_version()
+            if target_version == self._local_version and len(self._keys) > 0:
+                return
+
+            from app.ai.services.settings_service import AISettingsService
+            if db is not None:
+                await AISettingsService.sync_key_pool_from_db(db)
+            else:
+                from app.core.database import AsyncSessionLocal
+                async with AsyncSessionLocal() as session:
+                    await AISettingsService.sync_key_pool_from_db(session)
+
+    async def get_active_key(self) -> str:
+        """
+        Get the next healthy API key using round-robin and distributed Redis cooldown status.
+
+        Returns:
+            The selected API key string.
+
+        Raises:
+            AINoKeyConfiguredException: When no keys are configured.
+            AIQuotaExceededException: When all configured keys are in cooldown.
         """
         if not self._keys:
             raise AINoKeyConfiguredException("No API key configured in the system.")
 
-        now = time.time()
-        # Clean up expired cooldowns
-        for key, exp in list(self._cooldowns.items()):
-            if now >= exp:
-                del self._cooldowns[key]
-
         total_keys = len(self._keys)
-        # Check starting from current_index
+        redis_keys = [f"{GEMINI_KEY_COOLDOWN_PREFIX}{self.hash_key(k)}" for k in self._keys]
+        cooldown_statuses = await redis_client.mget(redis_keys)
+
         for step in range(total_keys):
             idx = (self._current_index + step) % total_keys
-            candidate_key = self._keys[idx]
-            if candidate_key not in self._cooldowns:
+            if cooldown_statuses[idx] is None:
                 self._current_index = (idx + 1) % total_keys
-                return candidate_key
+                return self._keys[idx]
 
-        # If we reach here, all keys are currently in cooldown
-        min_wait = min(self._cooldowns.values()) - now
+        ttls = await asyncio.gather(*(redis_client.ttl(rk) for rk in redis_keys))
+        min_wait = min((t for t in ttls if t > 0), default=0)
         logger.warning(
-            "All %d Gemini API keys are in cooldown. Next key available in ~%.1fs.",
+            "All %d Gemini API keys are in cooldown. Next key available in ~%ds.",
             total_keys,
-            max(1.0, min_wait),
+            min_wait,
         )
         raise AIQuotaExceededException(
-            "All AI API keys are currently exhausted or cooling down."
+            f"All AI API keys are currently exhausted or cooling down. Retry in {min_wait}s."
         )
 
-    def mark_key_rate_limited(self, key: str, cooldown_seconds: Optional[int] = None) -> None:
-        """Mark a specific key as rate-limited/quota-exhausted and put it on cooldown."""
+    async def mark_key_rate_limited(self, key: str, cooldown_seconds: Optional[int] = None) -> None:
+        """
+        Mark a specific key as rate-limited/quota-exhausted in Redis.
+
+        Parameters:
+            key: The API key to put on cooldown.
+            cooldown_seconds: Duration of cooldown in seconds.
+        """
         cd = cooldown_seconds if cooldown_seconds is not None else self.default_cooldown
-        now = time.time()
-        self._cooldowns[key] = now + cd
+        cd = max(1, int(cd))
+        await redis_client.set(f"{GEMINI_KEY_COOLDOWN_PREFIX}{self.hash_key(key)}", "1", ex=cd)
         logger.warning(
             "Key %s marked on cooldown for %ds due to quota/rate limit.",
             key[:6] + "..." if len(key) >= 6 else "***",

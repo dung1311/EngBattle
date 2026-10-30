@@ -6,4 +6,6 @@ DEFAULT_TEMPERATURE_GEN = 0.7
 DEFAULT_COOLDOWN_SECONDS = 60
 API_REQUEST_TIMEOUT = 90.0
 AI_SETTINGS_DB_KEY = "ai_settings"
+GEMINI_CONFIG_VERSION_KEY = "gemini:config_version"
+GEMINI_KEY_COOLDOWN_PREFIX = "gemini:key_cooldown:"
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"

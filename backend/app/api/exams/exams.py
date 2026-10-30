@@ -1,7 +1,9 @@
 import uuid
-from fastapi import APIRouter, Depends, Query, HTTPException, status
+from fastapi import APIRouter, Depends, Query, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.limiter import limiter
 from app.core.deps import get_current_user
 from app.core.permissions import check_user_ai_exam_quota, deduct_user_ai_exam_quota
 from app.models.user import User
@@ -92,7 +94,9 @@ async def create_exam(
 
 
 @exam_router.post("/generate", response_model=ExamDetail, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.rate_limit_ai_generate_room)
 async def generate_exam_user(
+    request: Request,
     topic: str = Query(..., min_length=2, max_length=200, description="Topic for AI exam generation"),
     difficulty: str = Query(default="B2", description="Difficulty level (A2, B1, B2, C1, C2)"),
     sentence_count: int = Query(default=5, ge=3, le=20, description="Number of sentences in the generated exam"),
@@ -104,8 +108,7 @@ async def generate_exam_user(
     await check_user_ai_exam_quota(current_user)
 
     # 2. Sync keys and AI settings
-    if gemini_key_pool.key_count == 0:
-        await AISettingsService.sync_key_pool_from_db(db)
+    await gemini_key_pool.ensure_synced(db)
 
     raw_settings = await AISettingsService.get_raw_settings(db)
     model_name = raw_settings.get("model_name") or None

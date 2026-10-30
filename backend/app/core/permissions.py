@@ -97,6 +97,9 @@ def check_daily_quota(
 
     return quota_checker
 
+FREE_MATCH_DAILY_LIMIT = 5
+
+
 async def check_user_match_quota(user: User) -> None:
     """
     Check if the user has remaining match quota for today.
@@ -107,43 +110,98 @@ async def check_user_match_quota(user: User) -> None:
         return
 
     try:
-        today_str = get_vietnam_today_str()
-        redis_key = f"quota:match_play:{user.id}:{today_str}"
-        val = await redis_client.get(redis_key)
+        val = await redis_client.get(get_match_quota_key(user.id))
         used_count = int(val) if val else 0
 
-        if used_count >= 5:
+        if used_count >= FREE_MATCH_DAILY_LIMIT:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Bạn đã sử dụng hết 5 lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
+                detail=f"Bạn đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
             )
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error checking user match quota in Redis: {e}")
 
-async def deduct_user_match_quota(user_id: str | uuid.UUID, is_pro: bool) -> int:
+def get_match_quota_key(user_id: str | uuid.UUID) -> str:
     """
-    Increment daily match play count for non-pro user.
-    Sets expiration to midnight Vietnam time (UTC+7) on the first play.
-    Returns the updated count, or 0 if user is PRO.
+    Build the Redis key holding today's match play count of a user.
+
+    Parameters:
+        user_id: User identifier.
+
+    Returns:
+        The Redis key string.
     """
-    if is_pro:
-        return 0
+    return f"quota:match_play:{user_id}:{get_vietnam_today_str()}"
 
-    try:
-        today_str = get_vietnam_today_str()
-        redis_key = f"quota:match_play:{user_id}:{today_str}"
 
-        used_count = await redis_client.incr(redis_key)
-        if used_count == 1:
-            seconds_left = get_seconds_until_midnight_vn()
-            await redis_client.expire(redis_key, seconds_left)
+_reserve_match_quota_script = redis_client.register_script(
+    """
+    local limit = tonumber(ARGV[1])
+    local ttl = tonumber(ARGV[2])
+    local exceeded = {}
+    for i, key in ipairs(KEYS) do
+        if tonumber(redis.call('GET', key) or '0') >= limit then
+            table.insert(exceeded, i)
+        end
+    end
+    if #exceeded > 0 then
+        return exceeded
+    end
+    for _, key in ipairs(KEYS) do
+        if redis.call('INCR', key) == 1 then
+            redis.call('EXPIRE', key, ttl)
+        end
+    end
+    return exceeded
+    """
+)
 
-        return used_count
-    except Exception as e:
-        logger.error(f"Error deducting user match quota in Redis: {e}")
-        return 0
+_release_match_quota_script = redis_client.register_script(
+    """
+    for _, key in ipairs(KEYS) do
+        if redis.call('DECR', key) <= 0 then
+            redis.call('DEL', key)
+        end
+    end
+    return 1
+    """
+)
+
+
+async def reserve_match_quota(user_ids: list[uuid.UUID]) -> tuple[list[str], list[uuid.UUID]]:
+    """
+    Atomically increment today's match quota for all given users, or for none of them.
+
+    Parameters:
+        user_ids: Identifiers of non-PRO users entering a match.
+
+    Returns:
+        A tuple of (incremented Redis keys, user IDs over the daily limit).
+        When the second element is non-empty, no counter was incremented.
+    """
+    if not user_ids:
+        return [], []
+    keys = [get_match_quota_key(uid) for uid in user_ids]
+    exceeded_positions = await _reserve_match_quota_script(
+        keys=keys,
+        args=[FREE_MATCH_DAILY_LIMIT, get_seconds_until_midnight_vn()],
+    )
+    if exceeded_positions:
+        return [], [user_ids[int(pos) - 1] for pos in exceeded_positions]
+    return keys, []
+
+
+async def release_match_quota(keys: list[str]) -> None:
+    """
+    Atomically decrement match quota counters previously incremented by reserve_match_quota.
+
+    Parameters:
+        keys: Redis keys returned by reserve_match_quota.
+    """
+    if keys:
+        await _release_match_quota_script(keys=keys)
 
 async def get_user_quota_status(
     user: User,
