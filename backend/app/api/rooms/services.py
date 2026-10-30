@@ -34,7 +34,7 @@ from app.schemas.room import (
     RoomDetailResponse,
 )
 from app.schemas.exam import ExamSummary
-from app.api.exams.services import ExamService
+from app.api.exams.services import ExamService, exam_source_for_creator
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
 from app.ai.services.exam_generator import AIExamGeneratorService
@@ -254,6 +254,7 @@ class RoomService:
                     db=db,
                     generated=generated,
                     difficulty=payload.difficulty,
+                    source=exam_source_for_creator(user),
                     creator_id=user.id,
                 )
             except Exception as exc:
@@ -266,7 +267,7 @@ class RoomService:
                     detail=AI_GENERATION_FAILED_MESSAGE,
                 ) from exc
         elif payload.exam_id:
-            exam = await ExamService.get_exam_by_id(db, payload.exam_id)
+            exam = await ExamService.get_exam_with_sentences(db, payload.exam_id, published_only=True)
         else:
             exam = await ExamService.get_random_exam(
                 db=db,

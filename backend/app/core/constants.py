@@ -42,6 +42,10 @@ EXAM_DIFFICULTY_LANGUAGE_LEVELS: dict[str, str] = {
     "medium": "B2 / IELTS 6.0 - 6.5 / TOEIC Writing 160 - 170",
     "hard": "C1 / IELTS 7.0 - 7.5+ / TOEIC Writing 180 - 200",
 }
+EXAM_SOURCE_MATERIAL = "material"
+EXAM_SOURCE_ADMIN = "admin"
+EXAM_SOURCE_USER = "user"
+EXAM_SOURCES: tuple[str, ...] = (EXAM_SOURCE_MATERIAL, EXAM_SOURCE_ADMIN, EXAM_SOURCE_USER)
 EXAM_DIFFICULTY_SENTENCE_COUNTS: dict[str, int] = {
     "easy": 5,
     "medium": 7,

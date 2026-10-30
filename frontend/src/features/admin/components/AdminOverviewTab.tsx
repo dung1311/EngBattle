@@ -2,6 +2,7 @@ import React from "react";
 import { Users, Swords, BookOpen, Cpu, ArrowRight, ShieldAlert, CheckCircle2, AlertTriangle } from "lucide-react";
 import type { AdminStats } from "../types";
 import type { AdminTab } from "./AdminSidebar";
+import { AdminAIUsageStats } from "./AdminAIUsageStats";
 
 interface AdminOverviewTabProps {
     stats: AdminStats | null;
@@ -212,6 +213,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                     </div>
                 </div>
             </div>
+
+            {/* System-wide AI API Call Statistics */}
+            <AdminAIUsageStats />
         </div>
     );
 };

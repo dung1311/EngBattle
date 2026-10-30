@@ -1,5 +1,11 @@
 import { apiClient } from "../../lib/apiClient";
 import type {
+    AdminAIStats,
+    AdminExamDetail,
+    AdminExamItem,
+    AdminExamListResponse,
+    AdminExamSource,
+    AdminAIStatsWindowDays,
     AdminStats,
     AdminAISettings,
     UpdateAdminAISettingsPayload,
@@ -13,6 +19,19 @@ export const adminApi = {
      */
     async getStats(): Promise<AdminStats> {
         const response = await apiClient.get<AdminStats>("/v1/admin/stats");
+        return response.data;
+    },
+
+    /**
+     * Fetch system-wide Gemini API call counts.
+     *
+     * @param days - Rolling window in days (1, 7 or 30); null counts all recorded calls
+     * @returns Total, successful and failed call counts
+     */
+    async getAIStats(days: AdminAIStatsWindowDays | null): Promise<AdminAIStats> {
+        const response = await apiClient.get<AdminAIStats>("/v1/admin/ai-stats", {
+            params: { days: days ?? undefined },
+        });
         return response.data;
     },
 
@@ -47,9 +66,9 @@ export const adminApi = {
      */
     async generateExam(params: {
         topic: string;
-        difficulty?: string;
-        sentence_count?: number;
-        save_to_db?: boolean;
+        difficulty: string;
+        sentence_count: number;
+        save_to_db: boolean;
     }): Promise<GenerateExamResponse> {
         const response = await apiClient.post<GenerateExamResponse>(
             "/v1/admin/exams/generate",
@@ -58,8 +77,8 @@ export const adminApi = {
                 params: {
                     topic: params.topic,
                     difficulty: params.difficulty,
-                    sentence_count: params.sentence_count || 5,
-                    save_to_db: params.save_to_db ?? true,
+                    sentence_count: params.sentence_count,
+                    save_to_db: params.save_to_db,
                 },
                 timeout: 120000,
             }
@@ -192,5 +211,60 @@ export const adminApi = {
         );
         return response.data;
     },
-};
 
+    /**
+     * Get a paginated, filtered list of exams of every publish state.
+     *
+     * @param params - Pagination and filter options; source accepts several exam sources
+     * @returns Exam items with room usage counts and the total match count
+     */
+    async getExams(params: {
+        page: number;
+        limit: number;
+        search?: string;
+        difficulty?: string;
+        topic?: string;
+        is_published?: boolean;
+        source?: AdminExamSource[];
+    }): Promise<AdminExamListResponse> {
+        const response = await apiClient.get<AdminExamListResponse>("/v1/admin/exams", {
+            params,
+            paramsSerializer: { indexes: null },
+        });
+        return response.data;
+    },
+
+    /**
+     * Get the full content of an exam including reference translations.
+     *
+     * @param examId - Exam identifier
+     * @returns Exam detail with context passage and sentences
+     */
+    async getExamDetail(examId: string): Promise<AdminExamDetail> {
+        const response = await apiClient.get<AdminExamDetail>(`/v1/admin/exams/${examId}`);
+        return response.data;
+    },
+
+    /**
+     * Publish or unpublish an exam.
+     *
+     * @param examId - Exam identifier
+     * @param isPublished - Target publish state
+     * @returns The updated exam item
+     */
+    async updateExamPublish(examId: string, isPublished: boolean): Promise<AdminExamItem> {
+        const response = await apiClient.patch<AdminExamItem>(`/v1/admin/exams/${examId}`, {
+            is_published: isPublished,
+        });
+        return response.data;
+    },
+
+    /**
+     * Delete an unpublished exam that no room uses.
+     *
+     * @param examId - Exam identifier
+     */
+    async deleteExam(examId: string): Promise<void> {
+        await apiClient.delete(`/v1/admin/exams/${examId}`);
+    },
+};

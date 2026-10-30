@@ -5,6 +5,7 @@ from .room import Room, RoomParticipant
 from .battle import BattleSubmission, BattleResult
 from .setting import SystemSetting
 from .payment import PaymentOrder
+from .ai_api_log import AIApiLog
 
 __all__ = [
     "Base",
@@ -18,4 +19,5 @@ __all__ = [
     "BattleResult",
     "SystemSetting",
     "PaymentOrder",
+    "AIApiLog",
 ]

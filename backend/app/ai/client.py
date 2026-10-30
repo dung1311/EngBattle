@@ -20,6 +20,7 @@ from .gemini_types import (
     build_response_json_schema,
 )
 from .key_pool import gemini_key_pool, AINoKeyConfiguredException, AIQuotaExceededException
+from .call_log import AI_CALL_FAILED, AI_CALL_SUCCESS, AIActionType, record_ai_call
 
 logger = logging.getLogger("engbattle.ai.client")
 
@@ -204,6 +205,7 @@ class GeminiClient:
         self,
         prompt: str,
         response_model: type[ResponseModelT],
+        action_type: AIActionType,
         system_instruction: str = "",
         model: Optional[str] = None,
         temperature: float = 0.2,
@@ -213,10 +215,13 @@ class GeminiClient:
 
         Keys returning 429 or invalid-key errors are put on cooldown and the next key is used.
         Network errors and 500/503/504 responses are retried on the same key pool with exponential backoff.
+        Every HTTP request, including retries, is recorded as one AI API call; a request counts as
+        successful only when it returns HTTP 200 with a valid structured output.
 
         Parameters:
             prompt: User prompt text.
             response_model: Pydantic model describing the expected JSON output.
+            action_type: AI task recorded in the AI API call log.
             system_instruction: System instruction text.
             model: Gemini model ID; defaults to the configured model.
             temperature: Sampling temperature.
@@ -248,13 +253,21 @@ class GeminiClient:
             try:
                 response = await self._http.post(url, json=payload, headers=headers)
             except httpx.TransportError as exc:
+                await record_ai_call(action_type, AI_CALL_FAILED)
                 transient_attempts += 1
                 await self._wait_before_transient_retry(transient_attempts, f"{type(exc).__name__}: {exc}")
                 continue
 
             if response.status_code == 200:
-                return self._parse_response(response, response_model)
+                try:
+                    result = self._parse_response(response, response_model)
+                except AIServiceException:
+                    await record_ai_call(action_type, AI_CALL_FAILED)
+                    raise
+                await record_ai_call(action_type, AI_CALL_SUCCESS)
+                return result
 
+            await record_ai_call(action_type, AI_CALL_FAILED)
             error_text = response.text[:200]
             if response.status_code in GEMINI_TRANSIENT_STATUS_CODES:
                 transient_attempts += 1

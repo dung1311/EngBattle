@@ -25,7 +25,8 @@ class ExamSummary(BaseModel):
     difficulty: str
     sentence_count: int
     context_text: str
-    is_active: bool
+    is_published: bool
+    source: str
     created_at: datetime.datetime
 
 class ExamDetail(ExamSummary):

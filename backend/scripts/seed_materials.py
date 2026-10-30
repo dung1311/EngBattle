@@ -11,6 +11,7 @@ import logging
 from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.exam import Exam, ExamSentence
+from app.core.constants import EXAM_SOURCE_MATERIAL
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("seed_materials")
@@ -59,7 +60,8 @@ async def seed_materials() -> None:
                         difficulty=p["difficulty"],
                         context_text=p.get("context_text", ""),
                         sentence_count=len(p.get("sentences", [])),
-                        is_active=True,
+                        is_published=True,
+                        source=EXAM_SOURCE_MATERIAL,
                     )
                     db.add(exam)
                     await db.flush()  # Populate exam.id

@@ -44,6 +44,15 @@ export interface AdminStats {
     };
 }
 
+export type AdminAIStatsWindowDays = 1 | 7 | 30;
+
+export interface AdminAIStats {
+    days: AdminAIStatsWindowDays | null;
+    total_calls: number;
+    success_calls: number;
+    failed_calls: number;
+}
+
 export interface GeneratedSentence {
     content_vi: string;
     reference_translations: string[];
@@ -116,3 +125,37 @@ export interface AdminRoomListResponse {
     items: AdminRecentRoomItem[];
 }
 
+export type AdminExamSource = "material" | "admin" | "user";
+
+export interface AdminExamItem {
+    id: string;
+    title: string;
+    topic: string;
+    difficulty: string;
+    sentence_count: number;
+    is_published: boolean;
+    source: AdminExamSource;
+    room_count: number;
+    created_at: string | null;
+}
+
+export interface AdminExamListResponse {
+    total: number;
+    page: number;
+    limit: number;
+    items: AdminExamItem[];
+}
+
+export interface AdminExamSentence {
+    id: string;
+    order_index: number;
+    content_vi: string;
+    hint: string | null;
+    key_vocabulary: string[] | null;
+    reference_translations: string[];
+}
+
+export interface AdminExamDetail extends AdminExamItem {
+    context_text: string;
+    sentences: AdminExamSentence[];
+}

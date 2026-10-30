@@ -9,6 +9,7 @@ class Exam(Base, TimestampMixin):
     __tablename__ = "exams"
     __table_args__ = (
         CheckConstraint("difficulty IN ('easy', 'medium', 'hard')", name="ck_exam_difficulty_level"),
+        CheckConstraint("source IN ('material', 'admin', 'user')", name="ck_exam_source"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -54,10 +55,17 @@ class Exam(Base, TimestampMixin):
         default=5
     )
 
-    is_active: Mapped[bool] = mapped_column(
+    is_published: Mapped[bool] = mapped_column(
         Boolean,
-        default=True,
-        nullable=False
+        default=False,
+        nullable=False,
+        index=True
+    )
+
+    source: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        index=True
     )
 
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(

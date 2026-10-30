@@ -17,15 +17,23 @@ from app.core.permissions import require_admin
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
+from app.schemas.exam import ExamSentenceAdmin
+from app.api.exams.services import ExamService
 from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
-from app.core.constants import EXAM_DIFFICULTY_PATTERN
+from app.core.constants import EXAM_DIFFICULTY_PATTERN, EXAM_SOURCE_ADMIN, EXAM_SOURCES
 from app.ai.key_pool import gemini_key_pool
 from app.ai.client import gemini_client
+from app.ai.call_log import AI_STATS_WINDOW_DAYS, get_ai_call_stats
 from app.ai.schemas import (
     AdminAISettingsResponse,
     UpdateAdminAISettingsPayload,
 )
 from app.schemas.admin import (
+    AdminAIStatsResponse,
+    AdminExamDetailResponse,
+    AdminExamItem,
+    AdminExamListResponse,
+    UpdateExamPublishPayload,
     AdminStatsResponse,
     AdminRecentRoomItem,
     AdminUserItem,
@@ -134,6 +142,35 @@ async def get_admin_stats(
     )
 
 
+@admin_router.get("/ai-stats", response_model=AdminAIStatsResponse)
+async def get_ai_stats(
+    days: int | None = Query(
+        default=None,
+        description="Rolling window in days (1, 7 or 30); omit to count all recorded calls",
+    ),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminAIStatsResponse:
+    """
+    Return system-wide Gemini API call counts (total, success, failed).
+
+    Raises:
+        HTTPException: 422 when days is not one of the supported windows.
+    """
+    if days is not None and days not in AI_STATS_WINDOW_DAYS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Khoảng thời gian không hợp lệ. Chỉ chấp nhận 1, 7 hoặc 30 ngày.",
+        )
+    total_calls, success_calls, failed_calls = await get_ai_call_stats(db, days)
+    return AdminAIStatsResponse(
+        days=days,
+        total_calls=total_calls,
+        success_calls=success_calls,
+        failed_calls=failed_calls,
+    )
+
+
 @admin_router.get("/ai-settings", response_model=AdminAISettingsResponse)
 async def get_ai_settings(
     db: AsyncSession = Depends(get_db),
@@ -198,6 +235,7 @@ async def generate_exam_with_ai(
                 db=db,
                 generated=generated,
                 difficulty=difficulty,
+                source=EXAM_SOURCE_ADMIN,
                 creator_id=admin.id,
             )
             exam_id = str(exam_obj.id)
@@ -216,6 +254,126 @@ async def generate_exam_with_ai(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=AI_GENERATION_FAILED_MESSAGE,
         )
+
+
+def _build_admin_exam_item(exam: Exam, room_count: int) -> AdminExamItem:
+    """
+    Map an exam and its room usage count to the admin table item schema.
+
+    Parameters:
+        exam: Exam entity.
+        room_count: Number of rooms using the exam.
+
+    Returns:
+        AdminExamItem for the admin exam table.
+    """
+    return AdminExamItem(
+        id=str(exam.id),
+        title=exam.title,
+        topic=exam.topic,
+        difficulty=exam.difficulty,
+        sentence_count=exam.sentence_count,
+        is_published=exam.is_published,
+        source=exam.source,
+        room_count=room_count,
+        created_at=exam.created_at.isoformat() if exam.created_at else None,
+    )
+
+
+@admin_router.get("/exams", response_model=AdminExamListResponse)
+async def list_exams(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=settings.admin_max_page_size),
+    search: str | None = None,
+    difficulty: str | None = Query(default=None, pattern=EXAM_DIFFICULTY_PATTERN),
+    topic: str | None = None,
+    is_published: bool | None = None,
+    source: list[str] | None = Query(default=None, description="Exam sources to include (material, admin, user)"),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminExamListResponse:
+    """
+    List exams of every publish state with filters, pagination and room usage counts.
+
+    Raises:
+        HTTPException: 422 when a source value is not supported.
+    """
+    if source and any(s not in EXAM_SOURCES for s in source):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Nguồn đề không hợp lệ. Chỉ chấp nhận material, admin hoặc user.",
+        )
+    rows, total = await ExamService.list_admin_exams(
+        db=db,
+        page=page,
+        limit=limit,
+        search=search,
+        difficulty=difficulty,
+        topic=topic.strip().lower() if topic and topic.strip() else None,
+        is_published=is_published,
+        sources=source,
+    )
+    return AdminExamListResponse(
+        total=total,
+        page=page,
+        limit=limit,
+        items=[_build_admin_exam_item(exam, room_count) for exam, room_count in rows],
+    )
+
+
+@admin_router.get("/exams/{exam_id}", response_model=AdminExamDetailResponse)
+async def get_exam_detail(
+    exam_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminExamDetailResponse:
+    """
+    Return the full content of an exam of any publish state, including reference translations.
+
+    Raises:
+        HTTPException: 404 when the exam does not exist.
+    """
+    exam = await ExamService.get_exam_with_sentences(db, exam_id, published_only=False)
+    room_count = await ExamService.count_exam_rooms(db, exam_id)
+    item = _build_admin_exam_item(exam, room_count)
+    return AdminExamDetailResponse(
+        **item.model_dump(),
+        context_text=exam.context_text,
+        sentences=[ExamSentenceAdmin.model_validate(s) for s in exam.sentences],
+    )
+
+
+@admin_router.patch("/exams/{exam_id}", response_model=AdminExamItem)
+async def update_exam_publish_state(
+    exam_id: uuid.UUID,
+    payload: UpdateExamPublishPayload,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> AdminExamItem:
+    """
+    Publish or unpublish an exam.
+
+    Raises:
+        HTTPException: 404 when the exam does not exist.
+    """
+    exam = await ExamService.set_exam_published(db, exam_id, payload.is_published)
+    room_count = await ExamService.count_exam_rooms(db, exam_id)
+    return _build_admin_exam_item(exam, room_count)
+
+
+@admin_router.delete("/exams/{exam_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_exam(
+    exam_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> None:
+    """
+    Delete an unpublished exam that no room uses.
+
+    Raises:
+        HTTPException: 404 when the exam does not exist; 409 when the exam is published or used by a room.
+    """
+    await ExamService.delete_exam(db, exam_id)
 
 
 def _retryable_evaluation_condition() -> ColumnElement[bool]:

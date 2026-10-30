@@ -20,7 +20,7 @@ from app.schemas.exam import (
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
 from app.ai.services.exam_generator import AIExamGeneratorService
-from .services import ExamService
+from .services import ExamService, exam_source_for_creator
 
 logger = logging.getLogger("engbattle.exams")
 
@@ -31,7 +31,7 @@ async def list_exam_topics(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ExamTopicSummary]:
-    """Get all available topics with count of active exams."""
+    """Get the distinct topics of published exams with their exam counts."""
     return await ExamService.get_topics_summary(db)
 
 @exam_router.get("", response_model=list[ExamSummary])
@@ -80,7 +80,7 @@ async def get_exam_detail(
     current_user: User = Depends(get_current_user),
 ) -> ExamDetail:
     """Get full context passage and ordered sentences of a specific exam."""
-    exam = await ExamService.get_exam_by_id(db, exam_id)
+    exam = await ExamService.get_exam_with_sentences(db, exam_id, published_only=True)
     return ExamDetail.model_validate(exam)
 
 @exam_router.post("", response_model=ExamDetail, status_code=status.HTTP_201_CREATED)
@@ -134,6 +134,7 @@ async def generate_exam_user(
             db=db,
             generated=generated,
             difficulty=difficulty,
+            source=exam_source_for_creator(current_user),
             creator_id=current_user.id,
         )
     except Exception as exc:
@@ -147,6 +148,6 @@ async def generate_exam_user(
         ) from exc
 
     # Load with sentences for response serialization
-    exam_with_sentences = await ExamService.get_exam_by_id(db, exam.id)
+    exam_with_sentences = await ExamService.get_exam_with_sentences(db, exam.id, published_only=False)
     return ExamDetail.model_validate(exam_with_sentences)
 

@@ -98,6 +98,7 @@ class AIEvaluationService:
         return await gemini_client.generate_structured(
             prompt=prompt,
             response_model=SentenceEvaluationAIResponse,
+            action_type="evaluation",
             system_instruction=SYSTEM_EVALUATION_INSTRUCTION,
             model=model,
             temperature=temperature,
@@ -242,6 +243,7 @@ class AIEvaluationService:
             co_response = await gemini_client.generate_structured(
                 prompt=prompt,
                 response_model=RoomCoEvaluationAIResponse,
+                action_type="evaluation",
                 system_instruction=SYSTEM_CO_EVALUATION_INSTRUCTION,
                 model=model,
                 temperature=temperature,

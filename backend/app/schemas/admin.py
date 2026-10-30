@@ -1,5 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel
+from app.schemas.exam import ExamSentenceAdmin
 
 
 class AdminRecentRoomItem(BaseModel):
@@ -25,6 +26,14 @@ class AdminStatsResponse(BaseModel):
     pending_rooms_count: int
     recent_rooms: list[AdminRecentRoomItem]
     ai_status: dict
+
+
+class AdminAIStatsResponse(BaseModel):
+    """System-wide Gemini API call counts within the requested time window."""
+    days: Optional[int] = None
+    total_calls: int
+    success_calls: int
+    failed_calls: int
 
 
 class AdminUserItem(BaseModel):
@@ -94,6 +103,38 @@ class AdminRoomListResponse(BaseModel):
     items: list[AdminRecentRoomItem]
 
 
+class AdminExamItem(BaseModel):
+    """Summary of an exam for the admin exam management table."""
+    id: str
+    title: str
+    topic: str
+    difficulty: str
+    sentence_count: int
+    is_published: bool
+    source: str
+    room_count: int
+    created_at: Optional[str] = None
+
+
+class AdminExamListResponse(BaseModel):
+    """Paginated list of exams for the admin exam management table."""
+    total: int
+    page: int
+    limit: int
+    items: list[AdminExamItem]
+
+
+class AdminExamDetailResponse(AdminExamItem):
+    """Full exam content including context passage and sentences with reference translations."""
+    context_text: str
+    sentences: list[ExamSentenceAdmin]
+
+
+class UpdateExamPublishPayload(BaseModel):
+    """Payload to publish or unpublish an exam."""
+    is_published: bool
+
+
 __all__ = [
     "AdminRecentRoomItem",
     "AdminStatsResponse",
@@ -104,4 +145,8 @@ __all__ = [
     "UpdateUserRolePayload",
     "UpdateUserTierPayload",
     "AdminRoomListResponse",
+    "AdminExamItem",
+    "AdminExamListResponse",
+    "AdminExamDetailResponse",
+    "UpdateExamPublishPayload",
 ]

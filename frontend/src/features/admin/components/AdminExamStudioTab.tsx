@@ -1,275 +1,530 @@
-import React, { useState } from "react";
-import { Sparkles, BookOpen, CheckCircle, AlertCircle, Lightbulb, Languages, Tag } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+    Sparkles,
+    Search,
+    Filter,
+    Eye,
+    Trash2,
+    UploadCloud,
+    DownloadCloud,
+    RefreshCw,
+    AlertCircle,
+    ChevronDown,
+} from "lucide-react";
 import { adminApi } from "../adminApi";
-import type { GenerateExamResponse } from "../types";
+import type { AdminExamItem } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { roomApi } from "../../rooms/api/roomApi";
+import type { RoomTopic } from "../../rooms/types";
 import { EXAM_DIFFICULTY_OPTIONS, getDifficultyMeta } from "../../rooms/constants/difficulty";
+import { getTopicDisplayName } from "../../rooms/constants/topics";
+import {
+    ADMIN_EXAM_PAGE_SIZE,
+    DEFAULT_EXAM_SOURCE_FILTER,
+    EXAM_SOURCE_FILTER_OPTIONS,
+    EXAM_SOURCE_LABELS,
+} from "../examConstants";
+import { AdminExamGenerator } from "./AdminExamGenerator";
+import { AdminExamDetailModal } from "./AdminExamDetailModal";
 
-const SUGGESTED_TOPICS = [
-    "Trí tuệ nhân tạo & Tương lai việc làm",
-    "Biến đổi khí hậu & Lối sống xanh",
-    "Ẩm thực đường phố & Văn hóa ẩm thực Việt Nam",
-    "Kinh tế số & Thương mại điện tử",
-    "Sức khỏe tinh thần trong kỷ nguyên số",
-];
+/**
+ * Returns the reason an exam cannot be deleted, or null when deletion is allowed.
+ *
+ * @param exam - Exam table item
+ * @returns Vietnamese explanation or null
+ */
+const getDeleteBlockReason = (exam: AdminExamItem): string | null => {
+    if (exam.is_published) {
+        return "Đề đang được publish. Vui lòng unpublish trước khi xóa.";
+    }
+    if (exam.room_count > 0) {
+        return `Đề đã được dùng trong ${exam.room_count} phòng nên không thể xóa.`;
+    }
+    return null;
+};
 
+/**
+ * Admin exam management tab: filterable exam table with publish, delete and detail actions,
+ * plus the AI exam generator.
+ */
 export const AdminExamStudioTab: React.FC = () => {
-    const [topic, setTopic] = useState("");
-    const [difficulty, setDifficulty] = useState("medium");
-    const [sentenceCount, setSentenceCount] = useState(5);
-    const [saveToDb, setSaveToDb] = useState(true);
+    // Table data states
+    const [exams, setExams] = useState<AdminExamItem[]>([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
-    const [isGenerating, setIsGenerating] = useState(false);
-    const [generatedExam, setGeneratedExam] = useState<GenerateExamResponse | null>(null);
-    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    // Filter states
+    const [searchInput, setSearchInput] = useState("");
+    const [appliedSearch, setAppliedSearch] = useState("");
+    const [difficultyFilter, setDifficultyFilter] = useState("all");
+    const [topicFilter, setTopicFilter] = useState("all");
+    const [publishFilter, setPublishFilter] = useState("all");
+    const [sourceFilter, setSourceFilter] = useState(DEFAULT_EXAM_SOURCE_FILTER);
 
-    const handleGenerate = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!topic.trim()) return;
+    // Topic options states
+    const [topics, setTopics] = useState<RoomTopic[]>([]);
+    const [topicsError, setTopicsError] = useState<string | null>(null);
 
-        setIsGenerating(true);
-        setErrorMsg(null);
-        setGeneratedExam(null);
+    // Action & UI states
+    const [pendingExamId, setPendingExamId] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [detailExamId, setDetailExamId] = useState<string | null>(null);
+    const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
 
-        try {
-            const res = await adminApi.generateExam({
-                topic: topic.trim(),
-                difficulty,
-                sentence_count: sentenceCount,
-                save_to_db: saveToDb,
+    const totalPages = Math.max(1, Math.ceil(total / ADMIN_EXAM_PAGE_SIZE));
+
+    const fetchTopics = useCallback(() => {
+        roomApi
+            .getTopics()
+            .then((data) => {
+                setTopics(data);
+                setTopicsError(null);
+            })
+            .catch((err) => {
+                setTopics([]);
+                setTopicsError(getErrorMessage(err));
             });
-            setGeneratedExam(res);
+    }, []);
+
+    // Fetch topic filter options on mount
+    useEffect(() => {
+        fetchTopics();
+    }, [fetchTopics]);
+
+    // Fetch exam list whenever pagination, filters or reload key change
+    useEffect(() => {
+        let isCancelled = false;
+        const sourceOption = EXAM_SOURCE_FILTER_OPTIONS.find((o) => o.value === sourceFilter);
+        adminApi
+            .getExams({
+                page,
+                limit: ADMIN_EXAM_PAGE_SIZE,
+                search: appliedSearch.trim() || undefined,
+                difficulty: difficultyFilter !== "all" ? difficultyFilter : undefined,
+                topic: topicFilter !== "all" ? topicFilter : undefined,
+                is_published: publishFilter === "all" ? undefined : publishFilter === "published",
+                source: sourceOption?.sources,
+            })
+            .then((res) => {
+                if (isCancelled) return;
+                setExams(res.items);
+                setTotal(res.total);
+                setLoadError(null);
+            })
+            .catch((err: unknown) => {
+                if (isCancelled) return;
+                setExams([]);
+                setTotal(0);
+                setLoadError(getErrorMessage(err));
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setIsLoading(false);
+                }
+            });
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [page, appliedSearch, difficultyFilter, topicFilter, publishFilter, sourceFilter, reloadKey]);
+
+    const reloadExams = () => {
+        setIsLoading(true);
+        setReloadKey((k) => k + 1);
+    };
+
+    const applyFilterChange = (apply: () => void) => {
+        apply();
+        setPage(1);
+        setIsLoading(true);
+    };
+
+    const changePage = (nextPage: number) => {
+        setPage(nextPage);
+        setIsLoading(true);
+    };
+
+    const handleSearchSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        applyFilterChange(() => setAppliedSearch(searchInput));
+    };
+
+    const hasCustomFilters =
+        appliedSearch !== "" ||
+        difficultyFilter !== "all" ||
+        topicFilter !== "all" ||
+        publishFilter !== "all" ||
+        sourceFilter !== DEFAULT_EXAM_SOURCE_FILTER;
+
+    const resetFilters = () => {
+        applyFilterChange(() => {
+            setSearchInput("");
+            setAppliedSearch("");
+            setDifficultyFilter("all");
+            setTopicFilter("all");
+            setPublishFilter("all");
+            setSourceFilter(DEFAULT_EXAM_SOURCE_FILTER);
+        });
+    };
+
+    const handleTogglePublish = async (exam: AdminExamItem) => {
+        const nextState = !exam.is_published;
+        const confirmed = window.confirm(
+            nextState
+                ? `Publish đề "${exam.title}"? Đề sẽ được dùng khi người chơi tạo phòng.`
+                : `Unpublish đề "${exam.title}"? Phòng tạo mới sẽ không dùng đề này nữa (phòng cũ không bị ảnh hưởng).`
+        );
+        if (!confirmed) return;
+
+        setPendingExamId(exam.id);
+        setActionError(null);
+        try {
+            await adminApi.updateExamPublish(exam.id, nextState);
+            reloadExams();
+            fetchTopics();
         } catch (err: unknown) {
-            const msg = getErrorMessage(err);
-            setErrorMsg(msg);
+            setActionError(getErrorMessage(err));
         } finally {
-            setIsGenerating(false);
+            setPendingExamId(null);
+        }
+    };
+
+    const handleDelete = async (exam: AdminExamItem) => {
+        const confirmed = window.confirm(`Xóa vĩnh viễn đề "${exam.title}"? Thao tác này không thể hoàn tác.`);
+        if (!confirmed) return;
+
+        setPendingExamId(exam.id);
+        setActionError(null);
+        try {
+            await adminApi.deleteExam(exam.id);
+            if (exams.length === 1 && page > 1) {
+                changePage(page - 1);
+            } else {
+                reloadExams();
+            }
+        } catch (err: unknown) {
+            setActionError(getErrorMessage(err));
+        } finally {
+            setPendingExamId(null);
         }
     };
 
     return (
         <div className="space-y-6">
-            {/* Header info */}
-            <div className="bg-linear-to-r from-blue-600 to-indigo-700 rounded-xl p-6 text-white shadow-xs">
+            {/* Header */}
+            <div className="bg-linear-to-r from-blue-600 to-indigo-700 rounded-xl p-6 text-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-lg bg-white/10 backdrop-blur-xs">
                         <Sparkles className="w-5 h-5 text-yellow-300" />
                     </div>
                     <div>
-                        <h2 className="text-base font-bold">AI Exam Studio</h2>
+                        <h2 className="text-base font-bold">Quản lý & Sáng tác Đề thi</h2>
                         <p className="text-xs text-blue-100">
-                            Biên soạn đề thi dịch thuật tự động theo bài văn ngữ cảnh bằng Google Gemini
+                            Duyệt, publish và biên soạn đề thi dịch thuật bằng Google Gemini
                         </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setIsGeneratorOpen((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+                >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Tạo đề thi mới bằng AI</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isGeneratorOpen ? "rotate-180" : ""}`} />
+                </button>
+            </div>
+
+            {/* AI Generator (collapsible) */}
+            {isGeneratorOpen && <AdminExamGenerator onExamSaved={reloadExams} />}
+
+            {/* Toolbar: search & filters */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
+                <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="text"
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            placeholder="Tìm kiếm theo tiêu đề đề thi..."
+                            className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+                    >
+                        Tìm kiếm
+                    </button>
+                </form>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
+                    <span className="font-semibold flex items-center gap-1 text-gray-500">
+                        <Filter className="w-3.5 h-3.5" /> Bộ lọc:
+                    </span>
+
+                    <select
+                        value={difficultyFilter}
+                        onChange={(e) => applyFilterChange(() => setDifficultyFilter(e.target.value))}
+                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
+                    >
+                        <option value="all">Mức độ: Tất cả</option>
+                        {EXAM_DIFFICULTY_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                                Mức độ: {opt.label}
+                            </option>
+                        ))}
+                    </select>
+
+                    <select
+                        value={topicFilter}
+                        onChange={(e) => applyFilterChange(() => setTopicFilter(e.target.value))}
+                        disabled={topicsError !== null}
+                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none disabled:opacity-50"
+                    >
+                        <option value="all">Chủ đề: Tất cả</option>
+                        {topics.map((t) => (
+                            <option key={t.topic} value={t.topic}>
+                                Chủ đề: {t.name_vi}
+                            </option>
+                        ))}
+                    </select>
+                    {topicsError && (
+                        <span className="inline-flex items-center gap-1.5 text-rose-600">
+                            <span>Không tải được chủ đề.</span>
+                            <button
+                                type="button"
+                                onClick={fetchTopics}
+                                className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+                            >
+                                <RefreshCw className="w-3 h-3" />
+                                Thử lại
+                            </button>
+                        </span>
+                    )}
+
+                    <select
+                        value={publishFilter}
+                        onChange={(e) => applyFilterChange(() => setPublishFilter(e.target.value))}
+                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
+                    >
+                        <option value="all">Trạng thái: Tất cả</option>
+                        <option value="published">Đã publish</option>
+                        <option value="draft">Bản nháp</option>
+                    </select>
+
+                    <select
+                        value={sourceFilter}
+                        onChange={(e) => applyFilterChange(() => setSourceFilter(e.target.value))}
+                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
+                    >
+                        {EXAM_SOURCE_FILTER_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                            </option>
+                        ))}
+                    </select>
+
+                    {hasCustomFilters && (
+                        <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="text-blue-600 hover:underline text-xs ml-2 cursor-pointer font-medium"
+                        >
+                            Đặt lại bộ lọc
+                        </button>
+                    )}
+
+                    <div className="ml-auto text-xs text-gray-500 font-medium">
+                        Tổng cộng: <span className="font-bold text-gray-900">{total}</span> đề thi
                     </div>
                 </div>
             </div>
 
-            {/* Form configuration */}
-            <form onSubmit={handleGenerate} className="bg-white rounded-xl border border-gray-200 p-6 shadow-xs space-y-4">
-                {/* Topic selection */}
-                <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                        Chủ đề bài thi (Topic)
-                    </label>
-                    <input
-                        type="text"
-                        value={topic}
-                        onChange={(e) => setTopic(e.target.value)}
-                        placeholder="Nhập chủ đề bài luận ngữ cảnh..."
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                        required
-                    />
-
-                    {/* Quick suggestion chips */}
-                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        <span className="text-[11px] text-gray-400 font-medium">Gợi ý nhanh:</span>
-                        {SUGGESTED_TOPICS.map((t) => (
-                            <button
-                                key={t}
-                                type="button"
-                                onClick={() => setTopic(t)}
-                                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${topic === t
-                                        ? "bg-blue-50 text-blue-700 border-blue-300 font-semibold"
-                                        : "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100"
-                                    }`}
-                            >
-                                {t}
-                            </button>
-                        ))}
+            {/* Action error banner */}
+            {actionError && (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start justify-between gap-2.5 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                        <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{actionError}</span>
                     </div>
-                </div>
-
-                {/* Difficulty & Sentence count */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Độ khó (Difficulty)
-                        </label>
-                        <select
-                            value={difficulty}
-                            onChange={(e) => setDifficulty(e.target.value)}
-                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
-                        >
-                            {EXAM_DIFFICULTY_OPTIONS.map((lvl) => (
-                                <option key={lvl.value} value={lvl.value}>
-                                    {lvl.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Số lượng câu tách dịch
-                        </label>
-                        <select
-                            value={sentenceCount}
-                            onChange={(e) => setSentenceCount(Number(e.target.value))}
-                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
-                        >
-                            <option value={5}>5 câu (Chuẩn cho trận đấu 10-15 phút)</option>
-                            <option value={8}>8 câu (Trận đấu trung bình 20-30 phút)</option>
-                            <option value={10}>10 câu (Trận đấu dài 35-45 phút)</option>
-                        </select>
-                    </div>
-                </div>
-
-                {/* Save to DB checkbox */}
-                <div className="flex items-center justify-between pt-2">
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
-                        <input
-                            type="checkbox"
-                            checked={saveToDb}
-                            onChange={(e) => setSaveToDb(e.target.checked)}
-                            className="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500"
-                        />
-                        <span>Tự động lưu vào ngân hàng đề thi sau khi tạo</span>
-                    </label>
-
                     <button
-                        type="submit"
-                        disabled={isGenerating || !topic.trim()}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                        type="button"
+                        onClick={() => setActionError(null)}
+                        className="text-rose-500 hover:text-rose-700 font-bold cursor-pointer"
                     >
-                        <Sparkles className={`w-4 h-4 ${isGenerating ? "animate-spin" : ""}`} />
-                        <span>{isGenerating ? "Đang sáng tác đề thi..." : "Sinh đề bằng AI"}</span>
+                        ×
                     </button>
                 </div>
-            </form>
-
-            {/* Error message */}
-            {errorMsg && (
-                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start gap-2.5 shadow-xs">
-                    <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                    <div>
-                        <div className="font-bold">Lỗi sinh đề:</div>
-                        <div className="text-xs mt-0.5">{errorMsg}</div>
-                    </div>
-                </div>
             )}
 
-            {/* Generated Exam Preview */}
-            {generatedExam && (
-                <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-xs space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-100 gap-2">
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200">
-                                    {getDifficultyMeta(generatedExam.difficulty).label}
-                                </span>
-                                <span className="text-xs font-medium text-gray-500">
-                                    Chủ đề: {generatedExam.data.topic}
-                                </span>
-                            </div>
-                            <h3 className="text-lg font-bold text-gray-900 mt-1">
-                                {generatedExam.data.title}
-                            </h3>
-                        </div>
-
-                        {generatedExam.exam_id && (
-                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold self-start sm:self-auto">
-                                <CheckCircle className="w-4 h-4 text-emerald-600" />
-                                <span>Đã lưu vào Ngân hàng Đề</span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Context story passage */}
-                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-2">
-                            <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Bài văn ngữ cảnh tiếng Việt (Context Passage):</span>
-                        </div>
-                        <p className="text-sm text-slate-800 leading-relaxed italic whitespace-pre-line">
-                            "{generatedExam.data.context_text}"
-                        </p>
-                    </div>
-
-                    {/* Sentences breakdown */}
-                    <div className="space-y-4">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                            Danh sách {generatedExam.data.sentences.length} câu dịch
-                        </h4>
-
-                        <div className="space-y-3">
-                            {generatedExam.data.sentences.map((sent, idx) => (
-                                <div
-                                    key={idx}
-                                    className="p-4 rounded-xl border border-gray-200 bg-white hover:border-blue-200 transition-colors space-y-2.5"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="flex items-start gap-2">
-                                            <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                                                {idx + 1}
-                                            </span>
-                                            <span className="text-sm font-semibold text-gray-900 leading-snug">
-                                                {sent.content_vi}
-                                            </span>
+            {/* Exam table */}
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                        <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase tracking-wider font-semibold">
+                            <tr>
+                                <th className="py-3.5 px-6">Tiêu đề</th>
+                                <th className="py-3.5 px-4">Mức độ</th>
+                                <th className="py-3.5 px-4">Chủ đề</th>
+                                <th className="py-3.5 px-4">Số câu</th>
+                                <th className="py-3.5 px-4">Nguồn</th>
+                                <th className="py-3.5 px-4">Trạng thái</th>
+                                <th className="py-3.5 px-4">Số phòng</th>
+                                <th className="py-3.5 px-4">Ngày tạo</th>
+                                <th className="py-3.5 px-6 text-right">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {isLoading ? (
+                                <tr>
+                                    <td colSpan={9} className="py-12 text-center text-gray-400">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
+                                            <span>Đang tải danh sách đề thi...</span>
                                         </div>
-
-                                        {sent.hint && (
-                                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
-                                                <Lightbulb className="w-3 h-3 text-amber-600" />
-                                                <span>{sent.hint}</span>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Key vocabulary */}
-                                    {sent.key_vocabulary && sent.key_vocabulary.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                            <span className="text-[11px] text-gray-400 font-medium flex items-center gap-1">
-                                                <Tag className="w-3 h-3" /> Từ khóa:
-                                            </span>
-                                            {sent.key_vocabulary.map((vocab, vIdx) => (
-                                                <span
-                                                    key={vIdx}
-                                                    className="px-2 py-0.2 rounded text-[11px] bg-indigo-50 text-indigo-700 font-mono border border-indigo-200"
-                                                >
-                                                    {vocab}
+                                    </td>
+                                </tr>
+                            ) : loadError ? (
+                                <tr>
+                                    <td colSpan={9} className="py-10 text-center text-rose-600">
+                                        <div className="flex items-center justify-center gap-2">
+                                            <span>Không tải được danh sách đề thi: {loadError}</span>
+                                            <button
+                                                type="button"
+                                                onClick={reloadExams}
+                                                className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+                                            >
+                                                <RefreshCw className="w-3.5 h-3.5" />
+                                                Thử lại
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ) : exams.length === 0 ? (
+                                <tr>
+                                    <td colSpan={9} className="py-10 text-center text-gray-400">
+                                        Không tìm thấy đề thi nào phù hợp với bộ lọc.
+                                    </td>
+                                </tr>
+                            ) : (
+                                exams.map((exam) => {
+                                    const deleteBlockReason = getDeleteBlockReason(exam);
+                                    const isPending = pendingExamId === exam.id;
+                                    const diffMeta = getDifficultyMeta(exam.difficulty);
+                                    return (
+                                        <tr key={exam.id} className="hover:bg-gray-50/70 transition-colors">
+                                            <td className="py-3.5 px-6 font-semibold text-gray-900 max-w-xs">
+                                                <span className="line-clamp-2">{exam.title}</span>
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <span className={`px-2 py-0.5 rounded border font-semibold ${diffMeta.badgeClass}`}>
+                                                    {diffMeta.label}
                                                 </span>
-                                            ))}
-                                        </div>
-                                    )}
+                                            </td>
+                                            <td className="py-3.5 px-4 text-gray-700">
+                                                {getTopicDisplayName(exam.topic)}
+                                            </td>
+                                            <td className="py-3.5 px-4 text-gray-700">{exam.sentence_count}</td>
+                                            <td className="py-3.5 px-4 text-gray-700">
+                                                {EXAM_SOURCE_LABELS[exam.source]}
+                                            </td>
+                                            <td className="py-3.5 px-4">
+                                                <span
+                                                    className={`px-2 py-0.5 rounded border font-semibold ${exam.is_published
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                                        }`}
+                                                >
+                                                    {exam.is_published ? "Đã publish" : "Bản nháp"}
+                                                </span>
+                                            </td>
+                                            <td className="py-3.5 px-4 text-gray-700">{exam.room_count}</td>
+                                            <td className="py-3.5 px-4 text-gray-500 text-[11px]">
+                                                {exam.created_at
+                                                    ? new Date(exam.created_at).toLocaleDateString("vi-VN")
+                                                    : "--"}
+                                            </td>
+                                            <td className="py-3.5 px-6">
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDetailExamId(exam.id)}
+                                                        className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 cursor-pointer"
+                                                        title="Xem chi tiết"
+                                                    >
+                                                        <Eye className="w-4 h-4" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleTogglePublish(exam)}
+                                                        disabled={isPending}
+                                                        className={`p-1.5 rounded-lg border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${exam.is_published
+                                                            ? "border-amber-200 text-amber-700 hover:bg-amber-50"
+                                                            : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                                            }`}
+                                                        title={exam.is_published ? "Unpublish" : "Publish"}
+                                                    >
+                                                        {exam.is_published ? (
+                                                            <DownloadCloud className="w-4 h-4" />
+                                                        ) : (
+                                                            <UploadCloud className="w-4 h-4" />
+                                                        )}
+                                                    </button>
+                                                    <span title={deleteBlockReason ?? "Xóa đề"}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDelete(exam)}
+                                                            disabled={isPending || deleteBlockReason !== null}
+                                                            className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
 
-                                    {/* Reference translations */}
-                                    <div className="pt-1 border-t border-gray-100 text-xs text-gray-600 space-y-1">
-                                        <div className="font-semibold text-gray-700 flex items-center gap-1">
-                                            <Languages className="w-3.5 h-3.5 text-blue-600" />
-                                            <span>Bản dịch mẫu:</span>
-                                        </div>
-                                        <ul className="list-disc list-inside space-y-0.5 pl-1 text-gray-700 italic">
-                                            {sent.reference_translations.map((ref, rIdx) => (
-                                                <li key={rIdx}>{ref}</li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                </div>
-                            ))}
+                {/* Pagination */}
+                {totalPages > 1 && (
+                    <div className="p-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                        <div>
+                            Trang {page} / {totalPages} (Tổng số {total} đề thi)
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => changePage(Math.max(1, page - 1))}
+                                disabled={page <= 1}
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                            >
+                                Trang trước
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => changePage(Math.min(totalPages, page + 1))}
+                                disabled={page >= totalPages}
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 cursor-pointer"
+                            >
+                                Trang sau
+                            </button>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
+
+            {/* Exam Detail Modal */}
+            <AdminExamDetailModal examId={detailExamId} onClose={() => setDetailExamId(null)} />
         </div>
     );
 };

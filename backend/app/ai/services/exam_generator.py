@@ -50,6 +50,7 @@ class AIExamGeneratorService:
         return await gemini_client.generate_structured(
             prompt=prompt,
             response_model=ExamGenerationAIResponse,
+            action_type="exam_generation",
             system_instruction=SYSTEM_EXAM_GEN_INSTRUCTION,
             model=model,
             temperature=temperature,
@@ -60,16 +61,30 @@ class AIExamGeneratorService:
         db: AsyncSession,
         generated: ExamGenerationAIResponse,
         difficulty: str,
+        source: str,
         creator_id: Optional[uuid.UUID] = None,
     ) -> Exam:
-        """Persist a generated exam and its sentences into the database."""
+        """
+        Persist a generated exam and its sentences into the database as an unpublished draft.
+
+        Parameters:
+            db: Database session.
+            generated: Validated AI exam output.
+            difficulty: Difficulty key of the exam.
+            source: Exam source value (material, admin or user).
+            creator_id: Identifier of the creating user.
+
+        Returns:
+            The saved exam with sentences loaded.
+        """
         exam = Exam(
             title=generated.title.strip(),
             topic=generated.topic.strip().lower(),
             difficulty=difficulty,
             context_text=generated.context_text.strip(),
             sentence_count=len(generated.sentences),
-            is_active=True,
+            is_published=False,
+            source=source,
             created_by_id=creator_id,
         )
         db.add(exam)

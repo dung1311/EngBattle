@@ -16,12 +16,14 @@ Tài liệu chốt thiết kế sau quy trình Grill-Me. Thực hiện tuần t�
 | 6 | Hiển thị hạn mức AI | Modal Tạo phòng tự gọi `GET /profile/quotas` mỗi lần mở, hiển thị "Còn X/Y lượt hôm nay". Hết lượt thì khóa lựa chọn AI. |
 | 7 | Lỗi tải hạn mức | Hiện "Không tải được hạn mức AI" kèm nút "Thử lại", khóa lựa chọn AI cho tới khi tải được. Không dùng fallback ngầm. |
 | 8 | Thống kê AI | Chỉ thống kê toàn hệ thống: tổng / thành công / thất bại. Mỗi HTTP request tới Gemini là 1 lượt, kể cả retry. Không thống kê theo phòng. |
-| 9 | Lọc thời gian thống kê | Tham số `days` = 1, 7, 30 hoặc bỏ trống (toàn bộ). Mặc định 7 ngày trên UI. |
+| 9 | Lọc thời gian thống kê | Tham số `days` = 1, 7, 30 hoặc bỏ trống (toàn bộ), là cửa sổ trượt tính từ hiện tại. Nhãn UI: "24 giờ qua / 7 ngày / 30 ngày / Tất cả", mặc định 7 ngày. |
+| 9a | HTTP 200 nhưng nội dung không dùng được | Tính là thất bại (bị chặn, rỗng, JSON sai cấu trúc). |
+| 9b | Lỗi khi ghi log AI | Ghi `logger.exception` ra log server và tiếp tục luồng AI (fallback đã được xác nhận). |
 | 10 | Lưu log AI | Giữ vĩnh viễn, không có job dọn dẹp. |
 | 11 | Publish đề | Gộp `is_active` vào `is_published`. Có thể unpublish. Phòng cũ vẫn đọc được đề; phòng tạo mới không chọn được đề unpublish. Dữ liệu hiện có đặt `true`. |
 | 12 | Xóa đề | Chỉ xóa khi đề đang unpublish **và** chưa phòng nào dùng. Còn lại trả 409 kèm lý do; UI khóa nút Xóa kèm tooltip. |
-| 13 | Nguồn đề | Thêm cột `source`: `material` / `admin_ai` / `room_ai`. Migrate theo `created_by_id`. Bảng admin mặc định ẩn `room_ai`, có bộ lọc "Nguồn". Không được publish đề `room_ai` (409). |
-| 14 | Đề AI khi tạo phòng | Là đề riêng của phòng (`source = room_ai`, `is_published = false`). |
+| 13 | Nguồn đề | Cột `source`: `material` / `admin` / `user`, phân theo người tạo (role). Migrate theo `created_by_id` + role. Bảng admin mặc định ẩn `user`, có bộ lọc "Nguồn". Admin được publish cả đề `user`. |
+| 14 | Trạng thái mặc định | Đề `user` (sinh khi tạo phòng hoặc qua `/exams/generate`) và đề `admin` (sinh AI hoặc tạo tay) đều lưu là bản nháp (`is_published = false`). Đề seed `material` publish sẵn. |
 | 15 | Sinh đề AI của admin | Admin chọn số câu (3–20), mức độ, chủ đề. |
 | 16 | Danh sách chủ đề | Dropdown chủ đề khi tạo phòng và bộ lọc chủ đề admin lấy danh sách chủ đề phân biệt của các đề đã publish. |
 | 17 | Ngoài phạm vi | Chế độ học tập (TOEIC/IELTS) sẽ có plan riêng. Các chỗ `.catch(() => {})` khi tải quota trong `App.tsx` xử lý ở feature dọn dẹp riêng. |
@@ -56,18 +58,18 @@ Tài liệu chốt thiết kế sau quy trình Grill-Me. Thực hiện tuần t�
 - `GET /v1/admin/ai-stats?days=` trả `total_calls`, `success_calls`, `failed_calls`.
 
 ### F3 – Frontend thống kê AI
-- Thẻ KPI Tổng / Thành công / Thất bại kèm dropdown khoảng thời gian trong `AdminOverviewTab` / `AdminKpiCards`.
+- Thẻ KPI Tổng / Thành công / Thất bại kèm dropdown "24 giờ qua / 7 ngày / 30 ngày / Tất cả" (mặc định 7 ngày), component `AdminAIUsageStats` đặt trong `AdminOverviewTab` (`AdminKpiCards` không được dùng ở đâu nên không sửa).
 
 ### F4 – Backend quản lý đề
-- Migration: đổi `is_active` → `is_published`; thêm `source` (index) và gán dữ liệu cũ.
-- Truy vấn tạo phòng và `get_topics_summary` chỉ lấy đề đã publish. Luồng đọc của phòng đang có, battle, lịch sử không lọc theo cờ này.
-- `create_room`: đề AI lưu `source = room_ai`, `is_published = false`. Endpoint sinh đề admin lưu `source = admin_ai`.
+- Migration: đổi `is_active` → `is_published` (đặt `true` cho toàn bộ dữ liệu cũ, có index); thêm `source` (CHECK, index) và gán dữ liệu cũ theo `created_by_id` + role.
+- Truy vấn tạo phòng, danh sách đề công khai và `get_topics_summary` chỉ lấy đề đã publish. Luồng đọc của phòng đang có, battle, lịch sử dùng quan hệ `room.exam` nên không bị ảnh hưởng.
+- Mọi luồng tạo đề ghi `source` theo role người tạo và lưu bản nháp (trừ seed).
 - Endpoint:
-  - `GET /v1/admin/exams` (phân trang, `search`, `difficulty`, `topic`, `is_published`, `source`).
-  - `GET /v1/admin/exams/{id}`.
-  - `PATCH /v1/admin/exams/{id}` body `{"is_published": bool}`; 409 với đề `room_ai`.
-  - `DELETE /v1/admin/exams/{id}`; 409 kèm lý do khi không đủ điều kiện.
-  - `GET` danh sách chủ đề của đề đã publish.
+  - `GET /v1/admin/exams` (phân trang, `search`, `difficulty`, `topic`, `is_published`, `source` nhiều giá trị) kèm `room_count`.
+  - `GET /v1/admin/exams/{id}` (kèm bản dịch mẫu).
+  - `PATCH /v1/admin/exams/{id}` body `{"is_published": bool}`.
+  - `DELETE /v1/admin/exams/{id}`; 409 kèm lý do khi đề đang publish hoặc đã có phòng dùng.
+  - Danh sách chủ đề dùng lại `GET /exams/topics` (chỉ chủ đề của đề đã publish).
 
 ### F5 – Frontend quản lý đề
 - `AdminExamStudioTab`: tìm kiếm; lọc mức độ, chủ đề, publish, nguồn; bảng có phân trang; Publish/Unpublish; Xóa (khóa kèm tooltip khi không đủ điều kiện); form sinh đề AI (số câu, mức độ, chủ đề).
