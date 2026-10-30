@@ -102,9 +102,15 @@ class Settings(BaseSettings):
         if self.app_environment.upper() == "PRODUCTION":
             if self.debug_mode:
                 raise ValueError("debug_mode must be False in PRODUCTION environment.")
-            if self.postgres_password in ("engbattle@123", ""):
-                raise ValueError("Default or empty postgres_password is not allowed in PRODUCTION environment.")
-            if self.jwt_secret_key == "engbattle_jwt_secret_key_production_grade_secure_256bits!" or len(self.jwt_secret_key) < 32:
+            if self.postgres_password in ("engbattle@123", "replace_with_strong_production_password", ""):
+                raise ValueError("Default or placeholder postgres_password is not allowed in PRODUCTION environment.")
+            if (
+                self.jwt_secret_key in (
+                    "engbattle_jwt_secret_key_production_grade_secure_256bits!",
+                    "replace_with_a_secure_random_256bit_hex_or_string",
+                )
+                or len(self.jwt_secret_key) < 32
+            ):
                 raise ValueError("A secure jwt_secret_key of at least 32 characters is required in PRODUCTION environment.")
             for origin in self.cors_origins:
                 if "localhost" in origin.lower() or "127.0.0.1" in origin:

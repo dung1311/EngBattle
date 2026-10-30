@@ -35,25 +35,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("Could not sync AI settings on startup: %s", e)
 
-    try:
-        import arq
-        from arq.connections import RedisSettings
-        app.state.arq_pool = await arq.create_pool(
-            RedisSettings(host=settings.redis_host, port=settings.redis_port, database=settings.redis_db)
-        )
-    except ImportError:
-        app.state.arq_pool = None
-    except Exception as e:
-        logger.warning("Could not initialize ARQ pool on startup: %s", e)
-        app.state.arq_pool = None
-
     yield
-
-    if getattr(app.state, "arq_pool", None) is not None:
-        try:
-            await app.state.arq_pool.close()
-        except Exception as e:
-            logger.warning("Error closing ARQ pool on shutdown: %s", e)
 
     try:
         from app.core.redis import redis_client

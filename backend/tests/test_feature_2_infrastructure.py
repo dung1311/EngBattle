@@ -4,7 +4,6 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 from starlette.datastructures import Headers, Address
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
 from httpx import AsyncClient, ASGITransport
 
 from app.core.config import Settings
@@ -12,6 +11,11 @@ from app.core.limiter import get_real_client_ip
 from app.core.logging import JSONLogFormatter, RequestIDMiddleware, request_id_ctx_var, setup_logging
 from app.api.health import healthcheck
 from app.main import app
+
+# Register a temporary test route on app to verify 500 exception handling
+@app.get("/test-internal-error")
+async def trigger_internal_error():
+    raise RuntimeError("Simulated crash for 500 request_id test")
 
 def make_mock_request(headers: dict | None = None, client_host: str | None = None) -> Request:
     """
@@ -84,6 +88,17 @@ class TestProductionSettingsValidation(unittest.TestCase):
             )
         self.assertIn("postgres_password", str(ctx.exception))
 
+    def test_production_rejects_placeholder_postgres_password(self):
+        with self.assertRaises(ValueError) as ctx:
+            Settings(
+                app_environment="PRODUCTION",
+                debug_mode=False,
+                postgres_password="replace_with_strong_production_password",
+                jwt_secret_key="a" * 32,
+                cors_origins=["https://engbattle.site"]
+            )
+        self.assertIn("postgres_password", str(ctx.exception))
+
     def test_production_rejects_default_jwt_secret_key(self):
         with self.assertRaises(ValueError) as ctx:
             Settings(
@@ -91,6 +106,17 @@ class TestProductionSettingsValidation(unittest.TestCase):
                 debug_mode=False,
                 postgres_password="StrongProdPassword!123",
                 jwt_secret_key="engbattle_jwt_secret_key_production_grade_secure_256bits!",
+                cors_origins=["https://engbattle.site"]
+            )
+        self.assertIn("jwt_secret_key", str(ctx.exception))
+
+    def test_production_rejects_placeholder_jwt_secret_key(self):
+        with self.assertRaises(ValueError) as ctx:
+            Settings(
+                app_environment="PRODUCTION",
+                debug_mode=False,
+                postgres_password="StrongProdPassword!123",
+                jwt_secret_key="replace_with_a_secure_random_256bit_hex_or_string",
                 cors_origins=["https://engbattle.site"]
             )
         self.assertIn("jwt_secret_key", str(ctx.exception))
@@ -202,6 +228,12 @@ class TestLoggingAndMiddleware(unittest.IsolatedAsyncioTestCase):
         finally:
             request_id_ctx_var.reset(token)
 
+    def test_httpx_and_httpcore_log_suppression(self):
+        setup_logging(debug_mode=False)
+        self.assertGreaterEqual(logging.getLogger("httpx").level, logging.WARNING)
+        self.assertGreaterEqual(logging.getLogger("httpcore").level, logging.WARNING)
+        self.assertTrue(logging.getLogger("uvicorn.access").propagate)
+
     async def test_request_id_middleware_assigns_and_propagates(self):
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -212,6 +244,54 @@ class TestLoggingAndMiddleware(unittest.IsolatedAsyncioTestCase):
             auto_id = resp_auto.headers.get("X-Request-ID")
             self.assertTrue(bool(auto_id))
             self.assertNotEqual(auto_id, "custom-trace-999")
+
+    async def test_request_id_sanitization_for_invalid_input(self):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # Contains invalid characters (spaces, special signs)
+            resp = await client.get("/health", headers={"X-Request-ID": "bad id with spaces !@#$"})
+            sanitized_id = resp.headers.get("X-Request-ID")
+            self.assertNotEqual(sanitized_id, "bad id with spaces !@#$")
+            self.assertTrue(len(sanitized_id) > 10)
+
+            # Exceeds max length of 64 characters
+            too_long_id = "a" * 100
+            resp_long = await client.get("/health", headers={"X-Request-ID": too_long_id})
+            sanitized_long = resp_long.headers.get("X-Request-ID")
+            self.assertNotEqual(sanitized_long, too_long_id)
+            self.assertTrue(len(sanitized_long) <= 64)
+
+    async def test_500_error_retains_request_id_in_log_and_header(self):
+        transport = ASGITransport(app=app)
+        captured_logs = []
+
+        class TestLogHandler(logging.Handler):
+            def emit(self, record):
+                captured_logs.append(record)
+
+        handler = TestLogHandler()
+        logger_target = logging.getLogger("engbattle")
+        logger_target.addHandler(handler)
+
+        try:
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                resp = await client.get(
+                    "/test-internal-error",
+                    headers={"X-Request-ID": "crash-trace-12345"}
+                )
+                self.assertEqual(resp.status_code, 500)
+                self.assertEqual(resp.headers.get("X-Request-ID"), "crash-trace-12345")
+
+                # Verify captured log has the request_id context
+                error_records = [r for r in captured_logs if "Unhandled exception" in r.getMessage()]
+                self.assertTrue(len(error_records) >= 1)
+                formatter = JSONLogFormatter()
+                for rec in error_records:
+                    formatted_json = formatter.format(rec)
+                    data = json.loads(formatted_json)
+                    self.assertEqual(data["request_id"], "crash-trace-12345")
+        finally:
+            logger_target.removeHandler(handler)
 
 if __name__ == "__main__":
     unittest.main()
