@@ -6,8 +6,10 @@ from sqlalchemy import select, func, and_
 
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 
 import logging
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.core.security import async_hash_password, async_verify_password
@@ -192,13 +194,13 @@ class RoomService:
 
                 # Deduct quota ONLY after generation & save succeeds
                 await deduct_user_ai_exam_quota(user.id)
-            except HTTPException:
+            except (HTTPException, RedisError):
                 raise
-            except Exception as e:
-                logger.error("AI exam generation failed during room creation: %s", e)
+            except Exception:
+                logger.exception("AI exam generation failed during room creation.")
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Sinh đề bằng AI thất bại: {str(e)}",
+                    detail=AI_GENERATION_FAILED_MESSAGE,
                 )
         elif payload.exam_id:
             exam = await ExamService.get_exam_by_id(db, payload.exam_id)
@@ -244,12 +246,9 @@ class RoomService:
         await db.commit()
 
         # Set initial Redis heartbeat
-        try:
-            redis = await get_redis()
-            await redis.setex(f"room:heartbeat:{room_code}:{user.id}", 30, "alive")
-            await redis.setex(f"room:host:{room_code}", 45, str(user.id))
-        except Exception:
-            pass
+        redis = await get_redis()
+        await redis.setex(f"room:heartbeat:{room_code}:{user.id}", 30, "alive")
+        await redis.setex(f"room:host:{room_code}", 45, str(user.id))
 
         return await RoomService.get_room_by_code(db, room_code)
 
@@ -409,11 +408,8 @@ class RoomService:
                 await db.commit()
 
                 # Set Redis presence
-                try:
-                    redis = await get_redis()
-                    await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
-                except Exception:
-                    pass
+                redis = await get_redis()
+                await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
             return await RoomService.get_room_by_code(db, code)
 
         # New participant: verify daily match quota
@@ -437,11 +433,8 @@ class RoomService:
         await db.commit()
 
         # Set Redis presence
-        try:
-            redis = await get_redis()
-            await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
-        except Exception:
-            pass
+        redis = await get_redis()
+        await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
 
         return await RoomService.get_room_by_code(db, code)
 
@@ -592,12 +585,9 @@ class RoomService:
                 await db.commit()
 
             # Clean Redis keys
-            try:
-                redis = await get_redis()
-                await redis.delete(f"room:host:{code}")
-                await redis.delete(f"room:heartbeat:{code}:{user.id}")
-            except Exception:
-                pass
+            redis = await get_redis()
+            await redis.delete(f"room:host:{code}")
+            await redis.delete(f"room:heartbeat:{code}:{user.id}")
 
             return {
                 "success": True,
@@ -640,11 +630,8 @@ class RoomService:
                     room.status = "cancelled"
             await db.commit()
 
-        try:
-            redis = await get_redis()
-            await redis.delete(f"room:heartbeat:{code}:{user.id}")
-        except Exception:
-            pass
+        redis = await get_redis()
+        await redis.delete(f"room:heartbeat:{code}:{user.id}")
 
         return {
             "success": True,
@@ -695,11 +682,8 @@ class RoomService:
         await db.commit()
 
         # Delete Redis heartbeat for kicked user
-        try:
-            redis = await get_redis()
-            await redis.delete(f"room:heartbeat:{code}:{target_user_id}")
-        except Exception:
-            pass
+        redis = await get_redis()
+        await redis.delete(f"room:heartbeat:{code}:{target_user_id}")
 
         return room
 
@@ -766,15 +750,11 @@ class RoomService:
         db: AsyncSession,
         user: User,
         room_code: str,
-    ) -> bool:
+    ) -> None:
         """Records active presence in Redis."""
         code = room_code.strip().upper()
-        try:
-            redis = await get_redis()
-            await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
-            return True
-        except Exception:
-            return False
+        redis = await get_redis()
+        await redis.setex(f"room:heartbeat:{code}:{user.id}", 30, "alive")
 
     @staticmethod
     def build_room_detail_response(room: Room) -> RoomDetailResponse:

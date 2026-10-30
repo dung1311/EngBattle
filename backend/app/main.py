@@ -30,13 +30,10 @@ async def lifespan(app: FastAPI):
     """
     await init_arq_pool()
 
-    try:
-        from app.core.database import AsyncSessionLocal
-        from app.ai.services import AISettingsService
-        async with AsyncSessionLocal() as db:
-            await AISettingsService.sync_key_pool_from_db(db)
-    except Exception as e:
-        logger.warning("Could not sync AI settings on startup: %s", e)
+    from app.core.database import AsyncSessionLocal
+    from app.ai.services import AISettingsService
+    async with AsyncSessionLocal() as db:
+        await AISettingsService.sync_key_pool_from_db(db)
 
     yield
 

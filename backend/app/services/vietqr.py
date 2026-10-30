@@ -146,8 +146,14 @@ class VietQRService:
                         )
                 else:
                     logger.warning("VietQR API HTTP %d: %s", resp.status_code, resp.text[:200])
-            except Exception as e:
+            except (httpx.HTTPError, ValueError) as e:
                 logger.error("Error connecting to VietQR API: %s", e)
+
+            if not qr_data_url:
+                logger.warning(
+                    "VietQR API v2 failed for order %s; falling back to VietQR Quicklink image.",
+                    order_code,
+                )
 
         # Generate Quicklink data URL if API v2 response is unavailable
         if not qr_data_url:
@@ -166,8 +172,13 @@ class VietQRService:
                     b64_content = base64.b64encode(img_resp.content).decode("ascii")
                     qr_data_url = f"data:{content_type};base64,{b64_content}"
                 else:
+                    logger.warning(
+                        "Quicklink image HTTP %d for order %s, using direct URL.",
+                        img_resp.status_code,
+                        order_code,
+                    )
                     qr_data_url = quicklink_url
-            except Exception as e:
+            except httpx.HTTPError as e:
                 logger.warning("Could not fetch Quicklink image, using direct URL: %s", e)
                 qr_data_url = quicklink_url
 

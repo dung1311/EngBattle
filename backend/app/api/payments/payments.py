@@ -22,6 +22,8 @@ from app.schemas.payment import (
 
 logger = logging.getLogger("engbattle.api.payments")
 
+ORDER_CODE_MAX_ATTEMPTS = 5
+
 payment_router = APIRouter(prefix="/v1/payments", tags=["Payments"])
 
 PLANS_DEFINITION: dict[str, dict[str, Any]] = {
@@ -104,18 +106,17 @@ async def create_payment_order(
             detail=f"Gói dịch vụ '{payload.plan_id}' không tồn tại. Vui lòng chọn gói hợp lệ.",
         )
 
-    # Generate a unique order code with 'EB' prefix (e.g. EB4F89A1)
+    # Generate a unique order code with 'EB' prefix and 8 random hex characters (e.g. EB4F89A1C2)
     order_code = ""
-    for _ in range(5):
-        candidate_code = f"EB{secrets.token_hex(3).upper()}"
-        stmt = select(PaymentOrder).where(PaymentOrder.order_code == candidate_code)
-        res = await db.execute(stmt)
-        if not res.scalar_one_or_none():
+    for _ in range(ORDER_CODE_MAX_ATTEMPTS):
+        candidate_code = f"EB{secrets.token_hex(4).upper()}"
+        stmt = select(PaymentOrder.id).where(PaymentOrder.order_code == candidate_code)
+        if (await db.execute(stmt)).scalar_one_or_none() is None:
             order_code = candidate_code
             break
 
     if not order_code:
-        order_code = f"EB{int(datetime.now().timestamp()) % 1000000}"
+        raise RuntimeError(f"Could not generate a unique order code after {ORDER_CODE_MAX_ATTEMPTS} attempts.")
 
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=15)

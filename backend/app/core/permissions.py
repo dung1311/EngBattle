@@ -1,5 +1,4 @@
 import uuid
-import logging
 from typing import Callable
 from fastapi import Depends, HTTPException, status
 
@@ -12,9 +11,6 @@ from app.utils.date import (
     get_vietnam_today_str,
     get_seconds_until_midnight_vn,
 )
-
-logger = logging.getLogger(__name__)
-
 
 def require_tier(required_tier: str = "pro") -> Callable:
     """
@@ -109,19 +105,14 @@ async def check_user_match_quota(user: User) -> None:
     if user.is_pro:
         return
 
-    try:
-        val = await redis_client.get(get_match_quota_key(user.id))
-        used_count = int(val) if val else 0
+    val = await redis_client.get(get_match_quota_key(user.id))
+    used_count = int(val) if val else 0
 
-        if used_count >= FREE_MATCH_DAILY_LIMIT:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Bạn đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
-            )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error checking user match quota in Redis: {e}")
+    if used_count >= FREE_MATCH_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã sử dụng hết {FREE_MATCH_DAILY_LIMIT} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
+        )
 
 def get_match_quota_key(user_id: str | uuid.UUID) -> str:
     """
@@ -257,21 +248,16 @@ async def check_user_ai_exam_quota(user: User) -> None:
             detail="Chức năng tự tạo đề thi bằng AI chỉ dành cho tài khoản PRO. Vui lòng nâng cấp để trải nghiệm.",
         )
 
-    try:
-        today_str = get_vietnam_today_str()
-        redis_key = f"quota:ai_exam_gen:{user.id}:{today_str}"
-        val = await redis_client.get(redis_key)
-        used_count = int(val) if val else 0
+    today_str = get_vietnam_today_str()
+    redis_key = f"quota:ai_exam_gen:{user.id}:{today_str}"
+    val = await redis_client.get(redis_key)
+    used_count = int(val) if val else 0
 
-        if used_count >= AI_EXAM_GEN_PRO_DAILY_LIMIT:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Bạn đã sử dụng hết hạn mức {AI_EXAM_GEN_PRO_DAILY_LIMIT} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
-            )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error checking user AI exam quota in Redis: {e}")
+    if used_count >= AI_EXAM_GEN_PRO_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã sử dụng hết hạn mức {AI_EXAM_GEN_PRO_DAILY_LIMIT} lượt tạo đề bằng AI hôm nay. Vui lòng quay lại vào ngày mai.",
+        )
 
 
 async def deduct_user_ai_exam_quota(user_id: str | uuid.UUID) -> int:
@@ -280,17 +266,13 @@ async def deduct_user_ai_exam_quota(user_id: str | uuid.UUID) -> int:
     Only called when generation has succeeded.
     Sets expiration to midnight Vietnam time (UTC+7) on the first usage.
     """
-    try:
-        today_str = get_vietnam_today_str()
-        redis_key = f"quota:ai_exam_gen:{user_id}:{today_str}"
+    today_str = get_vietnam_today_str()
+    redis_key = f"quota:ai_exam_gen:{user_id}:{today_str}"
 
-        used_count = await redis_client.incr(redis_key)
-        if used_count == 1:
-            seconds_left = get_seconds_until_midnight_vn()
-            await redis_client.expire(redis_key, seconds_left)
+    used_count = await redis_client.incr(redis_key)
+    if used_count == 1:
+        seconds_left = get_seconds_until_midnight_vn()
+        await redis_client.expire(redis_key, seconds_left)
 
-        return used_count
-    except Exception as e:
-        logger.error(f"Error deducting user AI exam quota in Redis: {e}")
-        return 0
+    return used_count
 

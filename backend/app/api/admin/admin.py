@@ -6,9 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import selectinload
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.queue import enqueue_evaluation
 from app.core.permissions import require_admin
@@ -198,11 +200,13 @@ async def generate_exam_with_ai(
             "exam_id": exam_id,
             "data": generated.model_dump(),
         }
-    except Exception as e:
-        logger.error("AI Exam generation failed: %s", e)
+    except (HTTPException, RedisError):
+        raise
+    except Exception:
+        logger.exception("AI exam generation failed for admin request.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Sinh đề bằng AI thất bại: {str(e)}",
+            detail=AI_GENERATION_FAILED_MESSAGE,
         )
 
 

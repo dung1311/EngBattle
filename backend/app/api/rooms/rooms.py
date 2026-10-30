@@ -155,6 +155,6 @@ async def room_heartbeat(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, bool]:
     """Heartbeat ping to refresh presence and prevent ghost rooms."""
-    alive = await RoomService.record_heartbeat(db, current_user, room_code)
-    return {"alive": alive}
+    await RoomService.record_heartbeat(db, current_user, room_code)
+    return {"alive": True}
 

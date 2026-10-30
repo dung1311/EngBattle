@@ -1,8 +1,12 @@
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from fastapi import HTTPException, status
+import logging
 import redis.asyncio as aioredis
+from redis.exceptions import LockError
 from app.core.config import settings
+
+logger = logging.getLogger("engbattle.redis")
 
 redis_client = aioredis.from_url(
     settings.redis_url,
@@ -40,8 +44,8 @@ async def acquire_redis_lock(
     finally:
         try:
             await lock.release()
-        except Exception:
-            pass
+        except LockError as release_err:
+            logger.warning("Redis lock %s expired before release: %s", lock_name, release_err)
 
 
 # -------------------------------------------------------------

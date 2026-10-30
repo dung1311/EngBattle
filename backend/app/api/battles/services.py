@@ -8,6 +8,7 @@ from sqlalchemy import select, func, exists, not_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import selectinload, aliased
 from fastapi import HTTPException, status
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.queue import enqueue_evaluation
@@ -339,17 +340,11 @@ class BattleService:
         room_id = room_or_id.id if isinstance(room_or_id, Room) else room_or_id
 
         # Acquire distributed lock to ensure single evaluation execution per room
-        lock_acquired = False
-        redis = None
         lock_key = get_evaluation_lock_key(room_id)
-        try:
-            redis = await get_redis()
-            lock_acquired = bool(
-                await redis.set(lock_key, "1", nx=True, ex=settings.evaluation_lock_ttl_seconds)
-            )
-        except Exception as lock_err:
-            logger.warning("Could not acquire Redis lock for room %s: %s", room_id, lock_err)
-            lock_acquired = True
+        redis = await get_redis()
+        lock_acquired = bool(
+            await redis.set(lock_key, "1", nx=True, ex=settings.evaluation_lock_ttl_seconds)
+        )
 
         if not lock_acquired:
             logger.info("Evaluation for room %s is already running in another process.", room_id)
@@ -463,15 +458,20 @@ class BattleService:
                 await db.execute(stmt_fail)
                 await db.commit()
             except Exception:
+                logger.exception("Could not persist evaluation failure for room %s.", room_id)
                 await db.rollback()
             raise e
 
         finally:
-            if redis and lock_acquired:
-                try:
-                    await redis.delete(lock_key)
-                except Exception:
-                    pass
+            try:
+                await redis.delete(lock_key)
+            except RedisError as release_err:
+                logger.warning(
+                    "Could not release evaluation lock for room %s; it expires after %ds: %s",
+                    room_id,
+                    settings.evaluation_lock_ttl_seconds,
+                    release_err,
+                )
 
     @staticmethod
     async def get_results(

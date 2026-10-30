@@ -1,11 +1,17 @@
+import logging
 from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+from redis.exceptions import RedisError
 from slowapi.errors import RateLimitExceeded
 
+logger = logging.getLogger("engbattle.exceptions")
+
 INTERNAL_SERVER_ERROR_MESSAGE = "Hệ thống đang bận hoặc gặp sự cố gián đoạn. Vui lòng thử lại sau giây lát."
+SERVICE_UNAVAILABLE_MESSAGE = "Hệ thống tạm thời gián đoạn. Vui lòng thử lại sau giây lát."
+AI_GENERATION_FAILED_MESSAGE = "Sinh đề bằng AI thất bại. Vui lòng thử lại sau."
 RATE_LIMIT_EXCEEDED_MESSAGE = "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại."
 
 # Dictionary mapping technical field names to friendly Vietnamese labels
@@ -133,6 +139,7 @@ def setup_exception_handlers(app: FastAPI) -> None:
     - RequestValidationError (422 - FastAPI input validation)
     - ValidationError (422 - Pydantic internal model validation)
     - RateLimitExceeded (429 - SlowAPI rate limiting)
+    - RedisError (503 - Redis unavailable)
     """
 
     # 1. Custom 422 Handler for RequestValidationError (FastAPI inputs)
@@ -154,5 +161,18 @@ def setup_exception_handlers(app: FastAPI) -> None:
                 "success": False,
                 "message": RATE_LIMIT_EXCEEDED_MESSAGE,
                 "detail": RATE_LIMIT_EXCEEDED_MESSAGE,
+            },
+        )
+
+    # 4. Custom 503 Handler for Redis failures
+    @app.exception_handler(RedisError)
+    async def redis_error_handler(request: Request, exc: RedisError) -> JSONResponse:
+        logger.exception("Redis failure on %s %s: %s", request.method, request.url.path, exc)
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "success": False,
+                "message": SERVICE_UNAVAILABLE_MESSAGE,
+                "detail": SERVICE_UNAVAILABLE_MESSAGE,
             },
         )

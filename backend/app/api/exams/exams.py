@@ -1,8 +1,11 @@
+import logging
 import uuid
 from fastapi import APIRouter, Depends, Query, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from redis.exceptions import RedisError
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.deps import get_current_user
 from app.core.permissions import check_user_ai_exam_quota, deduct_user_ai_exam_quota
@@ -17,6 +20,8 @@ from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
 from app.ai.services.exam_generator import AIExamGeneratorService
 from .services import ExamService
+
+logger = logging.getLogger("engbattle.exams")
 
 exam_router = APIRouter(prefix="/exams", tags=["Exams & Materials"])
 
@@ -131,12 +136,13 @@ async def generate_exam_user(
 
         # Deduct quota ONLY after generation & save succeeds
         await deduct_user_ai_exam_quota(current_user.id)
-    except HTTPException:
+    except (HTTPException, RedisError):
         raise
-    except Exception as e:
+    except Exception:
+        logger.exception("AI exam generation failed for user %s.", current_user.id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Sinh đề bằng AI thất bại: {str(e)}",
+            detail=AI_GENERATION_FAILED_MESSAGE,
         )
 
     # Load with sentences for response serialization
