@@ -37,6 +37,7 @@ async def seed_admin(email: str, password: str, display_name: str | None = None)
                 existing_user.role = "admin"
                 existing_user.tier = "pro"
                 existing_user.is_active = True
+                existing_user.is_verified = True
                 existing_user.hashed_password = hashed
                 if not existing_user.display_name:
                     existing_user.display_name = derived_display_name
@@ -53,6 +54,7 @@ async def seed_admin(email: str, password: str, display_name: str | None = None)
                     role="admin",
                     tier="pro",
                     is_active=True,
+                    is_verified=True,
                 )
                 db.add(new_user)
                 await db.commit()

@@ -10,7 +10,7 @@ from fastapi import HTTPException, status
 
 import logging
 from app.core.redis import get_redis
-from app.core.security import hash_password, verify_password
+from app.core.security import async_hash_password, async_verify_password
 from app.core.permissions import (
     check_user_match_quota,
     deduct_user_match_quota,
@@ -226,7 +226,8 @@ class RoomService:
 
         # 4. Generate Code & Password Hash
         room_code = await RoomService.generate_unique_room_code(db)
-        pwd_hash = hash_password(payload.password) if payload.password else None
+        clean_password = payload.password.strip() if payload.password else None
+        pwd_hash = await async_hash_password(clean_password) if clean_password else None
 
         # 5. Create Room instance
         room = Room(
@@ -380,7 +381,9 @@ class RoomService:
 
         # Check password if required
         if room.has_password:
-            if not payload.password or not verify_password(payload.password, room.password_hash):
+            clean_join_password = payload.password.strip() if payload.password else ""
+            is_valid_pwd = await async_verify_password(clean_join_password, room.password_hash)
+            if not clean_join_password or not is_valid_pwd:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Mật khẩu phòng không chính xác.",
@@ -735,7 +738,7 @@ class RoomService:
                         detail="Vui lòng nhập mật khẩu cho phòng riêng tư.",
                     )
                 room.has_password = True
-                room.password_hash = hash_password(payload.password.strip())
+                room.password_hash = await async_hash_password(payload.password.strip())
             else:
                 room.has_password = False
                 room.password_hash = None

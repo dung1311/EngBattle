@@ -363,6 +363,7 @@ async def list_users(
             tier=u.tier,
             is_pro=u.is_pro,
             is_active=u.is_active,
+            is_verified=u.is_verified,
             created_at=u.created_at.isoformat() if u.created_at else None,
         )
         for u in users
@@ -405,6 +406,7 @@ async def get_user_detail(
         tier=u.tier,
         is_pro=u.is_pro,
         is_active=u.is_active,
+        is_verified=u.is_verified,
         gender=u.gender,
         birth_date=u.birth_date.isoformat() if u.birth_date else None,
         tier_expires_at=u.tier_expires_at.isoformat() if u.tier_expires_at else None,

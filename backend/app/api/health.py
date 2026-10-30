@@ -1,9 +1,12 @@
-from fastapi.routing import APIRouter
+import logging
+from fastapi import APIRouter, Response, status
 from sqlalchemy import text
 from pydantic import BaseModel
 
 from app.core.database import engine
 from app.core.redis import redis_client
+
+logger = logging.getLogger(__name__)
 
 class ServiceHealth(BaseModel):
     postgres: str
@@ -16,31 +19,37 @@ class HealthResponse(BaseModel):
 health_router = APIRouter()
 
 @health_router.get("/health", tags=["System"], response_model=HealthResponse)
-async def healthcheck() -> dict:
-    """Check API Health"""
+async def healthcheck(response: Response) -> dict:
+    """
+    Performs health checks on database and cache connections.
+    """
     health_status = {
         "status": "healthy",
         "services": {
-            "postgres": "healthy",
-            "redis": "healthy"
+            "postgres": "connected",
+            "redis": "connected",
         }
     }
 
-    # Check Postgres
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
-        health_status["services"]["postgres"] = "connected"
     except Exception as e:
-        health_status["status"] = "degraded"
-        health_status["services"]["postgres"] = f"error: {e}"
+        logger.error("Health check failed for PostgreSQL: %s", str(e), exc_info=True)
+        health_status["services"]["postgres"] = "unhealthy"
+        health_status["status"] = "unhealthy"
 
-    # Check Redis
     try:
         ping_result = await redis_client.ping()
-        health_status["services"]["redis"] = "connected" if ping_result else "unreachable"
+        if not ping_result:
+            health_status["services"]["redis"] = "unhealthy"
+            health_status["status"] = "unhealthy"
     except Exception as e:
-        health_status["status"] = "degraded"
-        health_status["services"]["redis"] = f"error: {e}"
+        logger.error("Health check failed for Redis: %s", str(e), exc_info=True)
+        health_status["services"]["redis"] = "unhealthy"
+        health_status["status"] = "unhealthy"
+
+    if health_status["status"] != "healthy":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     return health_status

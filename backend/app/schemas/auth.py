@@ -12,6 +12,8 @@ class UserRegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Mật khẩu không được vượt quá 72 bytes.")
         if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
             raise ValueError("Mật khẩu phải chứa ít nhất một chữ cái và một chữ số.")
         return v
@@ -26,6 +28,13 @@ class ResendOtpRequest(BaseModel):
 class UserLoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=100)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_byte_length(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Mật khẩu không được vượt quá 72 bytes.")
+        return v
 
 class GoogleAuthRequest(BaseModel):
     id_token: str
@@ -51,6 +60,7 @@ class UserResponse(BaseModel):
     is_pro: bool = False
     tier_expires_at: datetime.datetime | None = None
     is_active: bool
+    is_verified: bool
     created_at: datetime.datetime
 
     @field_serializer("birth_date")
@@ -87,6 +97,8 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password_strength(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Mật khẩu không được vượt quá 72 bytes.")
         if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
             raise ValueError("Mật khẩu phải chứa ít nhất một chữ cái và một chữ số.")
         return v

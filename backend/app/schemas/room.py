@@ -1,7 +1,17 @@
 import uuid
 import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas.exam import ExamSummary
+
+def _validate_room_password_bytes(v: str | None) -> str | None:
+    if v is not None:
+        v = v.strip()
+        if not v:
+            return None
+        if len(v.encode('utf-8')) > 72:
+            raise ValueError("Mật khẩu phòng không được vượt quá 72 bytes.")
+        return v
+    return None
 
 class CreateRoomRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100, description="Tên phòng đấu")
@@ -14,9 +24,19 @@ class CreateRoomRequest(BaseModel):
     match_duration_minutes: int = Field(default=15, ge=5, le=60, description="Thời gian làm bài thi đấu cả trận (phút, 5-60)")
     is_ai_generated: bool = Field(default=False, description="Tự tạo đề thi bằng AI theo chủ đề")
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_length(cls, v: str | None) -> str | None:
+        return _validate_room_password_bytes(v)
+
 class JoinRoomRequest(BaseModel):
     room_code: str = Field(min_length=6, max_length=6, description="Mã phòng 6 ký tự")
     password: str | None = Field(default=None, description="Mật khẩu nếu phòng yêu cầu")
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_length(cls, v: str | None) -> str | None:
+        return _validate_room_password_bytes(v)
 
 class ReadyRoomRequest(BaseModel):
     is_ready: bool = Field(description="Trạng thái sẵn sàng")
@@ -29,10 +49,20 @@ class UpdateRoomPrivacyRequest(BaseModel):
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu mới nếu has_password=True")
     match_duration_minutes: int | None = Field(default=None, ge=5, le=60, description="Thời gian thi đấu mới (5-60 phút)")
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_length(cls, v: str | None) -> str | None:
+        return _validate_room_password_bytes(v)
+
 class UpdateRoomSettingsRequest(BaseModel):
     has_password: bool | None = Field(default=None, description="Bật/tắt yêu cầu mật khẩu")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu mới nếu has_password=True")
     match_duration_minutes: int | None = Field(default=None, ge=5, le=60, description="Thời gian thi đấu mới (5-60 phút)")
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_length(cls, v: str | None) -> str | None:
+        return _validate_room_password_bytes(v)
 
 
 class ParticipantInfo(BaseModel):

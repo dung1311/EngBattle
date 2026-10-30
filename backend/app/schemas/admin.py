@@ -37,6 +37,7 @@ class AdminUserItem(BaseModel):
     tier: str
     is_pro: bool
     is_active: bool
+    is_verified: bool
     created_at: Optional[str] = None
 
 
@@ -58,6 +59,7 @@ class AdminUserDetailResponse(BaseModel):
     tier: str
     is_pro: bool
     is_active: bool
+    is_verified: bool
     gender: Optional[str] = None
     birth_date: Optional[str] = None
     tier_expires_at: Optional[str] = None

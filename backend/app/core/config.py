@@ -1,6 +1,6 @@
 from urllib.parse import quote_plus
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import computed_field
+from pydantic import computed_field, model_validator
 
 class Settings(BaseSettings):
     app_name: str = "EngBattle"
@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     # OTP
     otp_expired_minutes: int = 5
     otp_resend_cooldown_seconds: int = 60
+    otp_max_failed_attempts: int = 5
 
     # SMTP Email Settings
     smtp_host: str = "smtp.gmail.com"
@@ -81,6 +82,34 @@ class Settings(BaseSettings):
     vietqr_account_no: str = ""
     vietqr_account_name: str = ""
     vietqr_template: str = "compact2"
+
+    # Rate Limits
+    rate_limit_create_order: str = "10/minute"
+    rate_limit_ai_generate_room: str = "5/minute"
+
+    # Battle & Evaluation Timing
+    battle_grace_period_seconds: int = 5
+    evaluation_max_attempts: int = 3
+    evaluation_job_timeout_seconds: int = 180
+    evaluation_lock_ttl_seconds: int = 200
+    stale_room_cron_interval_seconds: int = 180
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        """
+        Validates security credentials and environment flags when running in production.
+        """
+        if self.app_environment.upper() == "PRODUCTION":
+            if self.debug_mode:
+                raise ValueError("debug_mode must be False in PRODUCTION environment.")
+            if self.postgres_password in ("engbattle@123", ""):
+                raise ValueError("Default or empty postgres_password is not allowed in PRODUCTION environment.")
+            if self.jwt_secret_key == "engbattle_jwt_secret_key_production_grade_secure_256bits!" or len(self.jwt_secret_key) < 32:
+                raise ValueError("A secure jwt_secret_key of at least 32 characters is required in PRODUCTION environment.")
+            for origin in self.cors_origins:
+                if "localhost" in origin.lower() or "127.0.0.1" in origin:
+                    raise ValueError(f"Insecure CORS origin '{origin}' is not permitted in PRODUCTION environment.")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

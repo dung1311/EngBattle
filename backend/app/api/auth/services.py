@@ -1,6 +1,7 @@
 import secrets
 import uuid
 from fastapi import BackgroundTasks, Depends, HTTPException, status
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,8 +13,10 @@ from app.core.redis import (
     acquire_redis_lock,
     delete_otp,
     get_otp,
+    increment_otp_attempts,
     is_otp_cooldown_active,
     is_refresh_token_valid,
+    reset_otp_attempts,
     revoke_all_user_refresh_tokens,
     revoke_refresh_token,
     set_otp,
@@ -21,12 +24,12 @@ from app.core.redis import (
     store_refresh_token,
 )
 from app.core.security import (
+    async_hash_password,
+    async_verify_password,
     create_access_token,
     create_password_reset_token,
     create_refresh_token,
     decode_token,
-    hash_password,
-    verify_password,
 )
 from app.models.user import User
 from app.schemas.auth import (
@@ -65,7 +68,12 @@ class AuthService:
             existing_user = result.scalar_one_or_none()
 
             if existing_user:
-                if existing_user.is_active:
+                if not existing_user.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+                    )
+                if existing_user.is_verified:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Tài khoản email đã được đăng ký. Vui lòng đăng nhập để sử dụng.",
@@ -73,17 +81,19 @@ class AuthService:
                 # Update credentials for unverified user
                 if not existing_user.display_name:
                     existing_user.display_name = default_display_name
-                existing_user.hashed_password = hash_password(payload.password)
+                existing_user.hashed_password = await async_hash_password(payload.password)
                 if not existing_user.avatar_url:
                     existing_user.avatar_url = get_random_default_avatar()
                 await self.db.commit()
             else:
+                hashed = await async_hash_password(payload.password)
                 new_user = User(
                     display_name=default_display_name,
                     email=clean_email,
                     avatar_url=get_random_default_avatar(),
-                    hashed_password=hash_password(payload.password),
-                    is_active=False,
+                    hashed_password=hashed,
+                    is_active=True,
+                    is_verified=False,
                 )
                 try:
                     self.db.add(new_user)
@@ -101,11 +111,14 @@ class AuthService:
                 clean_email,
                 otp,
                 expire_seconds=settings.otp_expired_minutes * 60,
+                purpose="register",
             )
             await set_otp_cooldown(
                 clean_email,
                 cooldown_seconds=settings.otp_resend_cooldown_seconds,
+                purpose="register",
             )
+            await reset_otp_attempts(clean_email, purpose="register")
 
             # Schedule OTP email delivery
             background_tasks.add_task(send_otp_email, clean_email, otp)
@@ -118,11 +131,32 @@ class AuthService:
         """Verify OTP, activate user account, and issue token pair."""
         clean_email = payload.email.lower().strip()
 
-        saved_otp = await get_otp(clean_email)
-        if not saved_otp or saved_otp != payload.otp:
+        # Increment attempt counter first (atomic INCR on Redis)
+        attempts = await increment_otp_attempts(
+            clean_email,
+            purpose="register",
+            expire_seconds=settings.otp_expired_minutes * 60,
+        )
+        if attempts > settings.otp_max_failed_attempts:
+            await delete_otp(clean_email, purpose="register")
+            await reset_otp_attempts(clean_email, purpose="register")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Mã OTP không chính xác hoặc đã hết hạn.",
+                detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+            )
+
+        saved_otp = await get_otp(clean_email, purpose="register")
+        if not saved_otp or str(saved_otp) != payload.otp.strip():
+            if attempts == settings.otp_max_failed_attempts:
+                await delete_otp(clean_email, purpose="register")
+                await reset_otp_attempts(clean_email, purpose="register")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Mã OTP không chính xác hoặc đã hết hạn. Bạn còn {settings.otp_max_failed_attempts - attempts} lần thử.",
             )
 
         stmt = select(User).where(User.email == clean_email)
@@ -135,13 +169,20 @@ class AuthService:
                 detail="Không tìm thấy tài khoản người dùng.",
             )
 
-        # Activate user account
-        user.is_active = True
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+            )
+
+        # Mark user as verified
+        user.is_verified = True
         await self.db.commit()
         await self.db.refresh(user)
 
-        # Delete consumed OTP
-        await delete_otp(clean_email)
+        # Delete consumed OTP and reset attempt counter
+        await delete_otp(clean_email, purpose="register")
+        await reset_otp_attempts(clean_email, purpose="register")
 
         # Issue Access Token + Refresh Token
         access_token = create_access_token(str(user.id))
@@ -163,7 +204,7 @@ class AuthService:
         """Resend OTP if within cooldown policy."""
         clean_email = payload.email.lower().strip()
 
-        if await is_otp_cooldown_active(clean_email):
+        if await is_otp_cooldown_active(clean_email, purpose="register"):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi gửi lại mã OTP.",
@@ -179,7 +220,13 @@ class AuthService:
                 detail="Không tìm thấy tài khoản email này.",
             )
 
-        if user.is_active:
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+            )
+
+        if user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Tài khoản này đã được kích hoạt. Bạn có thể đăng nhập ngay.",
@@ -190,11 +237,14 @@ class AuthService:
             clean_email,
             otp,
             expire_seconds=settings.otp_expired_minutes * 60,
+            purpose="register",
         )
         await set_otp_cooldown(
             clean_email,
             cooldown_seconds=settings.otp_resend_cooldown_seconds,
+            purpose="register",
         )
+        await reset_otp_attempts(clean_email, purpose="register")
         background_tasks.add_task(send_otp_email, clean_email, otp)
 
         return MessageResponse(
@@ -209,7 +259,8 @@ class AuthService:
         result = await self.db.execute(stmt)
         user = result.scalar_one_or_none()
 
-        if not user or not user.hashed_password or not verify_password(payload.password, user.hashed_password):
+        password_valid = await async_verify_password(payload.password, user.hashed_password) if user else False
+        if not user or not user.hashed_password or not password_valid:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Email hoặc mật khẩu không đúng.",
@@ -217,6 +268,12 @@ class AuthService:
             )
 
         if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+            )
+
+        if not user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Tài khoản chưa được kích hoạt. Vui lòng xác thực email.",
@@ -283,6 +340,12 @@ class AuthService:
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
+        if not user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản chưa được kích hoạt. Vui lòng xác thực email.",
+            )
+
         # Issue new token pair
         new_access = create_access_token(str(user.id))
         new_refresh, new_jti, expire_seconds = create_refresh_token(str(user.id))
@@ -307,7 +370,8 @@ class AuthService:
             )
 
         try:
-            id_info = google_id_token.verify_oauth2_token(
+            id_info = await run_in_threadpool(
+                google_id_token.verify_oauth2_token,
                 id_token_str,
                 google_requests.Request(),
                 settings.google_client_id,
@@ -317,6 +381,12 @@ class AuthService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Mã xác thực Google không hợp lệ hoặc đã hết hạn.",
             ) from exc
+
+        if not id_info.get("email_verified"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email Google của bạn chưa được xác thực. Vui lòng xác thực email với Google trước.",
+            )
 
         google_id = id_info.get("sub")
         email = (id_info.get("email") or "").lower().strip()
@@ -339,13 +409,20 @@ class AuthService:
             result = await self.db.execute(stmt)
             user = result.scalar_one_or_none()
             if user:
+                if not user.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+                    )
                 user.google_id = google_id
                 if not user.display_name and full_name:
                     user.display_name = full_name
                 # Assign default random avatar
                 if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
                     user.avatar_url = get_random_default_avatar()
-                user.is_active = True
+                if not user.is_verified:
+                    user.is_verified = True
+                    user.hashed_password = None
                 await self.db.commit()
                 await self.db.refresh(user)
 
@@ -357,23 +434,23 @@ class AuthService:
                 google_id=google_id,
                 avatar_url=get_random_default_avatar(),
                 is_active=True,
+                is_verified=True,
                 hashed_password=None,
             )
             self.db.add(user)
             await self.db.commit()
             await self.db.refresh(user)
         else:
+            if not user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+                )
             # Assign default random avatar
             if not user.avatar_url or "googleusercontent.com" in user.avatar_url:
                 user.avatar_url = get_random_default_avatar()
                 await self.db.commit()
                 await self.db.refresh(user)
-
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản này đã bị khóa hoặc vô hiệu hóa.",
-            )
 
         access_token = create_access_token(str(user.id))
         refresh_token, jti, expire_seconds = create_refresh_token(str(user.id))
@@ -393,37 +470,32 @@ class AuthService:
     ) -> MessageResponse:
         """Issue password reset OTP to registered email."""
         clean_email = payload.email.lower().strip()
+        generic_response = MessageResponse(
+            message="Nếu email này tồn tại trong hệ thống và hợp lệ, mã xác thực đã được gửi đến hộp thư của bạn."
+        )
 
         async with acquire_redis_lock(f"lock:forgot_password:{clean_email}", timeout=10):
-            # Check if user exists
-            stmt = select(User).where(User.email == clean_email)
-            result = await self.db.execute(stmt)
-            user = result.scalar_one_or_none()
-
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Không tìm thấy tài khoản nào liên kết với email này.",
-                )
-
-            if not user.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Tài khoản chưa được kích hoạt. Vui lòng hoàn tất xác thực đăng ký trước.",
-                )
-
-            if not user.hashed_password and user.google_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Tài khoản này được đăng ký qua Google. Vui lòng sử dụng Đăng nhập bằng Google.",
-                )
-
-            # Check cooldown
+            # Enforce uniform cooldown for all requests regardless of user existence to prevent enumeration
             if await is_otp_cooldown_active(clean_email, purpose="forgot_password"):
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi yêu cầu mã OTP mới.",
                 )
+
+            await set_otp_cooldown(
+                clean_email,
+                cooldown_seconds=settings.otp_resend_cooldown_seconds,
+                purpose="forgot_password",
+            )
+
+            # Check if user exists
+            stmt = select(User).where(User.email == clean_email)
+            result = await self.db.execute(stmt)
+            user = result.scalar_one_or_none()
+
+            # Prevent user enumeration: return identical message if account is missing, inactive, unverified, or google-only
+            if not user or not user.is_active or not user.is_verified or not user.hashed_password:
+                return generic_response
 
             # Generate 6-digit OTP
             otp = f"{secrets.randbelow(900000) + 100000}"
@@ -433,18 +505,12 @@ class AuthService:
                 expire_seconds=settings.otp_expired_minutes * 60,
                 purpose="forgot_password",
             )
-            await set_otp_cooldown(
-                clean_email,
-                cooldown_seconds=settings.otp_resend_cooldown_seconds,
-                purpose="forgot_password",
-            )
+            await reset_otp_attempts(clean_email, purpose="forgot_password")
 
             # Send email via background task
             background_tasks.add_task(send_forgot_password_otp_email, clean_email, otp)
 
-            return MessageResponse(
-                message="Mã xác thực đặt lại mật khẩu đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư."
-            )
+            return generic_response
 
     async def verify_reset_otp(
         self,
@@ -454,26 +520,48 @@ class AuthService:
         clean_email = payload.email.lower().strip()
 
         async with acquire_redis_lock(f"lock:forgot_password:{clean_email}", timeout=10):
-            # Check user exists
-            stmt = select(User).where(User.email == clean_email)
-            result = await self.db.execute(stmt)
-            user = result.scalar_one_or_none()
-
-            if not user or not user.is_active:
+            # Increment attempt counter first (atomic INCR on Redis)
+            attempts = await increment_otp_attempts(
+                clean_email,
+                purpose="forgot_password",
+                expire_seconds=settings.otp_expired_minutes * 60,
+            )
+            if attempts > settings.otp_max_failed_attempts:
+                await delete_otp(clean_email, purpose="forgot_password")
+                await reset_otp_attempts(clean_email, purpose="forgot_password")
                 raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Không tìm thấy tài khoản hợp lệ liên kết với email này.",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
                 )
 
             stored_otp = await get_otp(clean_email, purpose="forgot_password")
             if not stored_otp or str(stored_otp) != payload.otp.strip():
+                if attempts == settings.otp_max_failed_attempts:
+                    await delete_otp(clean_email, purpose="forgot_password")
+                    await reset_otp_attempts(clean_email, purpose="forgot_password")
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+                    )
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Mã OTP không chính xác hoặc đã hết hạn.",
+                    detail=f"Mã OTP không chính xác hoặc đã hết hạn. Bạn còn {settings.otp_max_failed_attempts - attempts} lần thử.",
                 )
 
-            # Consume OTP
+            # OTP is confirmed valid! Now check user existence and active status
+            stmt = select(User).where(User.email == clean_email)
+            result = await self.db.execute(stmt)
+            user = result.scalar_one_or_none()
+
+            if not user or not user.is_active or not user.is_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Tài khoản không hợp lệ hoặc đã bị khóa.",
+                )
+
+            # Consume OTP and reset attempt counter
             await delete_otp(clean_email, purpose="forgot_password")
+            await reset_otp_attempts(clean_email, purpose="forgot_password")
 
             # Generate 15-minute reset token
             reset_token = create_password_reset_token(str(user.id), clean_email)
@@ -511,35 +599,68 @@ class AuthService:
             result = await self.db.execute(stmt)
             user = result.scalar_one_or_none()
 
-            if not user or not user.is_active:
+            if not user:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Không tìm thấy tài khoản hợp lệ.",
                 )
+
+            if not user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+                )
+            if not user.is_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Tài khoản chưa được kích hoạt. Vui lòng xác thực email.",
+                )
         else:
             clean_email = str(payload.email).lower().strip()
             async with acquire_redis_lock(f"lock:forgot_password:{clean_email}", timeout=10):
-                stored_otp = await get_otp(clean_email, purpose="forgot_password")
-                if not stored_otp or str(stored_otp) != (payload.otp or "").strip():
+                attempts = await increment_otp_attempts(
+                    clean_email,
+                    purpose="forgot_password",
+                    expire_seconds=settings.otp_expired_minutes * 60,
+                )
+                if attempts > settings.otp_max_failed_attempts:
+                    await delete_otp(clean_email, purpose="forgot_password")
+                    await reset_otp_attempts(clean_email, purpose="forgot_password")
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Mã OTP không chính xác hoặc đã hết hạn.",
+                        detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
                     )
 
+                stored_otp = await get_otp(clean_email, purpose="forgot_password")
+                if not stored_otp or str(stored_otp) != (payload.otp or "").strip():
+                    if attempts == settings.otp_max_failed_attempts:
+                        await delete_otp(clean_email, purpose="forgot_password")
+                        await reset_otp_attempts(clean_email, purpose="forgot_password")
+                        raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Mã OTP không chính xác hoặc đã hết hạn. Bạn còn {settings.otp_max_failed_attempts - attempts} lần thử.",
+                    )
+
+                # OTP is verified! Now check user in database
                 stmt = select(User).where(User.email == clean_email)
                 result = await self.db.execute(stmt)
                 user = result.scalar_one_or_none()
 
-                if not user or not user.is_active:
+                if not user or not user.is_active or not user.is_verified:
                     raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail="Không tìm thấy tài khoản hợp lệ.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Tài khoản không hợp lệ hoặc đã bị khóa.",
                     )
 
                 await delete_otp(clean_email, purpose="forgot_password")
+                await reset_otp_attempts(clean_email, purpose="forgot_password")
 
         # Update password
-        user.hashed_password = hash_password(payload.new_password)
+        user.hashed_password = await async_hash_password(payload.new_password)
         await self.db.commit()
 
         # Revoke all active user refresh tokens

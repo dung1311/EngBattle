@@ -52,11 +52,17 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    # Check active status
+    # Check account ban and verification status
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản chưa được kích hoạt hoặc đã bị khóa.",
+            detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+        )
+
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản chưa được kích hoạt. Vui lòng xác thực email.",
         )
 
     return user

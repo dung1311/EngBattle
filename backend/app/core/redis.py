@@ -63,6 +63,18 @@ async def is_otp_cooldown_active(email: str, purpose: str = "register") -> bool:
     val = await redis_client.get(f"otp:cooldown:{purpose}:{email}")
     return val is not None
 
+async def increment_otp_attempts(email: str, purpose: str = "register", expire_seconds: int = 300) -> int:
+    """Increment failed OTP attempt count and set TTL."""
+    key = f"otp_attempts:{purpose}:{email}"
+    attempts = await redis_client.incr(key)
+    if attempts == 1:
+        await redis_client.expire(key, expire_seconds)
+    return attempts
+
+async def reset_otp_attempts(email: str, purpose: str = "register") -> None:
+    """Delete failed OTP attempt counter."""
+    await redis_client.delete(f"otp_attempts:{purpose}:{email}")
+
 
 # -------------------------------------------------------------
 # Refresh Token Whitelist & Revocation Helpers

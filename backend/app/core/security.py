@@ -2,21 +2,34 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import bcrypt
 import jwt
+from starlette.concurrency import run_in_threadpool
 
 from app.core import settings
 
 def hash_password(password: str) -> str:
+    """Generate bcrypt hash for password string."""
     pwd_bytes = password.encode('utf-8')
     salt = bcrypt.gensalt(rounds=12)
     return bcrypt.hashpw(pwd_bytes, salt).decode('utf-8')
 
+async def async_hash_password(password: str) -> str:
+    """Execute password hashing in worker thread pool."""
+    return await run_in_threadpool(hash_password, password)
+
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
+    """Verify plain password against hashed password."""
     if not hashed_password:
         return False
     return bcrypt.checkpw(
         password=plain_password.encode('utf-8'),
         hashed_password=hashed_password.encode('utf-8')
     )
+
+async def async_verify_password(plain_password: str, hashed_password: str | None) -> bool:
+    """Execute password verification in worker thread pool."""
+    if not hashed_password:
+        return False
+    return await run_in_threadpool(verify_password, plain_password, hashed_password)
 
 def create_access_token(user_id: str, extra_data: dict | None = None) -> str:
     """Generate short-lived JWT access token."""

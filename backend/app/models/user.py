@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import String, Boolean, Date, DateTime
+from sqlalchemy import String, Boolean, Date, DateTime, false, true
 
 from .base import Base, TimestampMixin
 
@@ -60,7 +60,15 @@ class User(Base, TimestampMixin):
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,
+        default=True,
+        server_default=true(),
+        nullable=False
+    )
+
+    is_verified: Mapped[bool] = mapped_column(
+        Boolean,
         default=False,
+        server_default=false(),
         nullable=False
     )
 
