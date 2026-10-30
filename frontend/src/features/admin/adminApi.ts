@@ -57,7 +57,7 @@ export const adminApi = {
             {
                 params: {
                     topic: params.topic,
-                    difficulty: params.difficulty || "B2",
+                    difficulty: params.difficulty,
                     sentence_count: params.sentence_count || 5,
                     save_to_db: params.save_to_db ?? true,
                 },

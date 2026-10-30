@@ -68,10 +68,10 @@ class ExamService:
         target_sentences: int | None = None,
     ) -> Exam:
         stmt = select(Exam).where(Exam.is_active.is_(True))
-        if topic:
-            stmt = stmt.where(Exam.topic == topic)
-        if difficulty:
-            stmt = stmt.where(Exam.difficulty == difficulty)
+        if topic and topic.strip():
+            stmt = stmt.where(Exam.topic == topic.strip().lower())
+        if difficulty and difficulty.strip():
+            stmt = stmt.where(Exam.difficulty == difficulty.strip().lower())
         if target_sentences:
             stmt = stmt.where(Exam.sentence_count == target_sentences)
 
@@ -139,7 +139,6 @@ class ExamService:
             title=payload.title,
             topic=payload.topic,
             difficulty=payload.difficulty,
-            target_band=payload.target_band,
             context_text=payload.context_text,
             sentence_count=len(payload.sentences),
             created_by_id=creator.id,

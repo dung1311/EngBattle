@@ -17,7 +17,8 @@ from app.core.permissions import require_admin
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
-from app.ai.config import AI_EXAM_DIFFICULTY_PATTERN, AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
+from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
+from app.core.constants import EXAM_DIFFICULTY_PATTERN
 from app.ai.key_pool import gemini_key_pool
 from app.ai.client import gemini_client
 from app.ai.schemas import (
@@ -169,7 +170,7 @@ async def delete_ai_key(
 async def generate_exam_with_ai(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200),
-    difficulty: str = Query(default="B2", pattern=AI_EXAM_DIFFICULTY_PATTERN),
+    difficulty: str = Query(default="medium", pattern=EXAM_DIFFICULTY_PATTERN),
     sentence_count: int = Query(default=5, ge=AI_EXAM_MIN_SENTENCES, le=AI_EXAM_MAX_SENTENCES),
     save_to_db: bool = True,
     db: AsyncSession = Depends(get_db),
@@ -196,6 +197,7 @@ async def generate_exam_with_ai(
             exam_obj = await AIExamGeneratorService.save_exam_to_db(
                 db=db,
                 generated=generated,
+                difficulty=difficulty,
                 creator_id=admin.id,
             )
             exam_id = str(exam_obj.id)
@@ -203,6 +205,7 @@ async def generate_exam_with_ai(
         return {
             "success": True,
             "exam_id": exam_id,
+            "difficulty": difficulty,
             "data": generated.model_dump(),
         }
     except (HTTPException, RedisError):

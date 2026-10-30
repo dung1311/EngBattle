@@ -14,6 +14,7 @@ import { FindRoomModal } from "./FindRoomModal";
 import { RoomInfoModal } from "./RoomInfoModal";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { getTopicDisplayName } from "../constants/topics";
+import { DIFFICULTY_OPTIONS, getDifficultyMeta } from "../constants/difficulty";
 
 interface RoomListPageProps {
     currentUser: User;
@@ -39,26 +40,25 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
     const [selectedRoom, setSelectedRoom] = useState<RoomSummary | null>(null);
     const [joiningCode, setJoiningCode] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-
-
+    const [selectedDifficulty, setSelectedDifficulty] = useState<string>("");
 
     // Fetch open waiting rooms
     const fetchRooms = useCallback(async () => {
         setIsLoading(true);
         setError(null);
         try {
-            const data = await roomApi.getWaitingRooms(50, 0);
+            const data = await roomApi.getWaitingRooms(50, 0, selectedDifficulty || undefined);
             setRooms(data);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [selectedDifficulty]);
 
     useEffect(() => {
         roomApi
-            .getWaitingRooms(50, 0)
+            .getWaitingRooms(50, 0, selectedDifficulty || undefined)
             .then(setRooms)
             .catch((err) => setError(getErrorMessage(err)))
             .finally(() => setIsLoading(false));
@@ -67,7 +67,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
         const timer = setInterval(() => {
             if (document.hidden) return;
             roomApi
-                .getWaitingRooms(50, 0)
+                .getWaitingRooms(50, 0, selectedDifficulty || undefined)
                 .then(setRooms)
                 .catch(() => { });
         }, 10000);
@@ -75,7 +75,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
         const handleVisibilityChange = () => {
             if (!document.hidden) {
                 roomApi
-                    .getWaitingRooms(50, 0)
+                    .getWaitingRooms(50, 0, selectedDifficulty || undefined)
                     .then(setRooms)
                     .catch(() => { });
             }
@@ -86,7 +86,7 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
             clearInterval(timer);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
         };
-    }, [fetchRooms]);
+    }, [selectedDifficulty]);
 
     // Rule: Hide rooms with passwords (only public rooms are shown in room list)
     const publicRooms = useMemo(() => {
@@ -212,6 +212,38 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                         </div>
                     )}
 
+                    {/* Difficulty Filter Bar */}
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                            <span className="text-[12.5px] font-semibold text-gray-500 mr-1 shrink-0">
+                                Mức độ:
+                            </span>
+                            {DIFFICULTY_OPTIONS.map((opt) => {
+                                const isActive = selectedDifficulty === opt.value;
+                                return (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => {
+                                            if (opt.value === selectedDifficulty) return;
+                                            setIsLoading(true);
+                                            setSelectedDifficulty(opt.value);
+                                        }}
+                                        className={`px-3 py-1.5 rounded-xl text-[12.5px] font-semibold transition-all shrink-0 cursor-pointer ${isActive
+                                            ? "bg-brand-blue text-white shadow-2xs"
+                                            : "bg-white text-gray-600 hover:bg-gray-100/80 border border-gray-200"
+                                            }`}
+                                    >
+                                        {opt.shortLabel}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="text-[12px] text-gray-400 font-medium">
+                            {filteredRooms.length} phòng khả dụng
+                        </div>
+                    </div>
+
                     {/* Room List Table Container (Figma Frame #39:510) */}
                     <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-2xs">
                         <div className="overflow-x-auto">
@@ -281,8 +313,8 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                                                             {room.exam_title || "Bài dịch chuẩn"}
                                                         </div>
 
-                                                        {/* Topic in Vietnamese + Sentence count in same card */}
-                                                        <div className="flex items-center gap-2">
+                                                        {/* Topic in Vietnamese + Sentence count & Difficulty Badge */}
+                                                        <div className="flex items-center gap-2 flex-wrap">
                                                             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-blue-50/80 border border-blue-100/90 text-brand-blue text-[11.5px] font-semibold max-w-full">
                                                                 <span className="truncate max-w-55" title={getTopicDisplayName(room.topic)}>
                                                                     {getTopicDisplayName(room.topic)}
@@ -292,6 +324,18 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                                                                     {room.sentence_count} câu
                                                                 </span>
                                                             </div>
+
+                                                            {(() => {
+                                                                const diffMeta = getDifficultyMeta(room.difficulty);
+                                                                return (
+                                                                    <div
+                                                                        className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[11.5px] font-semibold border ${diffMeta.badgeClass}`}
+                                                                        title={`Mức độ: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                                                    >
+                                                                        <span>{diffMeta.shortLabel}</span>
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </div>
 

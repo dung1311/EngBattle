@@ -47,7 +47,6 @@ class ExamGenerationAIResponse(BaseModel):
     """Structured output for complete exam generation."""
     title: str = Field(..., description="Engaging title of the exam")
     topic: str = Field(..., description="Topic of the exam")
-    difficulty: str = Field(..., description="Difficulty level (e.g. Easy, Medium, Hard, B1, B2)")
     context_text: str = Field(..., description="Complete Vietnamese context reading passage")
     sentences: list[GeneratedSentenceSchema] = Field(..., description="List of segmented sentences for translation")
 

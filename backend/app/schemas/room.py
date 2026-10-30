@@ -1,6 +1,7 @@
 import uuid
 import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.core.constants import EXAM_DIFFICULTIES
 from app.schemas.exam import ExamSummary
 
 def _validate_room_password_bytes(v: str | None) -> str | None:
@@ -10,6 +11,24 @@ def _validate_room_password_bytes(v: str | None) -> str | None:
             return None
         if len(v.encode('utf-8')) > 72:
             raise ValueError("Mật khẩu phòng không được vượt quá 72 bytes.")
+        return v
+    return None
+
+def _validate_room_difficulty(v: str | None) -> str | None:
+    if v is not None:
+        v = v.strip().lower()
+        if not v:
+            return None
+        if v not in EXAM_DIFFICULTIES:
+            raise ValueError("Độ khó không hợp lệ. Vui lòng chọn easy, medium, hoặc hard.")
+        return v
+    return None
+
+def _validate_room_topic(v: str | None) -> str | None:
+    if v is not None:
+        v = v.strip().lower()
+        if not v:
+            return None
         return v
     return None
 
@@ -28,6 +47,16 @@ class CreateRoomRequest(BaseModel):
     @classmethod
     def validate_password_length(cls, v: str | None) -> str | None:
         return _validate_room_password_bytes(v)
+
+    @field_validator("difficulty", mode="before")
+    @classmethod
+    def validate_difficulty(cls, v: str | None) -> str | None:
+        return _validate_room_difficulty(v)
+
+    @field_validator("topic", mode="before")
+    @classmethod
+    def validate_topic(cls, v: str | None) -> str | None:
+        return _validate_room_topic(v)
 
 class JoinRoomRequest(BaseModel):
     room_code: str = Field(min_length=6, max_length=6, description="Mã phòng 6 ký tự")

@@ -7,7 +7,7 @@ Yêu cầu chất lượng:
    - Các câu liên kết chặt chẽ thành một câu chuyện hoặc bài luận hoàn chỉnh.
 2. Tách câu (sentences):
    - Tách bài văn thành ĐÚNG số lượng câu yêu cầu.
-   - Mỗi câu có độ dài vừa phải (khoảng 15 - 35 từ), chứa cấu trúc ngữ pháp và từ vựng phù hợp với độ khó.
+   - Mỗi câu có độ dài vừa phải (khoảng 15 - 35 từ), chứa cấu trúc ngữ pháp và từ vựng phù hợp với trình độ ngôn ngữ mục tiêu.
 3. Dữ liệu cho từng câu:
    - content_vi: Câu gốc tiếng Việt trong bài.
    - reference_translations: 2 đến 3 phương án dịch tiếng Anh chuẩn xác, tự nhiên, đa dạng văn phong (formal, natural conversational).
@@ -22,7 +22,6 @@ BẮT BUỘC trả về định dạng JSON thuần túy theo đúng cấu trúc
 {
   "title": "Tiêu đề hấp dẫn của bài thi",
   "topic": "chủ đề",
-  "difficulty": "B2",
   "context_text": "Toàn bộ bài văn ngữ cảnh tiếng Việt hoàn chỉnh...",
   "sentences": [
     {
@@ -40,14 +39,13 @@ BẮT BUỘC trả về định dạng JSON thuần túy theo đúng cấu trúc
 
 def build_exam_generation_prompt(
     topic: str,
-    difficulty: str = "B2",
+    language_level: str,
     sentence_count: int = 5,
-    language_level: str = "IELTS 6.5",
 ) -> str:
     """Build user prompt for exam generation."""
     prompt = f"""Hãy biên soạn một đề thi dịch thuật mới với các thông số sau:
 - Chủ đề (Topic): {topic}
-- Độ khó (Difficulty Level): {difficulty} (Tương đương trình độ {language_level})
+- Trình độ ngôn ngữ mục tiêu (Language Level): {language_level}
 - Số lượng câu (Sentence Count): Đúng {sentence_count} câu
 
 Hãy tạo bài văn ngữ cảnh tiếng Việt logic, tách thành đúng {sentence_count} câu và trả về định dạng JSON chuẩn xác."""

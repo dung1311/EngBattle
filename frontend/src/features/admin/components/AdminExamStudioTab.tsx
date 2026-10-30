@@ -3,6 +3,7 @@ import { Sparkles, BookOpen, CheckCircle, AlertCircle, Lightbulb, Languages, Tag
 import { adminApi } from "../adminApi";
 import type { GenerateExamResponse } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { EXAM_DIFFICULTY_OPTIONS, getDifficultyMeta } from "../../rooms/constants/difficulty";
 
 const SUGGESTED_TOPICS = [
     "Trí tuệ nhân tạo & Tương lai việc làm",
@@ -12,17 +13,9 @@ const SUGGESTED_TOPICS = [
     "Sức khỏe tinh thần trong kỷ nguyên số",
 ];
 
-const DIFFICULTY_LEVELS = [
-    { value: "A2", label: "A2 - Sơ cấp (Elementary)" },
-    { value: "B1", label: "B1 - Trung cấp (Intermediate)" },
-    { value: "B2", label: "B2 - Trung cao (Upper Intermediate - Đề xuất)" },
-    { value: "C1", label: "C1 - Cao cấp (Advanced)" },
-    { value: "C2", label: "C2 - Tinh thông (Proficiency)" },
-];
-
 export const AdminExamStudioTab: React.FC = () => {
     const [topic, setTopic] = useState("");
-    const [difficulty, setDifficulty] = useState("B2");
+    const [difficulty, setDifficulty] = useState("medium");
     const [sentenceCount, setSentenceCount] = useState(5);
     const [saveToDb, setSaveToDb] = useState(true);
 
@@ -117,9 +110,9 @@ export const AdminExamStudioTab: React.FC = () => {
                             onChange={(e) => setDifficulty(e.target.value)}
                             className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
                         >
-                            {DIFFICULTY_LEVELS.map((lvl) => (
+                            {EXAM_DIFFICULTY_OPTIONS.map((lvl) => (
                                 <option key={lvl.value} value={lvl.value}>
-                                    {lvl.label}
+                                    {lvl.label} - {lvl.languageLevel}
                                 </option>
                             ))}
                         </select>
@@ -182,7 +175,7 @@ export const AdminExamStudioTab: React.FC = () => {
                         <div>
                             <div className="flex items-center gap-2">
                                 <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200">
-                                    {generatedExam.data.difficulty}
+                                    {getDifficultyMeta(generatedExam.difficulty).label}
                                 </span>
                                 <span className="text-xs font-medium text-gray-500">
                                     Chủ đề: {generatedExam.data.topic}

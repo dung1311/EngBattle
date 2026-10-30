@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.core.constants import EXAM_DIFFICULTY_LANGUAGE_LEVELS
 from app.models.exam import Exam, ExamSentence
 from ..client import gemini_client
 from ..prompts.exam_generation import SYSTEM_EXAM_GEN_INSTRUCTION, build_exam_generation_prompt
@@ -19,18 +20,31 @@ class AIExamGeneratorService:
     @staticmethod
     async def generate_exam(
         topic: str,
-        difficulty: str = "B2",
+        difficulty: str,
         sentence_count: int = 5,
-        language_level: str = "IELTS 6.5",
         model: Optional[str] = None,
         temperature: float = 0.7,
     ) -> ExamGenerationAIResponse:
-        """Generate a complete exam using Gemini."""
+        """
+        Generate a complete exam using Gemini.
+
+        Args:
+            topic: Exam topic.
+            difficulty: Difficulty key (easy, medium, hard).
+            sentence_count: Number of sentences to generate.
+            model: Optional Gemini model override.
+            temperature: Sampling temperature.
+
+        Returns:
+            Parsed exam generation response.
+
+        Raises:
+            KeyError: If difficulty is not a known difficulty key.
+        """
         prompt = build_exam_generation_prompt(
             topic=topic,
-            difficulty=difficulty,
+            language_level=EXAM_DIFFICULTY_LANGUAGE_LEVELS[difficulty],
             sentence_count=sentence_count,
-            language_level=language_level,
         )
 
         return await gemini_client.generate_structured(
@@ -45,13 +59,14 @@ class AIExamGeneratorService:
     async def save_exam_to_db(
         db: AsyncSession,
         generated: ExamGenerationAIResponse,
+        difficulty: str,
         creator_id: Optional[uuid.UUID] = None,
     ) -> Exam:
         """Persist a generated exam and its sentences into the database."""
         exam = Exam(
             title=generated.title.strip(),
             topic=generated.topic.strip().lower(),
-            difficulty=generated.difficulty.strip(),
+            difficulty=difficulty,
             context_text=generated.context_text.strip(),
             sentence_count=len(generated.sentences),
             is_active=True,

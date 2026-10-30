@@ -7,6 +7,9 @@ from .base import Base, TimestampMixin
 
 class Exam(Base, TimestampMixin):
     __tablename__ = "exams"
+    __table_args__ = (
+        CheckConstraint("difficulty IN ('easy', 'medium', 'hard')", name="ck_exam_difficulty_level"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -38,12 +41,6 @@ class Exam(Base, TimestampMixin):
         nullable=False,
         default="medium",
         index=True
-    )
-
-    target_band: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False,
-        default="6.0 - 6.5"
     )
 
     context_text: Mapped[str] = mapped_column(

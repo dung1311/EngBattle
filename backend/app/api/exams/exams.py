@@ -8,7 +8,8 @@ from app.core.database import get_db
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.deps import get_current_user
-from app.ai.config import AI_EXAM_DIFFICULTY_PATTERN, AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
+from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
+from app.core.constants import EXAM_DIFFICULTY_PATTERN
 from app.core.permissions import release_quota, reserve_ai_exam_quota
 from app.models.user import User
 from app.schemas.exam import (
@@ -104,7 +105,7 @@ async def create_exam(
 async def generate_exam_user(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200, description="Topic for AI exam generation"),
-    difficulty: str = Query(default="B2", pattern=AI_EXAM_DIFFICULTY_PATTERN, description="Difficulty level (A2, B1, B2, C1, C2)"),
+    difficulty: str = Query(default="medium", pattern=EXAM_DIFFICULTY_PATTERN, description="Difficulty level (easy, medium, hard)"),
     sentence_count: int = Query(
         default=5,
         ge=AI_EXAM_MIN_SENTENCES,
@@ -126,7 +127,7 @@ async def generate_exam_user(
 
         generated = await AIExamGeneratorService.generate_exam(
             topic=topic.strip(),
-            difficulty=difficulty.strip(),
+            difficulty=difficulty,
             sentence_count=sentence_count,
             model=model_name,
             temperature=temp_gen,
@@ -135,6 +136,7 @@ async def generate_exam_user(
         exam = await AIExamGeneratorService.save_exam_to_db(
             db=db,
             generated=generated,
+            difficulty=difficulty,
             creator_id=current_user.id,
         )
     except Exception as exc:

@@ -1,6 +1,7 @@
 import uuid
 import datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.core.constants import EXAM_DIFFICULTY_PATTERN
 
 class ExamSentencePublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -22,7 +23,6 @@ class ExamSummary(BaseModel):
     title: str
     topic: str
     difficulty: str
-    target_band: str
     sentence_count: int
     context_text: str
     is_active: bool
@@ -47,8 +47,7 @@ class CreateExamSentenceRequest(BaseModel):
 class CreateExamRequest(BaseModel):
     title: str = Field(min_length=3, max_length=255)
     topic: str = Field(min_length=2, max_length=50)
-    difficulty: str = Field(default="medium", pattern=r"^(easy|medium|hard)$")
-    target_band: str = Field(default="6.0 - 6.5")
+    difficulty: str = Field(default="medium", pattern=EXAM_DIFFICULTY_PATTERN)
     context_text: str = Field(min_length=10)
     sentences: list[CreateExamSentenceRequest] = Field(min_length=1)
 

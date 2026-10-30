@@ -24,6 +24,7 @@ import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { BattleResultComparisonView } from "./BattleResultComparisonView";
 import { formatScore } from "../utils/score";
+import { getDifficultyMeta } from "../../rooms/constants/difficulty";
 
 type HistoryFilterType = "all" | "win" | "tie" | "loss" | "pending_evaluation";
 
@@ -513,7 +514,7 @@ export const BattleHistoryPage: React.FC<BattleHistoryPageProps> = ({
                                         </div>
                                         {item.difficulty && (
                                             <span className="bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100 font-medium capitalize text-gray-500">
-                                                {item.difficulty}
+                                                {getDifficultyMeta(item.difficulty).label}
                                             </span>
                                         )}
                                         <span className="text-gray-400">•</span>

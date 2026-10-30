@@ -18,6 +18,7 @@ import type { User } from "../../../types/user";
 import type { RoomDetail, CreateRoomPayload, RoomTopic } from "../types";
 import { roomApi } from "../api/roomApi";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { DIFFICULTY_OPTIONS } from "../constants/difficulty";
 
 interface CreateRoomModalProps {
     isOpen: boolean;
@@ -54,6 +55,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     const [selectedTopic, setSelectedTopic] = useState<string>("");
     const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
     const topicDropdownRef = useRef<HTMLDivElement>(null);
+    const [selectedDifficulty, setSelectedDifficulty] = useState<string>("");
+    const [isDifficultyDropdownOpen, setIsDifficultyDropdownOpen] = useState(false);
+    const difficultyDropdownRef = useRef<HTMLDivElement>(null);
     const [isTimeDropdownOpen, setIsTimeDropdownOpen] = useState(false);
     const timeDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -137,6 +141,12 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             ) {
                 setIsTimeDropdownOpen(false);
             }
+            if (
+                difficultyDropdownRef.current &&
+                !difficultyDropdownRef.current.contains(target)
+            ) {
+                setIsDifficultyDropdownOpen(false);
+            }
         };
         document.addEventListener("mousedown", handleClickOutside);
         return () => {
@@ -195,6 +205,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             const payload: CreateRoomPayload = {
                 name: trimmedName,
                 topic: finalTopic,
+                difficulty: selectedDifficulty || undefined,
                 sentence_count: finalSentenceCount,
                 password: isPublic ? undefined : password.trim(),
                 max_players: finalMaxPlayers,
@@ -272,28 +283,29 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                         </div>
                     )}
 
-                    {/* Room Name & Topic Selection Row (2 columns) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label
-                                htmlFor="room-name-input"
-                                className="block text-[13px] font-semibold text-gray-800 mb-1.5"
-                            >
-                                Tên phòng <span className="text-red-500">*</span>
-                            </label>
-                            <input
-                                id="room-name-input"
-                                type="text"
-                                value={roomName}
-                                onChange={(e) => setRoomName(e.target.value)}
-                                placeholder="Ví dụ: Đấu dịch IELTS"
-                                maxLength={60}
-                                autoFocus
-                                required
-                                className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 placeholder:text-gray-400 focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all"
-                            />
-                        </div>
+                    {/* Room Name Field */}
+                    <div>
+                        <label
+                            htmlFor="room-name-input"
+                            className="block text-[13px] font-semibold text-gray-800 mb-1.5"
+                        >
+                            Tên phòng <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                            id="room-name-input"
+                            type="text"
+                            value={roomName}
+                            onChange={(e) => setRoomName(e.target.value)}
+                            placeholder="Ví dụ: Đấu dịch IELTS"
+                            maxLength={60}
+                            autoFocus
+                            required
+                            className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 placeholder:text-gray-400 focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all"
+                        />
+                    </div>
 
+                    {/* Topic & Difficulty Selection Row (2 columns) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <div className="flex items-center justify-between mb-1.5">
                                 <label
@@ -312,6 +324,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                     type="button"
                                     onClick={() => {
                                         setIsTimeDropdownOpen(false);
+                                        setIsDifficultyDropdownOpen(false);
                                         setIsTopicDropdownOpen((prev) => !prev);
                                     }}
                                     className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer"
@@ -446,6 +459,71 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                 )}
                             </div>
                         </div>
+
+                        {/* Difficulty Dropdown */}
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <label
+                                    htmlFor="room-difficulty-select"
+                                    className="block text-[13px] font-semibold text-gray-800"
+                                >
+                                    Mức độ
+                                </label>
+                            </div>
+                            <div className="relative" ref={difficultyDropdownRef}>
+                                <button
+                                    id="room-difficulty-select"
+                                    type="button"
+                                    onClick={() => {
+                                        setIsTopicDropdownOpen(false);
+                                        setIsTimeDropdownOpen(false);
+                                        setIsDifficultyDropdownOpen((prev) => !prev);
+                                    }}
+                                    className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer font-medium"
+                                >
+                                    <span className="truncate">
+                                        {DIFFICULTY_OPTIONS.find((d) => d.value === selectedDifficulty)?.label || "Tất cả mức độ (Ngẫu nhiên)"}
+                                    </span>
+                                    <ChevronDown
+                                        className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${isDifficultyDropdownOpen ? "rotate-180" : ""}`}
+                                    />
+                                </button>
+
+                                {isDifficultyDropdownOpen && (
+                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-52 overflow-y-auto overscroll-contain py-1 animate-fadeIn">
+                                        {DIFFICULTY_OPTIONS.map((opt) => {
+                                            const isSelected = selectedDifficulty === opt.value;
+                                            return (
+                                                <button
+                                                    key={opt.value}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedDifficulty(opt.value);
+                                                        setIsDifficultyDropdownOpen(false);
+                                                    }}
+                                                    className={`w-full px-3.5 py-2 text-[13px] text-left flex items-center justify-between transition-colors cursor-pointer ${isSelected
+                                                        ? "bg-blue-50 text-brand-blue font-semibold"
+                                                        : "text-gray-700 hover:bg-gray-50"
+                                                        }`}
+                                                >
+                                                    <span className="flex flex-col">
+                                                        <span>{opt.label}</span>
+                                                        {opt.languageLevel && (
+                                                            <span className="text-[11px] font-normal text-gray-500">
+                                                                {opt.languageLevel}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    {isSelected && (
+                                                        <Check className="w-4 h-4 text-brand-blue shrink-0" />
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </div>
 
                     {/* Match Duration Field (5 - 60 minutes) */}
@@ -468,6 +546,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                 type="button"
                                 onClick={() => {
                                     setIsTopicDropdownOpen(false);
+                                    setIsDifficultyDropdownOpen(false);
                                     setIsTimeDropdownOpen((prev) => !prev);
                                 }}
                                 className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer font-medium"

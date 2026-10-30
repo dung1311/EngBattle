@@ -9,11 +9,21 @@ import type {
 
 export const roomApi = {
     /**
-     * Fetch list of active public waiting rooms.
+     * Fetch list of active public waiting rooms with optional difficulty and topic filters.
      */
-    getWaitingRooms: async (limit: number = 50, offset: number = 0): Promise<RoomSummary[]> => {
+    getWaitingRooms: async (
+        limit: number = 50,
+        offset: number = 0,
+        difficulty?: string,
+        topic?: string
+    ): Promise<RoomSummary[]> => {
         const response = await apiClient.get<RoomSummary[]>("/rooms", {
-            params: { limit, offset },
+            params: {
+                limit,
+                offset,
+                difficulty: difficulty || undefined,
+                topic: topic || undefined,
+            },
         });
         return response.data;
     },

@@ -23,6 +23,7 @@ import type { RoomDetail, ParticipantInfo } from "../types";
 import { roomApi } from "../api/roomApi";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { getDifficultyMeta } from "../constants/difficulty";
 
 interface WaitingRoomPageProps {
     room: RoomDetail;
@@ -330,6 +331,19 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                             </span>
                         )}
 
+                        {/* Difficulty Badge */}
+                        {(() => {
+                            const diffMeta = getDifficultyMeta(room.exam?.difficulty);
+                            return (
+                                <span
+                                    className={`inline-flex items-center gap-1.5 px-3 h-10 rounded-xl font-semibold text-[12px] border shrink-0 ${diffMeta.badgeClass}`}
+                                    title={`Mức độ đề thi: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                >
+                                    <span>Mức độ: {diffMeta.shortLabel}</span>
+                                </span>
+                            );
+                        })()}
+
                         {/* Room Code Badge with Copy Button */}
                         <div className="flex items-center gap-2.5 bg-blue-50/70 border border-blue-200/80 px-3 h-10 rounded-xl shadow-2xs shrink-0">
                             <div className="flex flex-col justify-center">
@@ -620,6 +634,15 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
 
                         {/* Exam Specs List */}
                         <div className="divide-y divide-gray-100 border-y border-gray-100 py-1 text-[13px]">
+                            <div className="py-2.5 flex items-center justify-between">
+                                <span className="text-gray-500">Mức độ</span>
+                                <span className="font-semibold text-gray-900 text-right">
+                                    {getDifficultyMeta(room.exam?.difficulty).label}
+                                    <span className="block text-[11px] font-normal text-gray-500">
+                                        {getDifficultyMeta(room.exam?.difficulty).languageLevel}
+                                    </span>
+                                </span>
+                            </div>
                             <div className="py-2.5 flex items-center justify-between">
                                 <span className="text-gray-500">Độ dài đoạn văn</span>
                                 <span className="font-semibold text-gray-900">

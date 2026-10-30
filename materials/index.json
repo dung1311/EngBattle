@@ -2,21 +2,21 @@
   "total_topics": 10,
   "total_passages": 30,
   "total_sentences": 200,
-  "band_distribution": {
-    "Band 5.0 - 5.5": {
-      "difficulty": "easy",
+  "difficulty_distribution": {
+    "easy": {
+      "language_level": "B1 / IELTS 5.0 - 5.5 / TOEIC Writing 120 - 150",
       "passages_count": 10,
       "sentences_per_passage": 5,
       "total_sentences": 50
     },
-    "Band 6.0 - 6.5": {
-      "difficulty": "medium",
+    "medium": {
+      "language_level": "B2 / IELTS 6.0 - 6.5 / TOEIC Writing 160 - 170",
       "passages_count": 10,
       "sentences_per_passage": 7,
       "total_sentences": 70
     },
-    "Band 7.0 - 7.5+": {
-      "difficulty": "hard",
+    "hard": {
+      "language_level": "C1 / IELTS 7.0 - 7.5+ / TOEIC Writing 180 - 200",
       "passages_count": 10,
       "sentences_per_passage": 8,
       "total_sentences": 80

@@ -13,6 +13,7 @@ import {
 import type { RoomSummary } from "../types";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getTopicDisplayName } from "../constants/topics";
+import { getDifficultyMeta } from "../constants/difficulty";
 
 interface RoomInfoModalProps {
     room: RoomSummary | null;
@@ -222,7 +223,7 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
                         </div>
 
                         {/* Topic (Vietnamese) & Sentence Count in the same card */}
-                        <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                        <div className="flex items-center gap-2 pt-2 border-t border-gray-100 flex-wrap">
                             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-blue-50/80 border border-blue-100/90 text-brand-blue text-[12.5px] font-semibold">
                                 <BookOpen className="w-3.5 h-3.5 text-brand-blue" />
                                 <span className="truncate max-w-55" title={getTopicDisplayName(room.topic)}>
@@ -233,6 +234,18 @@ export const RoomInfoModal: React.FC<RoomInfoModalProps> = ({
                                     {room.sentence_count} câu
                                 </span>
                             </div>
+
+                            {(() => {
+                                const diffMeta = getDifficultyMeta(room.difficulty);
+                                return (
+                                    <div
+                                        className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[12px] font-semibold border ${diffMeta.badgeClass}`}
+                                        title={`Mức độ: ${diffMeta.label} — ${diffMeta.languageLevel}`}
+                                    >
+                                        <span>{diffMeta.shortLabel}</span>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     </div>
 

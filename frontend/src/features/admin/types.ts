@@ -54,7 +54,6 @@ export interface GeneratedSentence {
 export interface ExamGenerationData {
     title: string;
     topic: string;
-    difficulty: string;
     context_text: string;
     sentences: GeneratedSentence[];
 }
@@ -62,6 +61,7 @@ export interface ExamGenerationData {
 export interface GenerateExamResponse {
     success: boolean;
     exam_id: string | null;
+    difficulty: string;
     data: ExamGenerationData;
 }
 

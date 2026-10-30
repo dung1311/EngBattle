@@ -33,3 +33,12 @@ DEFAULT_ANIMAL_AVATAR_PATHS: list[str] = [
 def get_random_default_avatar() -> str:
     """Returns a randomly selected default animal avatar Cloudinary URL."""
     return f"{settings.avatar_url_prefix}{random.choice(DEFAULT_ANIMAL_AVATAR_PATHS)}"
+
+
+EXAM_DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
+EXAM_DIFFICULTY_PATTERN = r"^(easy|medium|hard)$"
+EXAM_DIFFICULTY_LANGUAGE_LEVELS: dict[str, str] = {
+    "easy": "B1 / IELTS 5.0 - 5.5 / TOEIC Writing 120 - 150",
+    "medium": "B2 / IELTS 6.0 - 6.5 / TOEIC Writing 160 - 170",
+    "hard": "C1 / IELTS 7.0 - 7.5+ / TOEIC Writing 180 - 200",
+}

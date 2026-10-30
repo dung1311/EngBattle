@@ -27,11 +27,19 @@ room_router = APIRouter(prefix="/rooms", tags=["Rooms & Battles"])
 async def list_waiting_rooms(
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
+    difficulty: str | None = Query(default=None, description="Lọc theo độ khó: easy, medium, hard"),
+    topic: str | None = Query(default=None, description="Lọc theo chủ đề"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[RoomSummaryResponse]:
     """Get list of active public waiting rooms seeking opponents."""
-    return await RoomService.get_waiting_rooms(db, limit=limit, offset=offset)
+    return await RoomService.get_waiting_rooms(
+        db,
+        limit=limit,
+        offset=offset,
+        difficulty=difficulty,
+        topic=topic,
+    )
 
 @room_router.post("", response_model=RoomDetailResponse, status_code=status.HTTP_201_CREATED)
 async def create_room(

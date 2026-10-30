@@ -241,10 +241,11 @@ class RoomService:
                 model_name = raw_settings.get("model_name") or None
                 temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
+                ai_difficulty = payload.difficulty or "medium"
                 target_sentences = payload.sentence_count or 5
                 generated = await AIExamGeneratorService.generate_exam(
                     topic=ai_topic,
-                    difficulty=payload.difficulty or "B2",
+                    difficulty=ai_difficulty,
                     sentence_count=target_sentences,
                     model=model_name,
                     temperature=temp_gen,
@@ -253,6 +254,7 @@ class RoomService:
                 exam = await AIExamGeneratorService.save_exam_to_db(
                     db=db,
                     generated=generated,
+                    difficulty=ai_difficulty,
                     creator_id=user.id,
                 )
             except Exception as exc:
@@ -271,7 +273,6 @@ class RoomService:
                 db=db,
                 topic=payload.topic,
                 difficulty=payload.difficulty,
-                target_sentences=payload.sentence_count,
             )
 
         # 4. Generate Code & Password Hash
@@ -316,8 +317,13 @@ class RoomService:
         db: AsyncSession,
         limit: int = 20,
         offset: int = 0,
+        difficulty: str | None = None,
+        topic: str | None = None,
     ) -> list[RoomSummaryResponse]:
-        """List open public waiting rooms with participant counts."""
+        """List open public waiting rooms with participant counts and optional difficulty/topic filters."""
+
+        clean_diff = difficulty.strip().lower() if difficulty and difficulty.strip() else None
+        clean_topic = topic.strip().lower() if topic and topic.strip() else None
 
         stmt = (
             select(
@@ -343,7 +349,15 @@ class RoomService:
                 ),
             )
             .where(Room.status == "waiting")
-            .group_by(Room.id, User.id, Exam.id)
+        )
+
+        if clean_diff:
+            stmt = stmt.where(Exam.difficulty == clean_diff)
+        if clean_topic:
+            stmt = stmt.where(Exam.topic == clean_topic)
+
+        stmt = (
+            stmt.group_by(Room.id, User.id, Exam.id)
             .order_by(Room.created_at.desc())
             .offset(offset)
             .limit(limit)
