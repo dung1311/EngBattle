@@ -143,8 +143,7 @@ Mỗi router chỉ nhận đúng chế độ của mình. Gọi sai chế độ 
 | GET | `/prompts/suggestion` | Gợi ý một câu chưa làm |
 | GET | `/prompts` | Kho đề (lọc dạng câu, chủ đề, tiêu đề) |
 | POST | `/attempts` | `{prompt_id, target_level}`; tiếp tục bài đang làm của câu đó nếu có |
-| GET | `/attempts/continue` | Bài luyện tập gần đây |
-| GET | `/attempts` | Lịch sử luyện tập (lọc kỳ thi, trạng thái, khoảng ngày, tiêu đề) |
+| GET | `/attempts` | Các câu đã làm (lọc kỳ thi, trạng thái, khoảng ngày, tiêu đề) |
 | GET | `/attempts/{id}` | Chi tiết bài luyện tập |
 | PATCH | `/attempts/{id}/target-level` | Đổi band mục tiêu |
 | GET | `/attempts/{id}/guide` | Gợi ý theo band (AI + cache) |

@@ -198,18 +198,6 @@ async def start_learn_attempt(
     return _build_attempt_detail(attempt, current_user)
 
 
-@learn_writing_router.get("/attempts/continue", response_model=list[LearnAttemptItem])
-async def list_continue_learn_attempts(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> list[LearnAttemptItem]:
-    """List the learner's most recently updated in-progress or submitted practice attempts."""
-    attempts = await WritingAttemptService.list_recent_attempts(
-        db, current_user, WRITING_MODE_PRACTICE, settings.writing_continue_list_size
-    )
-    return [_build_attempt_item(a) for a in attempts]
-
-
 @learn_writing_router.get("/attempts", response_model=LearnAttemptListResponse)
 async def list_learn_attempts(
     exam_type: str | None = Query(default=None, pattern=WRITING_EXAM_TYPE_PATTERN),

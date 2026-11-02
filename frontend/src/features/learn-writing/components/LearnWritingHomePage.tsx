@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import {
     ArrowRight,
     CheckCircle2,
-    FilePen,
     History,
     Library,
     RefreshCw,
@@ -13,15 +12,11 @@ import { WritingExamSwitch } from "../../writing-shared/components/WritingExamSw
 import { WritingTaskIcon } from "../../writing-shared/components/WritingTaskIcon";
 import {
     WRITING_EXAM_CARDS,
-    WRITING_STATUS_META,
     WRITING_TASK_LABELS,
-    formatDayLabel,
-    formatWritingScore,
-    getAttemptTaskLabel,
 } from "../../writing-shared/writingSharedConstants";
 import type { WritingExamType, WritingTaskType } from "../../writing-shared/writingSharedTypes";
 import { learnWritingApi } from "../learnWritingApi";
-import type { LearnAttemptItem, LearnPromptItem, LearnWritingMeta } from "../learnWritingTypes";
+import type { LearnPromptItem, LearnWritingMeta } from "../learnWritingTypes";
 import { LearnWritingBandSelect } from "./LearnWritingBandSelect";
 
 interface LearnWritingHomePageProps {
@@ -38,7 +33,7 @@ interface LearnWritingHomePageProps {
 const CARD_CLASS = "bg-white rounded-2xl border border-gray-200 shadow-2xs";
 
 /**
- * Learner writing home: exam selection, task selection with a suggested prompt and recent practice attempts.
+ * Learner writing home: exam selection and task selection with a suggested prompt.
  */
 export const LearnWritingHomePage: React.FC<LearnWritingHomePageProps> = ({
     meta,
@@ -57,8 +52,6 @@ export const LearnWritingHomePage: React.FC<LearnWritingHomePageProps> = ({
     const [suggestionError, setSuggestionError] = useState<string | null>(null);
     const [isSuggestionLoading, setIsSuggestionLoading] = useState(true);
     const [suggestionKey, setSuggestionKey] = useState<{ excludeId?: string; nonce: number }>({ nonce: 0 });
-    const [recent, setRecent] = useState<LearnAttemptItem[]>([]);
-    const [recentError, setRecentError] = useState<string | null>(null);
     const [startingId, setStartingId] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -84,24 +77,6 @@ export const LearnWritingHomePage: React.FC<LearnWritingHomePageProps> = ({
             isCancelled = true;
         };
     }, [examType, taskType, suggestionKey]);
-
-    // Load recent practice attempts
-    useEffect(() => {
-        let isCancelled = false;
-        learnWritingApi
-            .getContinueAttempts()
-            .then((data) => {
-                if (isCancelled) return;
-                setRecent(data);
-                setRecentError(null);
-            })
-            .catch((err: unknown) => {
-                if (!isCancelled) setRecentError(getErrorMessage(err));
-            });
-        return () => {
-            isCancelled = true;
-        };
-    }, []);
 
     const selectExam = (next: WritingExamType) => {
         if (next === examType) return;
@@ -152,7 +127,7 @@ export const LearnWritingHomePage: React.FC<LearnWritingHomePageProps> = ({
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline cursor-pointer"
                 >
                     <History className="w-4 h-4" />
-                    Lịch sử học tập
+                    Các câu đã làm
                 </button>
             </div>
 
@@ -295,67 +270,6 @@ export const LearnWritingHomePage: React.FC<LearnWritingHomePageProps> = ({
                         </div>
                     </div>
                 </div>
-            </section>
-
-            {/* Recent attempts */}
-            <section className={`${CARD_CLASS} overflow-hidden`}>
-                <div className="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-gray-900">Tiếp tục học</h2>
-                    <button
-                        type="button"
-                        onClick={onOpenHistory}
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-brand-blue hover:underline cursor-pointer"
-                    >
-                        Tất cả bài viết
-                        <ArrowRight className="w-4 h-4" />
-                    </button>
-                </div>
-                {recentError ? (
-                    <p className="px-6 py-6 text-sm text-rose-600">Không tải được bài gần đây: {recentError}</p>
-                ) : recent.length === 0 ? (
-                    <p className="px-6 py-6 text-sm text-gray-500">Bạn chưa có bài viết nào. Hãy bắt đầu với đề xuất ở trên.</p>
-                ) : (
-                    <ul className="divide-y divide-gray-100">
-                        {recent.map((attempt) => {
-                            const statusMeta = WRITING_STATUS_META[attempt.status];
-                            const isDraft = attempt.status === "in_progress";
-                            return (
-                                <li key={attempt.id} className="px-5 sm:px-6 py-4 flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-500 shrink-0">
-                                        <FilePen className="w-5 h-5" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-sm font-bold text-gray-900 truncate">{attempt.title}</p>
-                                        <p className="text-xs text-gray-500">
-                                            {attempt.exam_type.toUpperCase()} · {getAttemptTaskLabel(attempt.task_types)}
-                                            {attempt.total_words > 0 && ` · ${attempt.total_words} từ`}
-                                            {attempt.status === "graded" && attempt.overall_score !== null && (
-                                                <span className="font-semibold text-brand-blue">
-                                                    {" · "}
-                                                    {formatWritingScore(attempt.exam_type, attempt.mode, attempt.overall_score, attempt.max_score)} (AI ước tính)
-                                                </span>
-                                            )}
-                                        </p>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${statusMeta.badgeClass}`}>
-                                            {statusMeta.label}
-                                        </span>
-                                        <p className="text-[11px] text-gray-400 mt-1">{formatDayLabel(attempt.updated_at)}</p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => onOpenAttempt(attempt.id)}
-                                        className="inline-flex items-center gap-1 text-sm font-semibold text-brand-blue hover:underline cursor-pointer shrink-0"
-                                    >
-                                        {isDraft ? "Viết tiếp" : "Xem bài"}
-                                        <ArrowRight className="w-4 h-4" />
-                                    </button>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
             </section>
         </div>
     );

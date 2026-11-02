@@ -106,7 +106,6 @@ class Settings(BaseSettings):
     writing_mock_free_daily_limit: int = 1
     writing_mock_pro_daily_limit: int = 5
     writing_learner_page_size_max: int = 50
-    writing_continue_list_size: int = 5
     writing_evaluation_job_timeout_seconds: int = 900
     writing_evaluation_lock_ttl_seconds: int = 960
     writing_evaluation_retry_delay_seconds: int = 30

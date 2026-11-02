@@ -347,6 +347,10 @@ Trạng thái: Hoàn thành code, chờ kiểm thử (2026-11-02)
 - `tsc -b` và `vite build` qua; không còn `<select>` trong `src`.
 - ESLint sạch trên các file đã sửa. 6 lỗi còn lại có từ trước, ở các file không đụng tới: `BattlePage`, `FindRoomModal`, `RoomExitConfirmModal`.
 
+## Chỉnh sửa sau F10 — Bỏ card "Tiếp tục học"
+- Trang Học Writing bỏ card "Tiếp tục học". Link "Lịch sử học tập" ở đầu trang và tiêu đề trang lịch sử đổi thành "Các câu đã làm".
+- Bỏ API `GET /learn-writing/attempts/continue`, `WritingAttemptService.list_recent_attempts`, `learnWritingApi.getContinueAttempts` và cấu hình `writing_continue_list_size` vì không còn chỗ nào dùng.
+
 <!--
 Mẫu cho mỗi feature:
 

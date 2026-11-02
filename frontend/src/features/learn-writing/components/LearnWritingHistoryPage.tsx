@@ -130,8 +130,7 @@ export const LearnWritingHistoryPage: React.FC<LearnWritingHistoryPageProps> = (
                 </button>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="text-3xl font-black text-gray-900 tracking-tight">Lịch sử học tập</h1>
-                        <p className="text-sm text-gray-500 mt-1">Nhìn lại bản nháp và các bài luyện tập đã nộp của bạn.</p>
+                        <h1 className="text-3xl font-black text-gray-900 tracking-tight">Các câu đã làm</h1>
                     </div>
                     <button
                         type="button"

@@ -17,7 +17,6 @@ from app.core.constants import (
     WRITING_ATTEMPT_FAILED,
     WRITING_ATTEMPT_IN_PROGRESS,
     WRITING_ATTEMPT_SUBMITTED,
-    WRITING_ATTEMPT_SUBMITTED_STATUSES,
     WRITING_MODE_MOCK,
 )
 from app.core.permissions import release_quota, reserve_writing_quota
@@ -502,31 +501,3 @@ class WritingAttemptService:
             .limit(limit)
         )
         return list((await db.execute(stmt)).scalars().all()), total
-
-    @staticmethod
-    async def list_recent_attempts(db: AsyncSession, user: User, mode: str, limit: int) -> list[WritingAttempt]:
-        """
-        List the learner's most recently updated in-progress or submitted attempts of a mode.
-
-        Parameters:
-            db: Database session.
-            user: Learner.
-            mode: Attempt mode.
-            limit: Maximum number of attempts.
-
-        Returns:
-            Attempts with answers loaded, most recently updated first.
-        """
-        await WritingAttemptService.expire_overdue_attempts(db, user.id)
-        stmt = (
-            select(WritingAttempt)
-            .options(selectinload(WritingAttempt.answers))
-            .where(
-                WritingAttempt.user_id == user.id,
-                WritingAttempt.mode == mode,
-                WritingAttempt.status.in_((WRITING_ATTEMPT_IN_PROGRESS, *WRITING_ATTEMPT_SUBMITTED_STATUSES)),
-            )
-            .order_by(WritingAttempt.updated_at.desc())
-            .limit(limit)
-        )
-        return list((await db.execute(stmt)).scalars().all())

@@ -5,7 +5,6 @@ import { LEARN_WRITING_AI_TIMEOUT_MS } from "./learnWritingConstants";
 import type {
     DraftFeedback,
     LearnAttemptDetail,
-    LearnAttemptItem,
     LearnAttemptListParams,
     LearnAttemptListResponse,
     LearnGuide,
@@ -123,16 +122,6 @@ export const learnWritingApi = {
             { content },
             { timeout: LEARN_WRITING_AI_TIMEOUT_MS }
         );
-        return response.data;
-    },
-
-    /**
-     * Fetch the learner's most recent in-progress or submitted practice attempts.
-     *
-     * @returns Attempt summaries
-     */
-    async getContinueAttempts(): Promise<LearnAttemptItem[]> {
-        const response = await apiClient.get<LearnAttemptItem[]>(`${BASE_PATH}/attempts/continue`);
         return response.data;
     },
 
