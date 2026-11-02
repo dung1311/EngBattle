@@ -132,8 +132,8 @@ export const MockWritingHomePage: React.FC<MockWritingHomePageProps> = ({
 
     const startMock = async (test: MockTestItem) => {
         const confirmed = await confirm({
-            title: `Bắt đầu thi thử "${test.title}"?`,
-            message: `Đồng hồ ${test.duration_minutes} phút chạy ngay, không có gợi ý, và tính 1 lượt thi thử trong ngày (không hoàn lại nếu bỏ giữa chừng).`,
+            title: `Bắt đầu làm đề "${test.title}"?`,
+            message: `Khi bắt đầu làm bài hệ thống sẽ trừ 1 lượt thi thử trong ngày`,
             confirmText: "Bắt đầu thi",
         });
         if (!confirmed) return;
