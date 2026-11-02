@@ -11,7 +11,7 @@ from app.models.ai_api_log import AIApiLog
 
 logger = logging.getLogger("engbattle.ai.call_log")
 
-AIActionType = Literal["evaluation", "exam_generation"]
+AIActionType = Literal["evaluation", "exam_generation", "writing_guide_generation", "writing_grading", "writing_draft_feedback"]
 AICallStatus = Literal["success", "failed"]
 AIStatsWindowDays = Literal[1, 7, 30]
 AI_STATS_WINDOW_DAYS: tuple[int, ...] = get_args(AIStatsWindowDays)

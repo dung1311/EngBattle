@@ -7,6 +7,7 @@ from arq.connections import ArqRedis, RedisSettings
 from app.core.config import settings
 
 EVALUATE_BATTLE_JOB_NAME = "evaluate_battle_job"
+EVALUATE_WRITING_JOB_NAME = "evaluate_writing_job"
 
 _arq_pool: Optional[ArqRedis] = None
 
@@ -67,4 +68,25 @@ async def enqueue_evaluation(room_id: uuid.UUID) -> None:
         EVALUATE_BATTLE_JOB_NAME,
         str(room_id),
         _job_id=f"eval:{room_id}:{uuid.uuid4().hex[:8]}",
+    )
+
+
+async def enqueue_writing_evaluation(attempt_id: uuid.UUID, defer_seconds: int = 0) -> None:
+    """
+    Enqueue an AI grading job for a writing attempt with a unique job ID per attempt.
+
+    Parameters:
+        attempt_id: Identifier of the writing attempt to grade.
+        defer_seconds: Delay before the job may start.
+
+    Raises:
+        RuntimeError: When the ARQ pool has not been initialized.
+    """
+    if _arq_pool is None:
+        raise RuntimeError("ARQ pool is not initialized.")
+    await _arq_pool.enqueue_job(
+        EVALUATE_WRITING_JOB_NAME,
+        str(attempt_id),
+        _job_id=f"writing_eval:{attempt_id}:{uuid.uuid4().hex[:8]}",
+        _defer_by=defer_seconds or None,
     )

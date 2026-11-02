@@ -1,0 +1,105 @@
+{
+  "topics": [
+    {"exam_type": "ielts", "slug": "education", "name": "Giáo dục"},
+    {"exam_type": "ielts", "slug": "environment", "name": "Môi trường"},
+    {"exam_type": "ielts", "slug": "technology", "name": "Công nghệ"},
+    {"exam_type": "ielts", "slug": "health", "name": "Sức khỏe"},
+    {"exam_type": "ielts", "slug": "work", "name": "Công việc"},
+    {"exam_type": "toeic", "slug": "office", "name": "Văn phòng"},
+    {"exam_type": "toeic", "slug": "travel", "name": "Du lịch"},
+    {"exam_type": "toeic", "slug": "shopping", "name": "Mua sắm"},
+    {"exam_type": "toeic", "slug": "dining", "name": "Ăn uống"}
+  ],
+  "ielts_task1": [
+    {
+      "key": "internet_users",
+      "topic": "technology",
+      "title": "Internet users in three countries 2000–2020",
+      "prompt_text": "The line graph below shows the percentage of the population using the Internet in three countries between 2000 and 2020.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.",
+      "chart": {
+        "type": "line",
+        "title": "Internet users (% of population)",
+        "unit": "%",
+        "x_labels": ["2000", "2005", "2010", "2015", "2020"],
+        "series": {"Canada": [51, 72, 80, 89, 93], "Mexico": [5, 17, 31, 57, 72], "Vietnam": [0, 13, 31, 45, 70]}
+      }
+    },
+    {
+      "key": "study_hours",
+      "topic": "education",
+      "title": "Weekly study hours by subject: boys and girls",
+      "prompt_text": "The bar chart below shows the average number of hours per week that secondary school boys and girls spent studying five subjects at home.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.",
+      "chart": {
+        "type": "bar",
+        "title": "Average home study hours per week",
+        "unit": "h",
+        "x_labels": ["Maths", "Science", "English", "History", "Art"],
+        "series": {"Boys": [4.5, 3.8, 2.6, 1.5, 0.8], "Girls": [4.1, 3.2, 3.4, 2.0, 1.6]}
+      }
+    },
+    {
+      "key": "electricity_sources",
+      "topic": "environment",
+      "title": "Electricity generation sources 2010 vs 2020",
+      "prompt_text": "The bar chart below compares the share of electricity generated from five sources in one country in 2010 and 2020.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.",
+      "chart": {
+        "type": "bar",
+        "title": "Electricity generation by source (%)",
+        "unit": "%",
+        "x_labels": ["Coal", "Gas", "Hydro", "Solar", "Wind"],
+        "series": {"2010": [48, 27, 18, 2, 5], "2020": [30, 25, 17, 14, 14]}
+      }
+    },
+    {
+      "key": "clinic_visits",
+      "topic": "health",
+      "title": "Monthly clinic visits by age group in 2023",
+      "prompt_text": "The line graph below shows the number of visits to a city health clinic by three age groups each month in 2023.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.",
+      "chart": {
+        "type": "line",
+        "title": "Clinic visits per month (thousands)",
+        "unit": "k",
+        "x_labels": ["Jan", "Mar", "May", "Jul", "Sep", "Nov"],
+        "series": {"Under 18": [6.2, 5.1, 3.4, 2.8, 4.9, 6.5], "18-64": [8.0, 7.6, 7.1, 6.9, 7.4, 8.2], "65+": [9.5, 8.1, 6.0, 5.2, 7.3, 10.1]}
+      }
+    }
+  ],
+  "ielts_task2": [
+    {"key": "online_learning", "topic": "education", "title": "Online learning vs classroom learning", "prompt_text": "Some people believe that online learning is more effective than classroom learning.\n\nTo what extent do you agree or disagree?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+    {"key": "plastic_ban", "topic": "environment", "title": "Banning single-use plastic", "prompt_text": "Some governments have banned single-use plastic products such as bags and straws. Others believe that this is not an effective way to reduce pollution.\n\nDiscuss both views and give your own opinion.\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+    {"key": "screen_time_children", "topic": "technology", "title": "Children and screen time", "prompt_text": "Children today spend more time on smartphones and tablets than ever before.\n\nWhat are the causes of this trend, and what effects does it have on children?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+    {"key": "public_health_spending", "topic": "health", "title": "Prevention vs treatment in public health", "prompt_text": "Some people think governments should spend more money on preventing illness than on treating people who are already ill.\n\nTo what extent do you agree or disagree?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+    {"key": "remote_work", "topic": "work", "title": "Working from home", "prompt_text": "More and more companies allow their employees to work from home.\n\nDo the advantages of this development outweigh the disadvantages?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+    {"key": "job_satisfaction", "topic": "work", "title": "Salary or job satisfaction", "prompt_text": "Some people prefer a job with a high salary, while others prefer a job they enjoy even if it pays less.\n\nDiscuss both views and give your own opinion.\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."}
+  ],
+  "toeic_picture": [
+    {"key": "pic01", "topic": "office", "title": "Picture sentence: woman / laptop", "required_words": ["woman", "laptop"]},
+    {"key": "pic02", "topic": "office", "title": "Picture sentence: meeting / around", "required_words": ["meeting", "around"]},
+    {"key": "pic03", "topic": "office", "title": "Picture sentence: file / because", "required_words": ["file", "because"]},
+    {"key": "pic04", "topic": "travel", "title": "Picture sentence: passengers / wait", "required_words": ["passengers", "wait"]},
+    {"key": "pic05", "topic": "travel", "title": "Picture sentence: suitcase / next to", "required_words": ["suitcase", "next to"]},
+    {"key": "pic06", "topic": "shopping", "title": "Picture sentence: customer / pay", "required_words": ["customer", "pay"]},
+    {"key": "pic07", "topic": "shopping", "title": "Picture sentence: shelf / while", "required_words": ["shelf", "while"]},
+    {"key": "pic08", "topic": "dining", "title": "Picture sentence: waiter / serve", "required_words": ["waiter", "serve"]},
+    {"key": "pic09", "topic": "dining", "title": "Picture sentence: menu / so that", "required_words": ["menu", "so that"]},
+    {"key": "pic10", "topic": "travel", "title": "Picture sentence: bicycle / along", "required_words": ["bicycle", "along"]}
+  ],
+  "toeic_picture_prompt_text": "Write ONE sentence that is based on the picture. Use the TWO words or phrases given below the picture. You can change the forms of the words and you can use the words in any order.",
+  "toeic_email": [
+    {"key": "email_welcome", "topic": "office", "title": "Welcome to the new office", "prompt_text": "From: Linda Park, Office Manager\nTo: New staff\nSubject: Welcome to Brightway Consulting\n\nWelcome to the team! We hope your first week goes smoothly. If you have any questions about the office, equipment, or company policies, please let me know.\n\nDirections: Respond to the e-mail as if you are a new employee. In your e-mail, ask TWO questions and make ONE request."},
+    {"key": "email_hotel", "topic": "travel", "title": "Hotel reservation confirmation", "prompt_text": "From: Riverside Hotel Reservations\nTo: Guest\nSubject: Your reservation\n\nThank you for booking a double room for three nights next month. Please contact us if there is anything we can do to make your stay more comfortable.\n\nDirections: Respond to the e-mail. In your e-mail, make TWO requests and give ONE piece of information about your arrival."},
+    {"key": "email_order", "topic": "shopping", "title": "Delayed online order", "prompt_text": "From: ShopNow Customer Service\nTo: Customer\nSubject: Update on your order #48213\n\nWe are sorry to inform you that the desk chair you ordered is currently out of stock. We expect new stock to arrive in two weeks. Please tell us how you would like to proceed.\n\nDirections: Respond to the e-mail as the customer. In your e-mail, explain ONE problem the delay causes and make TWO suggestions."},
+    {"key": "email_catering", "topic": "dining", "title": "Catering for a company event", "prompt_text": "From: Green Leaf Catering\nTo: Event organizer\nSubject: Your upcoming company lunch\n\nThank you for choosing us for your company lunch on Friday. Please send us any details we should know before we prepare the menu.\n\nDirections: Respond to the e-mail. In your e-mail, give TWO pieces of information and ask ONE question."}
+  ],
+  "toeic_opinion": [
+    {"key": "op_teamwork", "topic": "office", "title": "Working alone or in a team", "prompt_text": "Some people prefer to work alone, while others prefer to work as part of a team. Which do you prefer? Give reasons or examples to support your opinion."},
+    {"key": "op_travel_business", "topic": "travel", "title": "Business travel or video meetings", "prompt_text": "Do you agree or disagree with the following statement? Companies should replace most business trips with video meetings. Give reasons or examples to support your opinion."},
+    {"key": "op_online_shopping", "topic": "shopping", "title": "Online shopping vs stores", "prompt_text": "What do you think is the best way to buy clothes: online or in a physical store? Give reasons or examples to support your opinion."}
+  ],
+  "tests": [
+    {"exam_type": "ielts", "title": "IELTS Academic Writing Practice Test 1", "items": ["internet_users", "online_learning"]},
+    {"exam_type": "ielts", "title": "IELTS Academic Writing Practice Test 2", "items": ["study_hours", "remote_work"]},
+    {"exam_type": "toeic", "title": "TOEIC Writing Practice Test 1", "items": ["pic01", "pic02", "pic03", "pic04", "pic05", "email_welcome", "email_hotel", "op_teamwork"]},
+    {"exam_type": "toeic", "title": "TOEIC Writing Practice Test 2", "items": ["pic06", "pic07", "pic08", "pic09", "pic10", "email_order", "email_catering", "op_online_shopping"]}
+  ]
+}

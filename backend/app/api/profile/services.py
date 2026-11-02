@@ -3,7 +3,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.permissions import get_user_quota_status
+from app.core.permissions import (
+    WRITING_MOCK_QUOTA_FEATURE,
+    WRITING_PRACTICE_QUOTA_FEATURE,
+    get_user_quota_status,
+)
 from app.models.user import User
 from app.schemas.profile import QuotaDetail, UserQuotasResponse, UpdateProfileRequest
 
@@ -21,6 +25,18 @@ SYSTEM_QUOTAS = [
         "name": "Tạo đề bằng AI",
         "free_limit": settings.ai_exam_gen_free_daily_limit,
         "pro_limit": settings.ai_exam_gen_pro_daily_limit,
+    },
+    {
+        "feature_key": WRITING_PRACTICE_QUOTA_FEATURE,
+        "name": "Lượt chấm bài luyện Writing",
+        "free_limit": settings.writing_practice_free_daily_limit,
+        "pro_limit": settings.writing_practice_pro_daily_limit,
+    },
+    {
+        "feature_key": WRITING_MOCK_QUOTA_FEATURE,
+        "name": "Lượt thi thử Writing",
+        "free_limit": settings.writing_mock_free_daily_limit,
+        "pro_limit": settings.writing_mock_pro_daily_limit,
     },
 ]
 

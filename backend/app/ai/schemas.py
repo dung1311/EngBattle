@@ -69,3 +69,56 @@ class UpdateAdminAISettingsPayload(BaseModel):
     temperature_eval: Optional[float] = None
     temperature_gen: Optional[float] = None
     cooldown_seconds: Optional[int] = None
+
+
+class WritingGuideAIResponse(BaseModel):
+    """Generated hints and sample answer of a writing prompt for one target level."""
+    outline: list[str] = Field(..., description="Outline steps in Vietnamese, one item per paragraph or move")
+    vocabulary: list[str] = Field(
+        ..., description="English words or phrases formatted as 'word (part of speech): Vietnamese meaning'"
+    )
+    structures: list[str] = Field(
+        ..., description="English example sentence patterns, each followed by ' — ' and a short Vietnamese usage note"
+    )
+    sample_answer: str = Field(..., description="Complete English sample answer written at the target level")
+
+
+class WritingCriterionAIItem(BaseModel):
+    """Assessment of one scoring criterion of a writing answer."""
+    key: str = Field(..., description="Criterion key exactly as listed in the rubric")
+    score: Optional[int] = Field(
+        default=None, description="Whole-band score for IELTS criteria; null for TOEIC criteria"
+    )
+    strengths: str = Field(..., description="Strengths for this criterion, in Vietnamese")
+    weaknesses: str = Field(..., description="Weaknesses for this criterion, in Vietnamese")
+
+
+class WritingCorrectionAIItem(BaseModel):
+    """One error found in the learner answer."""
+    original: str = Field(..., description="Exact excerpt copied from the learner answer")
+    corrected: str = Field(..., description="Corrected English excerpt")
+    explanation: str = Field(..., description="Short explanation of the error, in Vietnamese")
+
+
+class WritingGradeAIResponse(BaseModel):
+    """Structured grading output of one writing answer."""
+    criteria: list[WritingCriterionAIItem] = Field(..., description="One item per rubric criterion")
+    score: Optional[int] = Field(
+        default=None, description="TOEIC question rating on the ETS scale; null for IELTS tasks"
+    )
+    summary: str = Field(..., description="Overall comment and the most important next step, in Vietnamese")
+    corrections: list[WritingCorrectionAIItem] = Field(..., description="Up to 15 most important corrections")
+    rewrite: Optional[str] = Field(
+        default=None, description="Improved English version of the learner answer at the requested target level"
+    )
+
+
+class WritingRewriteAIResponse(BaseModel):
+    """Improved version of a learner answer at a target level."""
+    rewrite: str = Field(..., description="Improved English version keeping the learner's ideas")
+
+
+class WritingDraftFeedbackAIResponse(BaseModel):
+    """Formative feedback on an unfinished writing draft."""
+    suggestions: list[str] = Field(..., description="2 to 3 concrete next steps in Vietnamese")
+    issues: list[WritingCorrectionAIItem] = Field(..., description="Up to 3 most important errors in the draft")

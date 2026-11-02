@@ -13,8 +13,10 @@ from app.api.rooms.services import RoomService
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.core.logging import setup_logging
+from app.api.writing.grading_service import WritingGradingService
 from app.core.queue import (
     EVALUATE_BATTLE_JOB_NAME,
+    EVALUATE_WRITING_JOB_NAME,
     enqueue_evaluation,
     get_arq_redis_settings,
     set_arq_pool,
@@ -58,6 +60,18 @@ async def evaluate_battle_job(ctx: dict[str, Any], room_id: str) -> None:
     """
     async with AsyncSessionLocal() as session:
         await BattleService.run_evaluation(session, uuid.UUID(room_id))
+
+
+async def evaluate_writing_job(ctx: dict[str, Any], attempt_id: str) -> None:
+    """
+    Run AI grading of a writing attempt in an isolated database session.
+
+    Parameters:
+        ctx: ARQ job context.
+        attempt_id: Identifier of the writing attempt to grade.
+    """
+    async with AsyncSessionLocal() as session:
+        await WritingGradingService.run_grading(session, uuid.UUID(attempt_id))
 
 
 async def recover_stuck_evaluations(db: AsyncSession) -> None:
@@ -107,7 +121,7 @@ async def recover_stuck_evaluations(db: AsyncSession) -> None:
 
 async def recover_rooms_job(ctx: dict[str, Any]) -> None:
     """
-    Periodic job that cleans up stale rooms and recovers stuck evaluations.
+    Periodic job that cleans up stale rooms and recovers stuck battle evaluations and writing gradings.
 
     Parameters:
         ctx: ARQ job context.
@@ -115,6 +129,7 @@ async def recover_rooms_job(ctx: dict[str, Any]) -> None:
     async with AsyncSessionLocal() as session:
         await RoomService.cleanup_stale_rooms(session)
         await recover_stuck_evaluations(session)
+        await WritingGradingService.recover_stuck_gradings(session)
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -142,7 +157,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    """ARQ worker configuration for battle evaluation and periodic room maintenance."""
+    """ARQ worker configuration for battle evaluation, writing grading and periodic maintenance."""
 
     functions = [
         func(
@@ -150,7 +165,13 @@ class WorkerSettings:
             name=EVALUATE_BATTLE_JOB_NAME,
             timeout=settings.evaluation_job_timeout_seconds,
             max_tries=1,
-        )
+        ),
+        func(
+            evaluate_writing_job,
+            name=EVALUATE_WRITING_JOB_NAME,
+            timeout=settings.writing_evaluation_job_timeout_seconds,
+            max_tries=1,
+        ),
     ]
     cron_jobs = [
         cron(

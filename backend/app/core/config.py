@@ -76,10 +76,63 @@ class Settings(BaseSettings):
     cloudinary_api_key: str = ""
     cloudinary_api_secret: str = ""
     cloudinary_folder: str = "EngBattle"
+    cloudinary_upload_api_base_url: str = "https://api.cloudinary.com/v1_1"
+    cloudinary_delivery_base_url: str = "https://res.cloudinary.com"
+
+    # Writing
+    writing_image_subfolder: str = "writing"
+    writing_image_allowed_formats: str = "jpg,png,webp"
+    writing_image_max_bytes: int = 5242880
+    writing_ielts_test_duration_minutes: int = 60
+    writing_toeic_test_duration_minutes: int = 60
+    writing_ielts_target_levels: list[str] = ["5.5", "6.5", "7.5"]
+    writing_toeic_target_levels: list[str] = ["140", "170", "200"]
+    writing_image_fetch_timeout_seconds: float = 15.0
+    writing_task_recommended_minutes: dict[str, int] = {
+        "ielts_task1": 20,
+        "ielts_task2": 40,
+        "toeic_picture_sentence": 8,
+        "toeic_email": 10,
+        "toeic_opinion": 30,
+    }
+    writing_task_min_words: dict[str, int] = {
+        "ielts_task1": 150,
+        "ielts_task2": 250,
+        "toeic_opinion": 300,
+    }
+    writing_submit_grace_seconds: int = 30
+    writing_practice_free_daily_limit: int = 2
+    writing_practice_pro_daily_limit: int = 20
+    writing_mock_free_daily_limit: int = 1
+    writing_mock_pro_daily_limit: int = 5
+    writing_learner_page_size_max: int = 50
+    writing_continue_list_size: int = 5
+    writing_evaluation_job_timeout_seconds: int = 900
+    writing_evaluation_lock_ttl_seconds: int = 960
+    writing_evaluation_retry_delay_seconds: int = 30
+    writing_grading_concurrency: int = 4
+    writing_draft_feedback_free_limit: int = 3
+    writing_draft_feedback_pro_limit: int = 10
+    writing_draft_feedback_min_words: int = 20
+    writing_toeic_level_rules: list[dict[str, int]] = [
+        {"min_score": 200, "max_score": 200, "picture_min": 15, "email_min": 8, "opinion_min": 5, "raw_min": 0},
+        {"min_score": 170, "max_score": 190, "picture_min": 13, "email_min": 7, "opinion_min": 4, "raw_min": 0},
+        {"min_score": 140, "max_score": 160, "picture_min": 12, "email_min": 6, "opinion_min": 3, "raw_min": 0},
+        {"min_score": 110, "max_score": 130, "picture_min": 10, "email_min": 4, "opinion_min": 2, "raw_min": 0},
+        {"min_score": 90, "max_score": 100, "picture_min": 9, "email_min": 4, "opinion_min": 0, "raw_min": 0},
+        {"min_score": 70, "max_score": 80, "picture_min": 7, "email_min": 0, "opinion_min": 0, "raw_min": 0},
+        {"min_score": 50, "max_score": 60, "picture_min": 4, "email_min": 0, "opinion_min": 0, "raw_min": 0},
+        {"min_score": 40, "max_score": 40, "picture_min": 0, "email_min": 0, "opinion_min": 0, "raw_min": 3},
+        {"min_score": 0, "max_score": 30, "picture_min": 0, "email_min": 0, "opinion_min": 0, "raw_min": 0},
+    ]
 
     # Rate Limits
     rate_limit_create_order: str = "10/minute"
     rate_limit_ai_generate_room: str = "5/minute"
+    rate_limit_ai_writing_guide: str = "10/minute"
+    rate_limit_writing_learner_guide: str = "10/minute"
+    rate_limit_writing_regrade: str = "3/minute"
+    rate_limit_writing_draft_feedback: str = "10/minute"
     rate_limit_join_room: str = "10/minute"
     rate_limit_login: str = "10/minute"
     rate_limit_register: str = "5/minute"

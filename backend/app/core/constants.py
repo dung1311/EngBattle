@@ -51,3 +51,107 @@ EXAM_DIFFICULTY_SENTENCE_COUNTS: dict[str, int] = {
     "medium": 7,
     "hard": 8,
 }
+
+WRITING_EXAM_IELTS = "ielts"
+WRITING_EXAM_TOEIC = "toeic"
+WRITING_EXAM_TYPES: tuple[str, ...] = (WRITING_EXAM_IELTS, WRITING_EXAM_TOEIC)
+WRITING_EXAM_TYPE_PATTERN = r"^(ielts|toeic)$"
+WRITING_TASK_IELTS_TASK1 = "ielts_task1"
+WRITING_TASK_IELTS_TASK2 = "ielts_task2"
+WRITING_TASK_TOEIC_PICTURE_SENTENCE = "toeic_picture_sentence"
+WRITING_TASK_TOEIC_EMAIL = "toeic_email"
+WRITING_TASK_TOEIC_OPINION = "toeic_opinion"
+WRITING_TASK_TYPES_BY_EXAM: dict[str, tuple[str, ...]] = {
+    WRITING_EXAM_IELTS: (WRITING_TASK_IELTS_TASK1, WRITING_TASK_IELTS_TASK2),
+    WRITING_EXAM_TOEIC: (
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_EMAIL,
+        WRITING_TASK_TOEIC_OPINION,
+    ),
+}
+WRITING_TASK_TYPES: tuple[str, ...] = tuple(
+    task_type for task_types in WRITING_TASK_TYPES_BY_EXAM.values() for task_type in task_types
+)
+WRITING_TASK_TYPE_PATTERN = rf"^({'|'.join(WRITING_TASK_TYPES)})$"
+WRITING_IMAGE_TASK_TYPES: frozenset[str] = frozenset(
+    {WRITING_TASK_IELTS_TASK1, WRITING_TASK_TOEIC_PICTURE_SENTENCE}
+)
+WRITING_REQUIRED_WORDS_TASK_TYPES: frozenset[str] = frozenset({WRITING_TASK_TOEIC_PICTURE_SENTENCE})
+WRITING_REQUIRED_WORDS_COUNT = 2
+WRITING_TOPIC_SLUG_PATTERN = r"^[a-z0-9]+(?:_[a-z0-9]+)*$"
+WRITING_PUBLISH_FIELD_IMAGE = "image"
+WRITING_PUBLISH_FIELD_REQUIRED_WORDS = "required_words"
+WRITING_TEST_STRUCTURE: dict[str, tuple[str, ...]] = {
+    WRITING_EXAM_IELTS: (WRITING_TASK_IELTS_TASK1, WRITING_TASK_IELTS_TASK2),
+    WRITING_EXAM_TOEIC: (
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_PICTURE_SENTENCE,
+        WRITING_TASK_TOEIC_EMAIL,
+        WRITING_TASK_TOEIC_EMAIL,
+        WRITING_TASK_TOEIC_OPINION,
+    ),
+}
+WRITING_MODE_PRACTICE = "practice"
+WRITING_MODE_MOCK = "mock"
+WRITING_MODES: tuple[str, ...] = (WRITING_MODE_PRACTICE, WRITING_MODE_MOCK)
+WRITING_MODE_PATTERN = r"^(practice|mock)$"
+WRITING_ATTEMPT_IN_PROGRESS = "in_progress"
+WRITING_ATTEMPT_SUBMITTED = "submitted"
+WRITING_ATTEMPT_EXPIRED = "expired"
+WRITING_ATTEMPT_ABANDONED = "abandoned"
+WRITING_ATTEMPT_GRADING = "grading"
+WRITING_ATTEMPT_GRADED = "graded"
+WRITING_ATTEMPT_FAILED = "failed"
+WRITING_ATTEMPT_STATUSES: tuple[str, ...] = (
+    WRITING_ATTEMPT_IN_PROGRESS,
+    WRITING_ATTEMPT_SUBMITTED,
+    WRITING_ATTEMPT_GRADING,
+    WRITING_ATTEMPT_GRADED,
+    WRITING_ATTEMPT_FAILED,
+    WRITING_ATTEMPT_EXPIRED,
+    WRITING_ATTEMPT_ABANDONED,
+)
+WRITING_ATTEMPT_SUBMITTED_STATUSES: tuple[str, ...] = (
+    WRITING_ATTEMPT_SUBMITTED,
+    WRITING_ATTEMPT_GRADING,
+    WRITING_ATTEMPT_GRADED,
+    WRITING_ATTEMPT_FAILED,
+)
+WRITING_ATTEMPT_STATUS_PATTERN = r"^(in_progress|submitted|grading|graded|failed|expired|abandoned)$"
+WRITING_IELTS_CRITERIA_BY_TASK: dict[str, tuple[str, ...]] = {
+    WRITING_TASK_IELTS_TASK1: ("task_achievement", "coherence_cohesion", "lexical_resource", "grammatical_range_accuracy"),
+    WRITING_TASK_IELTS_TASK2: ("task_response", "coherence_cohesion", "lexical_resource", "grammatical_range_accuracy"),
+}
+WRITING_IELTS_CRITERION_LABELS: dict[str, str] = {
+    "task_achievement": "Task Achievement",
+    "task_response": "Task Response",
+    "coherence_cohesion": "Coherence & Cohesion",
+    "lexical_resource": "Lexical Resource",
+    "grammatical_range_accuracy": "Grammatical Range & Accuracy",
+}
+WRITING_IELTS_BAND_MAX = 9
+WRITING_TOEIC_MAX_SCORE_BY_TASK: dict[str, int] = {
+    WRITING_TASK_TOEIC_PICTURE_SENTENCE: 3,
+    WRITING_TASK_TOEIC_EMAIL: 4,
+    WRITING_TASK_TOEIC_OPINION: 5,
+}
+WRITING_TOEIC_CRITERIA_BY_TASK: dict[str, tuple[str, ...]] = {
+    WRITING_TASK_TOEIC_PICTURE_SENTENCE: ("grammar", "key_words", "relevance"),
+    WRITING_TASK_TOEIC_EMAIL: ("task_completion", "sentence_quality", "vocabulary", "organization"),
+    WRITING_TASK_TOEIC_OPINION: ("opinion_support", "grammar", "vocabulary", "organization"),
+}
+WRITING_TOEIC_CRITERION_LABELS: dict[str, str] = {
+    "grammar": "Ngữ pháp",
+    "key_words": "Dùng từ bắt buộc",
+    "relevance": "Liên quan tới tranh",
+    "task_completion": "Hoàn thành yêu cầu email",
+    "sentence_quality": "Chất lượng & đa dạng câu",
+    "vocabulary": "Từ vựng",
+    "organization": "Tổ chức bài",
+    "opinion_support": "Lý do & ví dụ hỗ trợ quan điểm",
+}
+WRITING_TOEIC_SCALED_MAX = 200
+WRITING_TOEIC_SCALED_STEP = 10

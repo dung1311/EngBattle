@@ -3,7 +3,7 @@ import json
 import logging
 import random
 import re
-from typing import Any, Optional, TypeVar
+from typing import Any, Optional, Sequence, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
@@ -14,6 +14,7 @@ from .gemini_types import (
     GenerateContentRequest,
     GenerateContentResponse,
     GenerationConfig,
+    InlineData,
     Part,
     ResponseFormat,
     TextResponseFormat,
@@ -108,6 +109,7 @@ class GeminiClient:
         system_instruction: str,
         temperature: float,
         response_model: type[BaseModel],
+        images: Sequence[InlineData] = (),
     ) -> GenerateContentRequest:
         """
         Build a generateContent request asking for JSON output matching a Pydantic model.
@@ -117,12 +119,13 @@ class GeminiClient:
             system_instruction: System instruction text; omitted when empty.
             temperature: Sampling temperature.
             response_model: Pydantic model describing the expected JSON output.
+            images: Inline images placed before the prompt text in the user content.
 
         Returns:
             The typed request body.
         """
         return GenerateContentRequest(
-            contents=[Content(parts=[Part(text=prompt)])],
+            contents=[Content(parts=[*(Part(inline_data=image) for image in images), Part(text=prompt)])],
             system_instruction=Content(parts=[Part(text=system_instruction)]) if system_instruction else None,
             generation_config=GenerationConfig(
                 temperature=temperature,
@@ -209,6 +212,7 @@ class GeminiClient:
         system_instruction: str = "",
         model: Optional[str] = None,
         temperature: float = 0.2,
+        images: Sequence[InlineData] = (),
     ) -> ResponseModelT:
         """
         Generate structured JSON output from Gemini validated against a Pydantic model.
@@ -225,6 +229,7 @@ class GeminiClient:
             system_instruction: System instruction text.
             model: Gemini model ID; defaults to the configured model.
             temperature: Sampling temperature.
+            images: Inline images sent before the prompt text.
 
         Returns:
             The validated output model.
@@ -240,7 +245,7 @@ class GeminiClient:
             raise AINoKeyConfiguredException("No API key has been configured in the AI system.")
 
         url = f"{GEMINI_API_BASE_URL}/{model or self.default_model}:generateContent"
-        payload = self._build_request(prompt, system_instruction, temperature, response_model).to_payload()
+        payload = self._build_request(prompt, system_instruction, temperature, response_model, images).to_payload()
         key_attempts_limit = max(total_keys * 2, 2)
         key_attempts = 0
         transient_attempts = 0

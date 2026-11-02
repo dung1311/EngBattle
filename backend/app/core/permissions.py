@@ -275,3 +275,49 @@ async def reserve_ai_exam_quota(user: User) -> str:
         )
     return key
 
+
+
+WRITING_PRACTICE_QUOTA_FEATURE = "writing_practice"
+WRITING_MOCK_QUOTA_FEATURE = "writing_mock"
+
+
+async def reserve_writing_quota(user: User, feature_key: str) -> str:
+    """
+    Atomically reserve one writing practice submission or mock test start from the user's daily quota.
+
+    Parameters:
+        user: Learner consuming the quota.
+        feature_key: WRITING_PRACTICE_QUOTA_FEATURE or WRITING_MOCK_QUOTA_FEATURE.
+
+    Returns:
+        The incremented Redis key, to be passed to release_quota when the operation fails.
+
+    Raises:
+        HTTPException: 429 when the daily limit of the user's tier is reached.
+        KeyError: When the feature key is not a writing quota feature.
+    """
+    limits = {
+        WRITING_PRACTICE_QUOTA_FEATURE: (
+            settings.writing_practice_free_daily_limit,
+            settings.writing_practice_pro_daily_limit,
+            "lượt chấm bài luyện Writing",
+        ),
+        WRITING_MOCK_QUOTA_FEATURE: (
+            settings.writing_mock_free_daily_limit,
+            settings.writing_mock_pro_daily_limit,
+            "lượt thi thử Writing",
+        ),
+    }
+    free_limit, pro_limit, label = limits[feature_key]
+    daily_limit = pro_limit if user.is_pro else free_limit
+    key = f"quota:{feature_key}:{user.id}:{get_vietnam_today_str()}"
+    exceeded_positions = await _reserve_quota_script(
+        keys=[key],
+        args=[daily_limit, get_seconds_until_midnight_vn()],
+    )
+    if exceeded_positions:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã dùng hết {daily_limit} {label} hôm nay. Vui lòng quay lại vào ngày mai hoặc nâng cấp PRO.",
+        )
+    return key

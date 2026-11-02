@@ -13,6 +13,15 @@ def get_vietnam_today_str() -> str:
     """Get current date string YYYY-MM-DD in Vietnam timezone."""
     return get_vietnam_now().strftime("%Y-%m-%d")
 
+def get_vietnam_today_start() -> datetime.datetime:
+    """
+    Get the start of the current Vietnam day as a timezone-aware datetime.
+
+    Returns:
+        Today's 00:00:00 in Vietnam timezone (UTC+7).
+    """
+    return get_vietnam_now().replace(hour=0, minute=0, second=0, microsecond=0)
+
 def get_seconds_until_midnight_vn() -> int:
     """Calculate remaining seconds until 23:59:59 tonight in Vietnam timezone."""
     now = get_vietnam_now()

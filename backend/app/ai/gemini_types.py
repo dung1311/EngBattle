@@ -15,10 +15,18 @@ class GeminiModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
 
 
+class InlineData(GeminiModel):
+    """Base64-encoded media bytes embedded in a request part."""
+
+    mime_type: str
+    data: str
+
+
 class Part(GeminiModel):
-    """A single content part; only text parts are used."""
+    """A single content part holding either text or inline media."""
 
     text: Optional[str] = None
+    inline_data: Optional[InlineData] = None
 
 
 class Content(GeminiModel):

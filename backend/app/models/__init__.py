@@ -6,6 +6,15 @@ from .battle import BattleSubmission, BattleResult
 from .setting import SystemSetting
 from .payment import PaymentOrder
 from .ai_api_log import AIApiLog
+from .writing import (
+    WritingTopic,
+    WritingPrompt,
+    WritingPromptGuide,
+    WritingTest,
+    WritingTestItem,
+    WritingAttempt,
+    WritingAnswer,
+)
 
 __all__ = [
     "Base",
@@ -20,4 +29,11 @@ __all__ = [
     "SystemSetting",
     "PaymentOrder",
     "AIApiLog",
+    "WritingTopic",
+    "WritingPrompt",
+    "WritingPromptGuide",
+    "WritingTest",
+    "WritingTestItem",
+    "WritingAttempt",
+    "WritingAnswer",
 ]

@@ -13,6 +13,7 @@ import { AdminBattlesTab } from "./AdminBattlesTab";
 import { AdminExamStudioTab } from "./AdminExamStudioTab";
 import { AdminAISettingsTab } from "./AdminAISettingsTab";
 import { AdminPaymentsTab } from "./AdminPaymentsTab";
+import { AdminWritingStudioTab } from "../writing/components/AdminWritingStudioTab";
 
 interface AdminDashboardPageProps {
     currentUser: User;
@@ -122,6 +123,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     )}
 
                     {activeTab === "exam-studio" && <AdminExamStudioTab />}
+
+                    {activeTab === "writing-studio" && <AdminWritingStudioTab />}
 
                     {activeTab === "payments" && <AdminPaymentsTab />}
 
