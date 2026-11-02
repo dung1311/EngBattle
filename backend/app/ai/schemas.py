@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -100,6 +100,15 @@ class WritingCorrectionAIItem(BaseModel):
     explanation: str = Field(..., description="Short explanation of the error, in Vietnamese")
 
 
+class WritingGradeCorrectionAIItem(WritingCorrectionAIItem):
+    """One error or improvement suggestion found in a graded learner answer."""
+    kind: Literal["error", "improvement"] = Field(
+        ...,
+        description='"error" for a real grammar, vocabulary, spelling or meaning mistake; '
+        '"improvement" for a correct excerpt that can be more natural, precise or higher-band',
+    )
+
+
 class WritingGradeAIResponse(BaseModel):
     """Structured grading output of one writing answer."""
     criteria: list[WritingCriterionAIItem] = Field(..., description="One item per rubric criterion")
@@ -107,9 +116,8 @@ class WritingGradeAIResponse(BaseModel):
         default=None, description="TOEIC question rating on the ETS scale; null for IELTS tasks"
     )
     summary: str = Field(..., description="Overall comment and the most important next step, in Vietnamese")
-    corrections: list[WritingCorrectionAIItem] = Field(..., description="Up to 15 most important corrections")
-    rewrite: Optional[str] = Field(
-        default=None, description="Improved English version of the learner answer at the requested target level"
+    corrections: list[WritingGradeCorrectionAIItem] = Field(
+        ..., description="Up to 15 most important errors followed by up to 8 improvement suggestions"
     )
 
 

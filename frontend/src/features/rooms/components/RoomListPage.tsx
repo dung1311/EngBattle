@@ -4,7 +4,6 @@ import {
     Plus,
     RotateCw,
     Users,
-    Info,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import type { RoomSummary, RoomDetail } from "../types";
@@ -19,8 +18,6 @@ import { DIFFICULTY_OPTIONS, getDifficultyMeta } from "../constants/difficulty";
 interface RoomListPageProps {
     currentUser: User;
     onEnterRoom?: (room: RoomDetail) => void;
-    roomAlertMessage?: string | null;
-    onClearRoomAlert?: () => void;
     onUpgradePro?: () => void;
     onQuotasChanged?: () => void;
     isSidebarOpen?: boolean;
@@ -29,8 +26,6 @@ interface RoomListPageProps {
 export const RoomListPage: React.FC<RoomListPageProps> = ({
     currentUser,
     onEnterRoom,
-    roomAlertMessage,
-    onClearRoomAlert,
     onUpgradePro,
     onQuotasChanged,
     isSidebarOpen = true,
@@ -163,28 +158,6 @@ export const RoomListPage: React.FC<RoomListPageProps> = ({
                             </button>
                         </div>
                     </div>
-
-                    {/* Room Alert Banner (e.g. room cancelled or left notification) */}
-                    {roomAlertMessage && (
-                        <div
-                            role="status"
-                            className="p-4 bg-amber-50 border border-amber-200 text-amber-900 text-[13.5px] rounded-xl flex items-center justify-between shadow-2xs animate-fadeIn"
-                        >
-                            <div className="flex items-center gap-2.5">
-                                <Info className="w-4.5 h-4.5 text-amber-600 shrink-0" />
-                                <span className="font-medium">{roomAlertMessage}</span>
-                            </div>
-                            {onClearRoomAlert && (
-                                <button
-                                    type="button"
-                                    onClick={onClearRoomAlert}
-                                    className="text-amber-600 hover:text-amber-800 font-bold ml-3 cursor-pointer text-base leading-none"
-                                >
-                                    ×
-                                </button>
-                            )}
-                        </div>
-                    )}
 
                     {/* Error Banner */}
                     {error && (

@@ -176,7 +176,8 @@ export const WritingAttemptDetailModal: React.FC<WritingAttemptDetailModalProps>
                                         </ul>
                                     )}
                                     <p className="text-gray-500">
-                                        {answer.result.corrections.length} lỗi được sửa · bài viết lại: {answer.result.rewrite ? "có" : "không"} · bài mẫu:{" "}
+                                        {answer.result.corrections.filter((c) => c.kind === "error").length} lỗi ·{" "}
+                                        {answer.result.corrections.filter((c) => c.kind === "improvement").length} gợi ý cải thiện · bài viết lại: {answer.result.rewrite ? "có" : "không"} · bài mẫu:{" "}
                                         {answer.result.sample_answer ? "có" : "không"}
                                     </p>
                                 </div>

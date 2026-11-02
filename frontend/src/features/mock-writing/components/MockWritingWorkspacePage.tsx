@@ -5,14 +5,15 @@ import { WritingAnswerEditor } from "../../writing-shared/components/WritingAnsw
 import { WritingAttemptAlerts } from "../../writing-shared/components/WritingAttemptAlerts";
 import { WritingPromptPanel } from "../../writing-shared/components/WritingPromptPanel";
 import { WritingResultView } from "../../writing-shared/components/WritingResultView";
-import { WritingServerSaveButton } from "../../writing-shared/components/WritingServerSaveButton";
 import { useWritingAnswerDrafts } from "../../writing-shared/useWritingAnswerDrafts";
 import { useWritingGradingPoll, useWritingSaveShortcut } from "../../writing-shared/useWritingWorkspaceEffects";
-import { WRITING_EXAM_CARDS, WRITING_STATUS_META, countWords } from "../../writing-shared/writingSharedConstants";
+import { WRITING_STATUS_META, countWords, getWritingAnswerLabel } from "../../writing-shared/writingSharedConstants";
 import { mockWritingApi } from "../mockWritingApi";
 import { MOCK_WRITING_TIMER_WARNING_MS } from "../mockWritingConstants";
 import type { MockAttemptDetail, MockWritingMeta } from "../mockWritingTypes";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
+import { NoticeToast, type NoticeToastState } from "../../../components/ui/NoticeToast";
+import { useAutoDismissNotice } from "../../../hooks/useAutoDismissNotice";
 
 interface MockWritingWorkspacePageProps {
     attemptId: string;
@@ -36,18 +37,8 @@ const formatClock = (ms: number): string => {
 };
 
 /**
- * Builds the tab label of an answer inside a mock test.
- *
- * @param examType - Exam type
- * @param orderIndex - 1-based answer index
- * @returns Label such as "Task 1" or "Câu 6"
- */
-const getAnswerTabLabel = (examType: string, orderIndex: number): string =>
-    examType === "ielts" ? `Task ${orderIndex}` : `Câu ${orderIndex}`;
-
-/**
  * Timed mock test workspace: question tabs, server-synchronised countdown with auto-submit, answer editor with local
- * autosave and Pro server save, submission, grading wait and results.
+ * autosave and Ctrl+S account save for Pro learners, submission, grading wait and results.
  */
 export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> = ({
     attemptId,
@@ -63,7 +54,7 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
     const [nowMs, setNowMs] = useState(() => Date.now());
     const [isBusy, setIsBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useAutoDismissNotice<NoticeToastState>();
     const hasAutoSubmittedRef = useRef(false);
     const autoSubmitRef = useRef<() => void>(() => undefined);
     const drafts = useWritingAnswerDrafts(attemptId, isPro, mockWritingApi.saveAnswer);
@@ -117,7 +108,8 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
         setIsBusy(true);
         setActionError(null);
         try {
-            setNotice(await drafts.saveDrafts());
+            const message = await drafts.saveDrafts();
+            setNotice({ message, tone: isPro ? "success" : "upgrade" });
         } catch (err: unknown) {
             setActionError(getErrorMessage(err));
         } finally {
@@ -154,7 +146,7 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
             );
             drafts.clearDrafts(attempt.answers.map((a) => a.order_index));
             applyLoadedAttempt(detail);
-            if (isAuto) setNotice("Hết giờ, bài thi đã được tự động nộp.");
+            if (isAuto) setNotice({ message: "Hết giờ, bài thi đã được tự động nộp.", tone: "success" });
         } catch (err: unknown) {
             setActionError(isAuto ? `Hết giờ nhưng chưa nộp được bài: ${getErrorMessage(err)}` : getErrorMessage(err));
         } finally {
@@ -235,14 +227,13 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
         );
     }
 
-    const examLabel = WRITING_EXAM_CARDS.find((c) => c.value === attempt.exam_type)?.fullLabel;
     const answer = attempt.answers.find((a) => a.order_index === activeOrder) ?? attempt.answers[0];
     const statusMeta = WRITING_STATUS_META[attempt.status];
     const isWarning = remainingMs !== null && remainingMs < MOCK_WRITING_TIMER_WARNING_MS;
 
     return (
         <div className="space-y-5">
-            {/* Breadcrumb & title */}
+            {/* Breadcrumb */}
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-2 min-w-0">
                     <button
@@ -253,10 +244,6 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                         <ArrowLeft className="w-4 h-4" />
                         Thi thử Writing
                     </button>
-                    <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">{attempt.title}</h1>
-                    <p className="text-sm text-gray-500">
-                        {examLabel} · {attempt.answers.length} câu
-                    </p>
                 </div>
                 {remainingMs !== null ? (
                     <div className={`rounded-2xl border px-4 py-3 flex items-center gap-3 bg-white ${isWarning ? "border-rose-300" : "border-blue-200"}`}>
@@ -280,42 +267,51 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                 isBusy={isBusy}
                 onRegrade={() => void regrade()}
                 actionError={actionError}
-                notice={notice}
                 restoreOffers={drafts.restoreOffers}
                 onRestoreLocal={drafts.restoreLocalDrafts}
                 onKeepServer={drafts.keepServerDrafts}
             />
 
             {/* Question tabs */}
-            <div className="flex flex-wrap gap-2">
-                {attempt.answers.map((a) => {
-                    const isActive = a.order_index === answer.order_index;
-                    const hasText = countWords(drafts.contents[a.order_index] ?? "") > 0;
-                    return (
-                        <button
-                            key={a.order_index}
-                            type="button"
-                            onClick={() => setActiveOrder(a.order_index)}
-                            className={`px-3.5 py-2 rounded-xl border text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${isActive
-                                ? "bg-brand-blue border-brand-blue text-white"
-                                : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
-                                }`}
-                        >
-                            {getAnswerTabLabel(attempt.exam_type, a.order_index)}
-                            <span className={`w-1.5 h-1.5 rounded-full ${hasText ? (isActive ? "bg-white" : "bg-emerald-500") : "bg-gray-300"}`} />
-                        </button>
-                    );
-                })}
-            </div>
+            {attempt.status !== "graded" && (
+                <div className="flex flex-wrap gap-2">
+                    {attempt.answers.map((a) => {
+                        const isActive = a.order_index === answer.order_index;
+                        const hasText = countWords(drafts.contents[a.order_index] ?? "") > 0;
+                        return (
+                            <button
+                                key={a.order_index}
+                                type="button"
+                                onClick={() => setActiveOrder(a.order_index)}
+                                className={`px-3.5 py-2 rounded-xl border text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${isActive
+                                    ? "bg-brand-blue border-brand-blue text-white"
+                                    : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                                    }`}
+                            >
+                                {getWritingAnswerLabel(attempt.exam_type, a.order_index)}
+                                <span className={`w-1.5 h-1.5 rounded-full ${hasText ? (isActive ? "bg-white" : "bg-emerald-500") : "bg-gray-300"}`} />
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
                 <div className="lg:col-span-2">
                     <WritingPromptPanel answer={answer} requirementNote="Viết bằng tiếng Anh và nộp trước khi hết giờ." />
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-3 space-y-4">
                     {attempt.status === "graded" ? (
-                        <WritingResultView attempt={attempt} answer={answer} />
+                        <WritingResultView
+                            attempt={attempt}
+                            answer={answer}
+                            onSelectAnswer={setActiveOrder}
+                            isPro={isPro}
+                            onUpgradePro={onUpgradePro}
+                            onRevealRewrite={(orderIndex) => mockWritingApi.revealRewrite(attempt.id, orderIndex)}
+                            onRevealSampleAnswer={(orderIndex) => mockWritingApi.revealSampleAnswer(attempt.id, orderIndex)}
+                        />
                     ) : (
                         <WritingAnswerEditor
                             content={drafts.contents[answer.order_index] ?? ""}
@@ -331,50 +327,54 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                             serverSavedAt={drafts.serverSavedAt}
                         />
                     )}
+
+                    {/* Actions */}
+                    {isEditable ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={() => void abandon()}
+                                disabled={isBusy}
+                                className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-rose-600 disabled:opacity-50 cursor-pointer"
+                            >
+                                <Trash2 className="w-4 h-4" />
+                                Bỏ bài thi này
+                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => void submit(false)}
+                                    disabled={isBusy}
+                                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+                                >
+                                    <Send className="w-4 h-4" />
+                                    Nộp bài thi
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={onBack}
+                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                            >
+                                Về trang Thi thử Writing
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Actions */}
-            {isEditable ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <button
-                        type="button"
-                        onClick={() => void abandon()}
-                        disabled={isBusy}
-                        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-rose-600 disabled:opacity-50 cursor-pointer"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                        Bỏ bài thi này
-                    </button>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <WritingServerSaveButton
-                            isPro={isPro}
-                            disabled={isBusy}
-                            onSave={() => void saveDrafts()}
-                            onUpgradePro={onUpgradePro}
-                        />
-                        <button
-                            type="button"
-                            onClick={() => void submit(false)}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
-                        >
-                            <Send className="w-4 h-4" />
-                            Nộp bài thi
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                <div className="flex justify-end">
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
-                    >
-                        Về trang Thi thử Writing
-                    </button>
-                </div>
-            )}
+            <NoticeToast
+                notice={notice}
+                onClose={() => setNotice(null)}
+                actionLabel={notice?.tone === "upgrade" ? "Nâng cấp PRO" : undefined}
+                onAction={() => {
+                    setNotice(null);
+                    onUpgradePro();
+                }}
+            />
         </div>
     );
 };

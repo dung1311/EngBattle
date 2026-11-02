@@ -16,6 +16,8 @@ import { AdminUserDetailModal } from "./AdminUserDetailModal";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../constants/search";
 
 interface AdminUsersTabProps {
     currentAdminId: string;
@@ -29,6 +31,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
     const limit = 15;
 
     // Filter states
+    const [searchInput, setSearchInput] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [tierFilter, setTierFilter] = useState<string>("all");
     const [roleFilter, setRoleFilter] = useState<string>("all");
@@ -92,11 +95,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
         };
     }, [page, limit, searchTerm, tierFilter, roleFilter, statusFilter]);
 
-    const handleSearchSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === searchTerm.trim()) return;
+        setSearchTerm(value);
         setPage(1);
-        loadUsers();
-    };
+    }, SEARCH_DEBOUNCE_MS);
 
     const handleQuickToggleStatus = async (user: AdminUserItem) => {
         if (user.id === currentAdminId) {
@@ -178,29 +181,22 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
 
             {/* Filter & Search Bar */}
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-                <form
-                    onSubmit={handleSearchSubmit}
-                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
-                >
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                     {/* Search Input */}
                     <div className="relative flex-1">
                         <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             type="text"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            value={searchInput}
+                            onChange={(e) => {
+                                setSearchInput(e.target.value);
+                                searchDebounce.schedule(e.target.value);
+                            }}
                             placeholder="Tìm kiếm theo email hoặc tên hiển thị..."
                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                         />
                     </div>
-
-                    <button
-                        type="submit"
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
-                    >
-                        Tìm kiếm
-                    </button>
-                </form>
+                </div>
 
                 {/* Filter Options */}
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
@@ -256,10 +252,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                         ariaLabel="Lọc theo trạng thái"
                     />
 
-                    {(searchTerm || tierFilter !== "all" || roleFilter !== "all" || statusFilter !== "all") && (
+                    {(searchInput || searchTerm || tierFilter !== "all" || roleFilter !== "all" || statusFilter !== "all") && (
                         <button
                             type="button"
                             onClick={() => {
+                                searchDebounce.cancel();
+                                setSearchInput("");
                                 setSearchTerm("");
                                 setTierFilter("all");
                                 setRoleFilter("all");

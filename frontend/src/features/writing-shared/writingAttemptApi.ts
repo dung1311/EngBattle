@@ -1,5 +1,12 @@
 import { apiClient } from "../../lib/apiClient";
-import type { WritingAttemptAnswer, WritingAttemptDetailBase, WritingSubmitAnswer } from "./writingSharedTypes";
+import { WRITING_REVEAL_TIMEOUT_MS } from "./writingSharedConstants";
+import type {
+    WritingAttemptAnswer,
+    WritingAttemptDetailBase,
+    WritingRewriteReveal,
+    WritingSampleAnswerReveal,
+    WritingSubmitAnswer,
+} from "./writingSharedTypes";
 
 export interface WritingAttemptApi<TDetail extends WritingAttemptDetailBase> {
     getAttempt(attemptId: string): Promise<TDetail>;
@@ -7,6 +14,8 @@ export interface WritingAttemptApi<TDetail extends WritingAttemptDetailBase> {
     submitAttempt(attemptId: string, answers: WritingSubmitAnswer[]): Promise<TDetail>;
     regradeAttempt(attemptId: string): Promise<TDetail>;
     abandonAttempt(attemptId: string): Promise<void>;
+    revealRewrite(attemptId: string, orderIndex: number): Promise<WritingRewriteReveal>;
+    revealSampleAnswer(attemptId: string, orderIndex: number): Promise<WritingSampleAnswerReveal>;
 }
 
 /**
@@ -73,6 +82,38 @@ export function createWritingAttemptApi<TDetail extends WritingAttemptDetailBase
          */
         async abandonAttempt(attemptId: string): Promise<void> {
             await apiClient.post(`${basePath}/attempts/${attemptId}/abandon`);
+        },
+
+        /**
+         * Fetch the rewrite of a graded answer at the feedback level (Pro only); may wait for AI on first request.
+         *
+         * @param attemptId - Attempt identifier
+         * @param orderIndex - 1-based answer index
+         * @returns Rewrite and its level
+         */
+        async revealRewrite(attemptId: string, orderIndex: number): Promise<WritingRewriteReveal> {
+            const response = await apiClient.post<WritingRewriteReveal>(
+                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/rewrite`,
+                undefined,
+                { timeout: WRITING_REVEAL_TIMEOUT_MS }
+            );
+            return response.data;
+        },
+
+        /**
+         * Fetch the sample answer of a graded answer prompt at the feedback level; may wait for AI on first request.
+         *
+         * @param attemptId - Attempt identifier
+         * @param orderIndex - 1-based answer index
+         * @returns Sample answer and its level
+         */
+        async revealSampleAnswer(attemptId: string, orderIndex: number): Promise<WritingSampleAnswerReveal> {
+            const response = await apiClient.post<WritingSampleAnswerReveal>(
+                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/sample-answer`,
+                undefined,
+                { timeout: WRITING_REVEAL_TIMEOUT_MS }
+            );
+            return response.data;
         },
     };
 }

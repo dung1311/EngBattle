@@ -64,7 +64,7 @@ from app.schemas.writing_admin_attempt import (
     AdminWritingAttemptUser,
     ToeicLevelRule,
 )
-from app.schemas.writing_attempt import WritingAnswerResult, WritingPromptSnapshot
+from app.schemas.writing_attempt import WritingAnswerFullResult, WritingPromptSnapshot
 from app.services.cloudinary import build_writing_image_upload_signature
 
 logger = logging.getLogger("engbattle.api.admin.writing")
@@ -625,7 +625,7 @@ def _build_attempt_detail(attempt: WritingAttempt, user: User) -> AdminWritingAt
                 score=float(a.score) if a.score is not None else None,
                 max_score=float(a.max_score) if a.max_score is not None else None,
                 hint_count=a.hint_count,
-                result=WritingAnswerResult.model_validate(a.ai_result) if a.ai_result else None,
+                result=WritingAnswerFullResult.model_validate(a.ai_result) if a.ai_result else None,
             )
             for a in attempt.answers
         ],

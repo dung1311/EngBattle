@@ -11,6 +11,8 @@ import {
     authApi,
 } from "./features/auth";
 import { getSafeAvatarUrl } from "./constants/avatars";
+import { ADMIN_PATH, ROOT_PATH, isKnownPath, normalizePath } from "./constants/routes";
+import { NotFoundModal } from "./components/ui/NotFoundModal";
 import {
     profileApi,
     ProfileDropdownModal,
@@ -47,6 +49,21 @@ const getStoredUser = (): User | null => {
     return null;
 };
 
+/**
+ * Determine whether the current URL is an unknown route for a logged-in user.
+ * Resets the URL to ROOT_PATH when the route is unknown and no user is stored.
+ *
+ * @returns True when the 404 modal must be shown.
+ */
+const resolveIsNotFound = (): boolean => {
+    if (isKnownPath(window.location.pathname)) return false;
+    if (!getStoredUser()) {
+        window.history.replaceState({}, "", ROOT_PATH);
+        return false;
+    }
+    return true;
+};
+
 export default function App() {
     const [mode, setMode] = useState<"login" | "register" | "forgot-password">("login");
     const [pendingOtpEmail, setPendingOtpEmail] = useState<string | null>(null);
@@ -59,16 +76,19 @@ export default function App() {
 
     // Active Room State
     const [currentRoom, setCurrentRoom] = useState<RoomDetail | null>(null);
-    const [roomAlertMessage, setRoomAlertMessage] = useState<string | null>(null);
 
     // Admin Portal View State (URL /admin or toggle)
     const [isAdminView, setIsAdminView] = useState<boolean>(() => {
-        return typeof window !== "undefined" && window.location.pathname === "/admin";
+        return typeof window !== "undefined" && normalizePath(window.location.pathname) === ADMIN_PATH;
     });
+
+    // Unknown route state (404 modal)
+    const [isNotFound, setIsNotFound] = useState<boolean>(resolveIsNotFound);
 
     useEffect(() => {
         const handlePopState = () => {
-            setIsAdminView(window.location.pathname === "/admin");
+            setIsAdminView(normalizePath(window.location.pathname) === ADMIN_PATH);
+            setIsNotFound(resolveIsNotFound());
         };
         window.addEventListener("popstate", handlePopState);
         return () => window.removeEventListener("popstate", handlePopState);
@@ -78,20 +98,19 @@ export default function App() {
     useEffect(() => {
         if (isAdminView && currentUser && currentUser.role !== "admin") {
             setIsAdminView(false);
-            window.history.pushState({}, "", "/");
-            setRoomAlertMessage("Bạn không có quyền truy cập trang quản trị Admin.");
+            window.history.pushState({}, "", ROOT_PATH);
         }
     }, [isAdminView, currentUser]);
 
     const handleNavigateToAdmin = () => {
         setIsAdminView(true);
-        window.history.pushState({}, "", "/admin");
+        window.history.pushState({}, "", ADMIN_PATH);
     };
 
     const handleBackFromAdmin = () => {
         setIsAdminView(false);
         setMainNavTab("battle");
-        window.history.pushState({}, "", "/");
+        window.history.pushState({}, "", ROOT_PATH);
     };
 
     // Restore active room from session storage on mount or login
@@ -123,16 +142,12 @@ export default function App() {
     const handleEnterRoom = (room: RoomDetail) => {
         sessionStorage.setItem("active_room_code", room.room_code);
         setCurrentRoom(room);
-        setRoomAlertMessage(null);
     };
 
-    const handleLeaveRoom = (message?: string) => {
+    const handleLeaveRoom = () => {
         sessionStorage.removeItem("active_room_code");
         setCurrentRoom(null);
         setMainNavTab("battle");
-        if (message) {
-            setRoomAlertMessage(message);
-        }
         profileApi.getQuotas().then(setQuotas).catch(() => {});
     };
 
@@ -161,7 +176,7 @@ export default function App() {
 
             // If match is finished or pending evaluation -> return directly
             if (["finished", "pending_evaluation"].includes(currentRoom.status)) {
-                handleLeaveRoom("Bạn đã quay về danh sách phòng thi.");
+                handleLeaveRoom();
                 return;
             }
         }
@@ -186,18 +201,10 @@ export default function App() {
 
         setIsExitConfirmLoading(true);
         try {
-            const isHost = currentRoom.host_id === currentUser?.id;
-            const result = await roomApi.leaveRoom(currentRoom.room_code);
-            const msg =
-                isHost && currentRoom.status === "waiting"
-                    ? "Đã hủy phòng thành công."
-                    : result?.message ||
-                      (currentRoom.status === "waiting"
-                          ? "Bạn đã rời khỏi phòng chờ."
-                          : "Bạn đã rời khỏi trận đấu.");
-            handleLeaveRoom(msg);
+            await roomApi.leaveRoom(currentRoom.room_code);
+            handleLeaveRoom();
         } catch {
-            handleLeaveRoom("Bạn đã rời khỏi phòng.");
+            handleLeaveRoom();
         } finally {
             setIsExitConfirmLoading(false);
             setIsExitConfirmModalOpen(false);
@@ -352,7 +359,6 @@ export default function App() {
             sessionStorage.clear();
             setCurrentUser(null);
             setCurrentRoom(null);
-            setRoomAlertMessage(null);
             setIsProfileDropdownOpen(false);
             setIsProfileSettingsOpen(false);
             setQuotas(null);
@@ -365,6 +371,17 @@ export default function App() {
         setIsProfileDropdownOpen(false);
         setIsUpgradeModalOpen(true);
     };
+
+    const handleNotFoundGoHome = () => {
+        window.history.pushState({}, "", ROOT_PATH);
+        setIsNotFound(false);
+        setIsAdminView(false);
+        setMainNavTab("battle");
+    };
+
+    if (currentUser && isNotFound) {
+        return <NotFoundModal onGoHome={handleNotFoundGoHome} />;
+    }
 
     if (currentUser && isAdminView && currentUser.role === "admin") {
         return (
@@ -486,7 +503,7 @@ export default function App() {
                         <BattlePage
                             room={currentRoom}
                             currentUser={currentUser}
-                            onLeaveBattle={(msg) => handleLeaveRoom(msg)}
+                            onLeaveBattle={handleLeaveRoom}
                             onBattleFinished={() => {
                                 // Result transition
                             }}
@@ -515,8 +532,6 @@ export default function App() {
                             <RoomListPage
                                 currentUser={currentUser}
                                 onEnterRoom={handleEnterRoom}
-                                roomAlertMessage={roomAlertMessage}
-                                onClearRoomAlert={() => setRoomAlertMessage(null)}
                                 onUpgradePro={() => setIsUpgradeModalOpen(true)}
                                 onQuotasChanged={handleQuotasChanged}
                                 isSidebarOpen={isSidebarOpen}

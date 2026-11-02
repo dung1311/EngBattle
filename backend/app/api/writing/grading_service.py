@@ -9,10 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.client import AIServiceException
-from app.ai.config import DEFAULT_TEMPERATURE_EVAL, DEFAULT_TEMPERATURE_GEN
+from app.ai.config import DEFAULT_TEMPERATURE_EVAL
 from app.ai.gemini_types import InlineData
 from app.ai.key_pool import gemini_key_pool
-from app.ai.prompts.writing_guide import format_target_level
 from app.ai.schemas import WritingGradeAIResponse
 from app.ai.services import AISettingsService, AIWritingGraderService, fetch_writing_image
 from app.core.config import settings
@@ -33,7 +32,6 @@ from app.core.constants import (
 from app.core.queue import enqueue_writing_evaluation
 from app.core.redis import get_redis, redis_client
 from app.models.writing import WritingAnswer, WritingAttempt
-from .attempt_services import ensure_prompt_guide
 from .scoring import (
     ielts_task_band,
     ielts_writing_band,
@@ -180,18 +178,13 @@ class WritingGradingService:
                 if attempt.exam_type == WRITING_EXAM_IELTS
                 else float(WRITING_TOEIC_MAX_SCORE_BY_TASK[answer.task_type])
             )
-            answer.ai_result = {"criteria": [], "summary": EMPTY_ANSWER_SUMMARY, "corrections": [], "rewrite": None}
+            answer.ai_result = {"criteria": [], "summary": EMPTY_ANSWER_SUMMARY, "corrections": []}
         to_grade = [a for a in pending if a.word_count > 0]
         if not to_grade:
             await db.commit()
             return
 
         images = await WritingGradingService._fetch_images(to_grade)
-        rewrite_label = (
-            format_target_level(attempt.exam_type, attempt.target_level)
-            if attempt.mode != WRITING_MODE_MOCK and attempt.target_level
-            else None
-        )
         semaphore = asyncio.Semaphore(settings.writing_grading_concurrency)
 
         async def grade(answer: WritingAnswer) -> WritingGradeAIResponse:
@@ -205,7 +198,6 @@ class WritingGradingService:
                     answer_text=answer.content,
                     word_count=answer.word_count,
                     min_words=settings.writing_task_min_words.get(answer.task_type),
-                    rewrite_level_label=rewrite_label,
                     model=model,
                     temperature=temperature,
                 )
@@ -226,7 +218,6 @@ class WritingGradingService:
                 "criteria": criteria,
                 "summary": outcome.summary,
                 "corrections": [c.model_dump() for c in outcome.corrections],
-                "rewrite": outcome.rewrite if rewrite_label else None,
             }
         await db.commit()
         if first_error is not None:
@@ -251,64 +242,6 @@ class WritingGradingService:
         for answer in attempt.answers:
             ratings.setdefault(answer.task_type, []).append(float(answer.score or 0))
         return float(toeic_scaled_score(ratings))
-
-    @staticmethod
-    async def _complete_feedback(
-        db: AsyncSession,
-        attempt: WritingAttempt,
-        feedback_level: str,
-        model: Optional[str],
-        eval_temperature: float,
-        gen_temperature: float,
-    ) -> None:
-        """
-        Add missing rewrites (mock tests) and sample answers at the feedback level to every non-empty answer.
-
-        Parameters:
-            db: Database session.
-            attempt: Graded attempt with answers loaded.
-            feedback_level: Target level of the rewrite and sample answer.
-            model: Gemini model override.
-            eval_temperature: Sampling temperature of rewrites.
-            gen_temperature: Sampling temperature of sample answer generation.
-
-        Raises:
-            WritingImageFetchError, AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException:
-                When a rewrite or sample answer cannot be produced.
-        """
-        level_label = format_target_level(attempt.exam_type, feedback_level)
-        for answer in attempt.answers:
-            if answer.word_count == 0 or answer.ai_result is None:
-                continue
-            result = dict(answer.ai_result)
-            if not result.get("rewrite"):
-                snapshot = answer.prompt_snapshot
-                image_url = snapshot.get("image_url")
-                result["rewrite"] = await AIWritingGraderService.rewrite_answer(
-                    task_type=answer.task_type,
-                    prompt_text=snapshot["prompt_text"],
-                    required_words=snapshot.get("required_words"),
-                    image=await fetch_writing_image(image_url) if image_url else None,
-                    answer_text=answer.content,
-                    rewrite_level_label=level_label,
-                    model=model,
-                    temperature=eval_temperature,
-                )
-            if not result.get("sample_answer") and answer.prompt_id is not None:
-                guide = await ensure_prompt_guide(
-                    db=db,
-                    prompt_id=answer.prompt_id,
-                    exam_type=attempt.exam_type,
-                    task_type=answer.task_type,
-                    snapshot=answer.prompt_snapshot,
-                    target_level=feedback_level,
-                    model=model,
-                    temperature=gen_temperature,
-                )
-                result["sample_answer"] = guide.sample_answer
-            result["rewrite_level"] = feedback_level
-            answer.ai_result = result
-            await db.commit()
 
     @staticmethod
     async def run_grading(db: AsyncSession, attempt_id: uuid.UUID) -> None:
@@ -338,7 +271,6 @@ class WritingGradingService:
                 raw_settings = await AISettingsService.get_raw_settings(db)
                 model = raw_settings.get("model_name") or None
                 eval_temperature = float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL))
-                gen_temperature = float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN))
 
                 await WritingGradingService._grade_answers(db, attempt, model, eval_temperature)
                 overall = WritingGradingService._compute_overall(attempt)
@@ -348,9 +280,6 @@ class WritingGradingService:
                     else select_feedback_level(
                         get_writing_target_levels(attempt.exam_type), attempt.exam_type, overall
                     )
-                )
-                await WritingGradingService._complete_feedback(
-                    db, attempt, feedback_level, model, eval_temperature, gen_temperature
                 )
                 attempt.overall_score = to_decimal(overall)
                 attempt.feedback_level = feedback_level

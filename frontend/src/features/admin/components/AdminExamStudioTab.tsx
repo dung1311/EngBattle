@@ -28,6 +28,8 @@ import { AdminExamGenerator } from "./AdminExamGenerator";
 import { AdminExamDetailModal } from "./AdminExamDetailModal";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../constants/search";
 
 /**
  * Returns the reason an exam cannot be deleted, or null when deletion is allowed.
@@ -145,14 +147,14 @@ export const AdminExamStudioTab: React.FC = () => {
         setIsLoading(true);
     };
 
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === appliedSearch.trim()) return;
+        applyFilterChange(() => setAppliedSearch(value));
+    }, SEARCH_DEBOUNCE_MS);
+
     const changePage = (nextPage: number) => {
         setPage(nextPage);
         setIsLoading(true);
-    };
-
-    const handleSearchSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        applyFilterChange(() => setAppliedSearch(searchInput));
     };
 
     const hasCustomFilters =
@@ -163,6 +165,7 @@ export const AdminExamStudioTab: React.FC = () => {
         sourceFilter !== DEFAULT_EXAM_SOURCE_FILTER;
 
     const resetFilters = () => {
+        searchDebounce.cancel();
         applyFilterChange(() => {
             setSearchInput("");
             setAppliedSearch("");
@@ -260,24 +263,21 @@ export const AdminExamStudioTab: React.FC = () => {
 
             {/* Toolbar: search & filters */}
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-                <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                     <div className="relative flex-1">
                         <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             type="text"
                             value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
+                            onChange={(e) => {
+                                setSearchInput(e.target.value);
+                                searchDebounce.schedule(e.target.value);
+                            }}
                             placeholder="Tìm kiếm theo tiêu đề đề thi..."
                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                         />
                     </div>
-                    <button
-                        type="submit"
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
-                    >
-                        Tìm kiếm
-                    </button>
-                </form>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
                     <span className="font-semibold flex items-center gap-1 text-gray-500">

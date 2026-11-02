@@ -108,6 +108,7 @@ class Settings(BaseSettings):
     writing_learner_page_size_max: int = 50
     writing_evaluation_job_timeout_seconds: int = 900
     writing_evaluation_lock_ttl_seconds: int = 960
+    writing_reveal_lock_ttl_seconds: int = 180
     writing_evaluation_retry_delay_seconds: int = 30
     writing_grading_concurrency: int = 4
     writing_draft_feedback_free_limit: int = 3
@@ -132,6 +133,7 @@ class Settings(BaseSettings):
     rate_limit_writing_learner_guide: str = "10/minute"
     rate_limit_writing_regrade: str = "3/minute"
     rate_limit_writing_draft_feedback: str = "10/minute"
+    rate_limit_writing_reveal: str = "10/minute"
     rate_limit_join_room: str = "10/minute"
     rate_limit_login: str = "10/minute"
     rate_limit_register: str = "5/minute"

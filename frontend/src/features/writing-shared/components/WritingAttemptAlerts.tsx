@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { formatTime } from "../writingSharedConstants";
 import type { WritingRestoreOffer } from "../useWritingAnswerDrafts";
 import type { WritingAttemptDetailBase } from "../writingSharedTypes";
@@ -9,22 +9,19 @@ interface WritingAttemptAlertsProps {
     isBusy: boolean;
     onRegrade: () => void;
     actionError: string | null;
-    notice: string | null;
     restoreOffers: WritingRestoreOffer[];
     onRestoreLocal: () => void;
     onKeepServer: () => void;
 }
 
 /**
- * Workspace alerts: failed grading with a regrade action, action error, success notice and the offer to restore
- * newer local drafts.
+ * Workspace alerts: failed grading with a regrade action, action error and the offer to restore newer local drafts.
  */
 export const WritingAttemptAlerts: React.FC<WritingAttemptAlertsProps> = ({
     attempt,
     isBusy,
     onRegrade,
     actionError,
-    notice,
     restoreOffers,
     onRestoreLocal,
     onKeepServer,
@@ -52,12 +49,6 @@ export const WritingAttemptAlerts: React.FC<WritingAttemptAlertsProps> = ({
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 {actionError}
-            </div>
-        )}
-        {notice && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                {notice}
             </div>
         )}
         {restoreOffers.length > 0 && (

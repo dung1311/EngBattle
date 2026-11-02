@@ -8,6 +8,7 @@ import {
     ADMIN_WRITING_PAGE_SIZE,
     formatAdminWritingScore,
 } from "../writingConstants";
+import { useAutoDismissNotice } from "../../../../hooks/useAutoDismissNotice";
 import type {
     AdminWritingAttemptCounters,
     AdminWritingAttemptItem,
@@ -19,6 +20,8 @@ import type {
 import { WritingAttemptDetailModal } from "./WritingAttemptDetailModal";
 import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../../constants/search";
 
 interface WritingAttemptMonitorProps {
     examType: WritingExamType;
@@ -43,7 +46,7 @@ export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ ex
     const [appliedSearch, setAppliedSearch] = useState("");
     const [detailId, setDetailId] = useState<string | null>(null);
     const [isRegradingAll, setIsRegradingAll] = useState(false);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useAutoDismissNotice();
     const [actionError, setActionError] = useState<string | null>(null);
     const [rules, setRules] = useState<ToeicLevelRule[] | null>(null);
     const [isRulesOpen, setIsRulesOpen] = useState(false);
@@ -94,6 +97,11 @@ export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ ex
         setPage(1);
         setIsLoading(true);
     };
+
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === appliedSearch.trim()) return;
+        applyFilterChange(() => setAppliedSearch(value));
+    }, SEARCH_DEBOUNCE_MS);
 
     const regradeAllFailed = async () => {
         const confirmed = await confirm({
@@ -160,21 +168,18 @@ export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ ex
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs flex flex-wrap items-center gap-2 text-xs">
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        applyFilterChange(() => setAppliedSearch(searchInput));
-                    }}
-                    className="relative flex-1 min-w-56"
-                >
+                <div className="relative flex-1 min-w-56">
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                        placeholder="Tìm theo email người học hoặc tiêu đề rồi Enter..."
+                        onChange={(e) => {
+                            setSearchInput(e.target.value);
+                            searchDebounce.schedule(e.target.value);
+                        }}
+                        placeholder="Tìm theo email người học hoặc tiêu đề..."
                         className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                </form>
+                </div>
                 <span className="font-semibold flex items-center gap-1 text-gray-500">
                     <Filter className="w-3.5 h-3.5" />
                 </span>

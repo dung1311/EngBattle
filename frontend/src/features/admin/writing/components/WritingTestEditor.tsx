@@ -22,6 +22,7 @@ import {
     getTaskTypeMeta,
     getTestSlotLabel,
 } from "../writingConstants";
+import { useAutoDismissNotice } from "../../../../hooks/useAutoDismissNotice";
 import type {
     AdminWritingPromptItem,
     AdminWritingTestDetail,
@@ -92,7 +93,7 @@ export const WritingTestEditor: React.FC<WritingTestEditorProps> = ({ testId, ex
     const [loadError, setLoadError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useAutoDismissNotice();
     const [pickerSlotIndex, setPickerSlotIndex] = useState<number | null>(null);
     const saveShortcutRef = useRef<() => void>(() => undefined);
 

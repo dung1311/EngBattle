@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import { Mail } from "lucide-react";
 import { WRITING_TASK_LABELS } from "../writingSharedConstants";
 import type { WritingAttemptAnswer } from "../writingSharedTypes";
+import { ImageViewerModal } from "../../../components/ui/ImageViewerModal";
 
 interface WritingPromptPanelProps {
     answer: WritingAttemptAnswer;
@@ -14,16 +15,22 @@ interface WritingPromptPanelProps {
  */
 export const WritingPromptPanel: React.FC<WritingPromptPanelProps> = ({ answer, children }) => {
     const label = WRITING_TASK_LABELS[answer.task_type];
+    const [isImageOpen, setIsImageOpen] = useState(false);
+    const closeImage = useCallback(() => setIsImageOpen(false), []);
 
     return (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-2xs p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-gray-900">Đề bài</h2>
-                <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-semibold">{label.badge}</span>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {answer.prompt.topic_name && (
+                        <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-semibold">
+                            {answer.prompt.topic_name}
+                        </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-semibold">{label.badge}</span>
+                </div>
             </div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                {label.name} · {answer.prompt.topic_name}
-            </p>
 
             {answer.task_type === "toeic_email" ? (
                 <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
@@ -37,9 +44,22 @@ export const WritingPromptPanel: React.FC<WritingPromptPanelProps> = ({ answer, 
             )}
 
             {answer.prompt.image_url && (
-                <a href={answer.prompt.image_url} target="_blank" rel="noreferrer" title="Mở ảnh kích thước đầy đủ">
-                    <img src={answer.prompt.image_url} alt="Ảnh đề bài" className="w-full rounded-lg border border-gray-200 object-contain bg-white" />
-                </a>
+                <>
+                    <button
+                        type="button"
+                        onClick={() => setIsImageOpen(true)}
+                        title="Xem ảnh kích thước lớn"
+                        className="block w-full cursor-zoom-in"
+                    >
+                        <img src={answer.prompt.image_url} alt="Ảnh đề bài" className="w-full rounded-lg border border-gray-200 object-contain bg-white" />
+                    </button>
+                    <ImageViewerModal
+                        isOpen={isImageOpen}
+                        src={answer.prompt.image_url}
+                        alt="Ảnh đề bài"
+                        onClose={closeImage}
+                    />
+                </>
             )}
 
             {answer.prompt.required_words && (

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -32,14 +32,34 @@ class WritingCorrectionResult(BaseModel):
     explanation: str
 
 
+class WritingAnswerCorrectionResult(WritingCorrectionResult):
+    """One error or improvement suggestion of a graded answer; kind is "error" when not stored."""
+    kind: Literal["error", "improvement"] = "error"
+
+
 class WritingAnswerResult(BaseModel):
-    """AI feedback of one graded answer."""
+    """AI feedback of one graded answer shown to the learner; rewrite and sample answer are revealed on request."""
     criteria: list[WritingCriterionResult] = Field(default_factory=list)
     summary: str
-    corrections: list[WritingCorrectionResult] = Field(default_factory=list)
+    corrections: list[WritingAnswerCorrectionResult] = Field(default_factory=list)
+
+
+class WritingAnswerFullResult(WritingAnswerResult):
+    """AI feedback of one graded answer including the stored rewrite and sample answer."""
     rewrite: Optional[str] = None
-    rewrite_level: Optional[str] = None
     sample_answer: Optional[str] = None
+
+
+class WritingRewriteResponse(BaseModel):
+    """Rewrite of a graded answer at the attempt feedback level."""
+    rewrite: str
+    level: str
+
+
+class WritingSampleAnswerResponse(BaseModel):
+    """Sample answer of a graded answer prompt at the attempt feedback level."""
+    sample_answer: str
+    level: str
 
 
 class WritingAttemptAnswer(BaseModel):

@@ -1,7 +1,13 @@
 /**
  * Labels, UI settings and formatters shared by the practice and mock writing features.
  */
-import type { WritingAttemptStatus, WritingExamType, WritingMode, WritingTaskType } from "./writingSharedTypes";
+import type {
+    WritingAttemptStatus,
+    WritingCorrectionKind,
+    WritingExamType,
+    WritingMode,
+    WritingTaskType,
+} from "./writingSharedTypes";
 
 export interface WritingExamCard {
     value: WritingExamType;
@@ -45,6 +51,8 @@ export const WRITING_STATUS_META: Record<WritingAttemptStatus, WritingStatusMeta
 
 export const WRITING_GRADING_POLL_INTERVAL_MS = 5000;
 
+export const WRITING_REVEAL_TIMEOUT_MS = 120000;
+
 export const TOEIC_LEVEL_RANGES: Array<{ min: number; max: number }> = [
     { min: 200, max: 200 },
     { min: 170, max: 190 },
@@ -59,7 +67,41 @@ export const TOEIC_LEVEL_RANGES: Array<{ min: number; max: number }> = [
 
 export const WRITING_LOCAL_DRAFT_DEBOUNCE_MS = 800;
 
+export const WRITING_CORRECTION_KIND_META: Record<
+    WritingCorrectionKind,
+    { label: string; markClass: string; chipClass: string; dotClass: string }
+> = {
+    error: {
+        label: "Lỗi",
+        markClass: "bg-rose-50 decoration-rose-500 hover:bg-rose-100 focus-visible:bg-rose-100",
+        chipClass: "bg-rose-50 text-rose-700 border-rose-200",
+        dotClass: "bg-rose-500",
+    },
+    improvement: {
+        label: "Gợi ý cải thiện",
+        markClass: "bg-emerald-50 decoration-emerald-500 hover:bg-emerald-100 focus-visible:bg-emerald-100",
+        chipClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dotClass: "bg-emerald-500",
+    },
+};
+
+export const WRITING_CORRECTION_POPOVER_WIDTH_PX = 288;
+export const WRITING_CORRECTION_POPOVER_GAP_PX = 6;
+export const WRITING_CORRECTION_POPOVER_VIEWPORT_MARGIN_PX = 8;
+export const WRITING_CORRECTION_POPOVER_CLOSE_DELAY_MS = 120;
+
 export const WRITING_SELECTED_EXAM_STORAGE_KEY = "writing_selected_exam";
+
+/**
+ * Builds the label of one answer of an attempt from its position.
+ *
+ * @param examType - Exam type of the attempt
+ * @param orderIndex - One-based position of the answer in the attempt
+ * @returns "Task N" for IELTS, "Câu N" for TOEIC
+ */
+export function getWritingAnswerLabel(examType: WritingExamType, orderIndex: number): string {
+    return examType === "ielts" ? `Task ${orderIndex}` : `Câu ${orderIndex}`;
+}
 
 /**
  * Builds the short task label of an attempt from its task types.

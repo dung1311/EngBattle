@@ -28,7 +28,7 @@ import { getDifficultyMeta } from "../constants/difficulty";
 interface WaitingRoomPageProps {
     room: RoomDetail;
     currentUser: User;
-    onLeaveRoom: (message?: string) => void;
+    onLeaveRoom: () => void;
     onStartBattle?: (room: RoomDetail) => void;
 }
 
@@ -91,7 +91,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         try {
             const latest = await roomApi.getRoomDetail(room.room_code);
             if (latest.status === "cancelled") {
-                onLeaveRoom("Phòng đã bị hủy bởi chủ phòng.");
+                onLeaveRoom();
                 return;
             }
             if (latest.status === "in_progress" && onStartBattle) {
@@ -101,15 +101,15 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
             // Check if current user was kicked
             const myP = latest.participants?.find((p) => p.user_id === currentUser.id);
             if (myP?.status === "kicked") {
-                onLeaveRoom("Bạn đã bị chủ phòng mời ra khỏi phòng đấu.");
+                onLeaveRoom();
                 return;
             }
             if (myP?.status === "blocked") {
-                onLeaveRoom("Bạn đã bị chủ phòng chặn khỏi phòng đấu này.");
+                onLeaveRoom();
                 return;
             }
             if (!myP) {
-                onLeaveRoom("Bạn đã bị đưa ra khỏi phòng do mất kết nối quá lâu.");
+                onLeaveRoom();
                 return;
             }
             setRoom(latest);
@@ -122,7 +122,7 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
                 errorMsg.includes("410") ||
                 errorMsg.includes("404")
             ) {
-                onLeaveRoom("Phòng đấu này đã bị hủy hoặc không còn tồn tại.");
+                onLeaveRoom();
             }
         }
     }, [room.room_code, currentUser.id, onLeaveRoom, onStartBattle]);
@@ -207,12 +207,9 @@ export const WaitingRoomPage: React.FC<WaitingRoomPageProps> = ({
         setIsLeaving(true);
         setError(null);
         try {
-            const result = await roomApi.leaveRoom(room.room_code);
+            await roomApi.leaveRoom(room.room_code);
             setIsCancelModalOpen(false);
-            const msg = isHost
-                ? "Đã hủy phòng thành công."
-                : result.message || "Bạn đã rời khỏi phòng.";
-            onLeaveRoom(msg);
+            onLeaveRoom();
         } catch (err) {
             setError(getErrorMessage(err));
             setIsLeaving(false);

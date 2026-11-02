@@ -224,9 +224,8 @@ export interface AdminWritingAttemptListParams {
 export interface AdminWritingAnswerResult {
     criteria: Array<{ key: string; label: string; score: number | null; strengths: string; weaknesses: string }>;
     summary: string;
-    corrections: Array<{ original: string; corrected: string; explanation: string }>;
+    corrections: Array<{ original: string; corrected: string; explanation: string; kind: "error" | "improvement" }>;
     rewrite: string | null;
-    rewrite_level: string | null;
     sample_answer: string | null;
 }
 

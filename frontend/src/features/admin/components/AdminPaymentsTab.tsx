@@ -21,6 +21,8 @@ import type {
 } from "../../subscription/types";
 import { formatToDdMmYyyy } from "../../../utils/date";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../constants/search";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 
 export const AdminPaymentsTab: React.FC = () => {
@@ -30,6 +32,7 @@ export const AdminPaymentsTab: React.FC = () => {
     const [page, setPage] = useState(1);
     const limit = 15;
 
+    const [searchInput, setSearchInput] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState<string>("all");
     const [isLoading, setIsLoading] = useState(true);
@@ -83,6 +86,12 @@ export const AdminPaymentsTab: React.FC = () => {
             console.error("Failed to load VietQR settings:", err);
         }
     };
+
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === searchTerm.trim()) return;
+        setSearchTerm(value);
+        setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
 
     const loadOrders = async () => {
         setIsLoading(true);
@@ -366,23 +375,19 @@ export const AdminPaymentsTab: React.FC = () => {
 
             {/* Search and Filter Controls */}
             <div className="p-4 bg-white rounded-2xl border border-gray-200/80 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        setPage(1);
-                        loadOrders();
-                    }}
-                    className="relative w-full sm:w-80"
-                >
+                <div className="relative w-full sm:w-80">
                     <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                         type="text"
                         placeholder="Tìm theo mã đơn, email, nội dung CK..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
+                        value={searchInput}
+                        onChange={(e) => {
+                            setSearchInput(e.target.value);
+                            searchDebounce.schedule(e.target.value);
+                        }}
                         className="w-full h-10 pl-10 pr-4 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                     />
-                </form>
+                </div>
 
                 <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
                     <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl text-xs font-semibold text-gray-600">

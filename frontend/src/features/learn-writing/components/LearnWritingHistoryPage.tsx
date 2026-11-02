@@ -14,6 +14,8 @@ import { learnWritingApi } from "../learnWritingApi";
 import { LEARN_WRITING_DATE_RANGE_OPTIONS, LEARN_WRITING_HISTORY_PAGE_SIZE } from "../learnWritingConstants";
 import type { LearnAttemptItem, LearnAttemptListResponse } from "../learnWritingTypes";
 import { Dropdown } from "../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../constants/search";
 
 interface LearnWritingHistoryPageProps {
     onOpenAttempt: (attemptId: string) => void;
@@ -101,6 +103,11 @@ export const LearnWritingHistoryPage: React.FC<LearnWritingHistoryPageProps> = (
         setIsLoading(true);
     };
 
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === appliedSearch.trim()) return;
+        applyFilterChange(() => setAppliedSearch(value));
+    }, SEARCH_DEBOUNCE_MS);
+
     const groups = useMemo(() => {
         const result: Array<{ label: string; items: LearnAttemptItem[] }> = [];
         items.forEach((item) => {
@@ -153,21 +160,18 @@ export const LearnWritingHistoryPage: React.FC<LearnWritingHistoryPageProps> = (
             )}
 
             <div className="flex flex-wrap items-center gap-2">
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        applyFilterChange(() => setAppliedSearch(searchInput));
-                    }}
-                    className="relative flex-1 min-w-56"
-                >
+                <div className="relative flex-1 min-w-56">
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                        placeholder="Tìm theo tên đề bài rồi Enter..."
+                        onChange={(e) => {
+                            setSearchInput(e.target.value);
+                            searchDebounce.schedule(e.target.value);
+                        }}
+                        placeholder="Tìm theo tên đề bài..."
                         className="w-full pl-9 pr-3 py-2.5 text-sm border border-gray-200 rounded-xl bg-white outline-none focus:ring-2 focus:ring-brand-blue/30"
                     />
-                </form>
+                </div>
                 <Dropdown<WritingExamType | "all">
                     value={examFilter}
                     options={[{ value: "all", label: "Tất cả kỳ thi" }, ...WRITING_EXAM_CARDS.map((c) => ({ value: c.value, label: c.fullLabel }))]}

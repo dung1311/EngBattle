@@ -118,7 +118,7 @@ export function useWritingAnswerDrafts(
     const saveDrafts = async (): Promise<string> => {
         Object.entries(contents).forEach(([order, content]) => persistLocal(Number(order), content));
         if (!isPro) {
-            return "Bản nháp đã lưu trên thiết bị này. Nâng cấp PRO để lưu lên tài khoản và viết tiếp trên máy khác.";
+            return "Đã lưu trên thiết bị này. Nâng cấp PRO để lưu lâu dài vào tài khoản.";
         }
         const changed = Object.entries(contents).filter(([order, content]) => serverContents[Number(order)] !== content);
         if (changed.length === 0) {

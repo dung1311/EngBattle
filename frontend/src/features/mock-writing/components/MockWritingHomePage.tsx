@@ -191,8 +191,8 @@ export const MockWritingHomePage: React.FC<MockWritingHomePageProps> = ({
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center gap-3">
                     <Timer className="w-5 h-5 text-amber-600 shrink-0" />
                     <p className="flex-1 min-w-0 text-sm text-amber-900">
-                        Đang thi dở: <b>{activeMock.title}</b> ({activeMock.exam_type.toUpperCase()})
-                        {activeRemainingMinutes !== null && ` · còn ${activeRemainingMinutes} phút`}
+                        Đang thi dở: <b>{activeMock.title}</b>
+                        {activeRemainingMinutes !== null && `. Còn ${activeRemainingMinutes} phút`}
                     </p>
                     <button
                         type="button"
@@ -335,7 +335,6 @@ export const MockWritingHomePage: React.FC<MockWritingHomePageProps> = ({
                     </>
                 )}
             </section>
-            <p className="text-xs text-gray-400">Điểm thi thử do AI ước tính, chỉ mang tính tham khảo.</p>
         </div>
     );
 };

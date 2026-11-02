@@ -1,6 +1,8 @@
 from typing import Optional
 
 from app.core.constants import (
+    WRITING_GRADE_MAX_ERRORS,
+    WRITING_GRADE_MAX_IMPROVEMENTS,
     WRITING_IELTS_CRITERIA_BY_TASK,
     WRITING_TASK_IELTS_TASK1,
     WRITING_TASK_IELTS_TASK2,
@@ -11,17 +13,18 @@ from app.core.constants import (
     WRITING_TOEIC_MAX_SCORE_BY_TASK,
 )
 
-SYSTEM_WRITING_GRADING_INSTRUCTION = """You are a certified IELTS Writing examiner and a certified ETS TOEIC Writing rater.
+SYSTEM_WRITING_GRADING_INSTRUCTION = f"""You are a certified IELTS Writing examiner and a certified ETS TOEIC Writing rater.
 Grade the learner answer strictly against the rubric provided, exactly as an official rater would. Do not inflate scores.
 
 Output rules:
-- Return valid JSON with the keys: criteria, score, summary, corrections, rewrite.
+- Return valid JSON with the keys: criteria, score, summary, corrections.
 - criteria: exactly one item per criterion key listed in the rubric, in the listed order, using the exact keys.
 - strengths, weaknesses, summary and every correction explanation are written in Vietnamese for a Vietnamese learner.
-- corrections: up to 15 of the most important errors. "original" must be copied character-for-character from the
-  learner answer so it can be highlighted; "corrected" is the fixed English excerpt.
-- rewrite: only when a rewrite target level is requested; otherwise null. The rewrite keeps the learner's ideas and
-  structure where possible, fixes the errors, and is written at the requested target level, not above it.
+- corrections: up to {WRITING_GRADE_MAX_ERRORS} of the most important errors with kind "error", then up to
+  {WRITING_GRADE_MAX_IMPROVEMENTS} improvement suggestions with kind "improvement". An "error" is a real grammar,
+  vocabulary, spelling or meaning mistake. An "improvement" is an excerpt that is already correct but can be made more
+  natural, precise or higher-band. "original" must be copied character-for-character from the learner answer so it can
+  be highlighted, and excerpts must not overlap; "corrected" is the fixed or improved English excerpt.
 - When an image is attached, judge accuracy and relevance against the image content."""
 
 IELTS_COMMON_RULES = """Scoring scale: each criterion receives a whole band from 0 to 9 following the official IELTS Writing
@@ -103,7 +106,6 @@ def build_writing_grading_prompt(
     answer_text: str,
     word_count: int,
     min_words: Optional[int],
-    rewrite_level_label: Optional[str],
 ) -> str:
     """
     Build the user prompt grading one writing answer against its official rubric.
@@ -116,7 +118,6 @@ def build_writing_grading_prompt(
         answer_text: Learner answer.
         word_count: Server-side word count of the answer.
         min_words: Minimum or recommended word count of the task, or None.
-        rewrite_level_label: Target level label for the rewrite, or None to skip the rewrite.
 
     Returns:
         Prompt text.
@@ -158,10 +159,6 @@ def build_writing_grading_prompt(
     lines.append("<<<ANSWER")
     lines.append(answer_text)
     lines.append("ANSWER>>>")
-    if rewrite_level_label:
-        lines.append(f"Rewrite target level: {rewrite_level_label}. Provide the rewrite.")
-    else:
-        lines.append("No rewrite requested: set rewrite to null.")
     return "\n".join(lines)
 
 

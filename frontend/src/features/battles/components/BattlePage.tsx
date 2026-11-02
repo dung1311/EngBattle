@@ -37,7 +37,7 @@ const DEFAULT_MATCH_DURATION_MINUTES = 15;
 interface BattlePageProps {
     room: RoomDetail;
     currentUser: User;
-    onLeaveBattle: (message?: string) => void;
+    onLeaveBattle: () => void;
     onBattleFinished?: (result: BattleResult) => void;
 }
 
@@ -502,7 +502,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                 result={battleResult}
                 currentUser={currentUser}
                 contextText={exam?.context_text || ""}
-                onLeaveBattle={() => onLeaveBattle("Bạn đã rời phòng sau khi hoàn thành trận đấu.")}
+                onLeaveBattle={onLeaveBattle}
                 onReviewExam={() => setViewMode("exam")}
             />
         );
@@ -536,7 +536,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                     <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                         <button
                             type="button"
-                            onClick={() => onLeaveBattle("Bài làm của bạn đã được ghi nhận an toàn. Kết quả sẽ được cập nhật sau khi chấm bù.")}
+                            onClick={onLeaveBattle}
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-brand-blue hover:bg-blue-700 text-white font-bold text-sm shadow-xs transition-all cursor-pointer"
                         >
                             <ArrowLeft className="w-4 h-4" />
@@ -1078,7 +1078,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                 type="button"
                                 onClick={() => {
                                     setIsLeaveModalOpen(false);
-                                    onLeaveBattle("Bạn đã rời khỏi trận đấu.");
+                                    onLeaveBattle();
                                 }}
                                 className="flex-1 h-10.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-[13px] transition-colors cursor-pointer shadow-sm"
                             >

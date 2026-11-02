@@ -11,6 +11,7 @@ from app.ai.key_pool import gemini_key_pool
 from app.ai.services import AISettingsService, WritingImageFetchError
 from app.api.writing.attempt_responses import attempt_detail_fields, attempt_item_fields, build_attempt_answer
 from app.api.writing.attempt_services import WritingAttemptService
+from app.api.writing.reveal_services import WritingRevealService
 from app.core.config import settings
 from app.core.constants import (
     WRITING_ATTEMPT_STATUS_PATTERN,
@@ -44,6 +45,8 @@ from app.schemas.writing_attempt import (
     SubmitAttemptPayload,
     WritingAttemptAnswer,
     WritingCorrectionResult,
+    WritingRewriteResponse,
+    WritingSampleAnswerResponse,
 )
 from .services import LearnWritingService
 
@@ -425,3 +428,45 @@ async def abandon_learn_attempt(
         HTTPException: 404 when the practice attempt is not found; 409 when it is not in progress.
     """
     await WritingAttemptService.abandon_attempt(db, current_user, attempt_id, WRITING_MODE_PRACTICE)
+
+
+@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/rewrite", response_model=WritingRewriteResponse)
+@limiter.limit(settings.rate_limit_writing_reveal)
+async def reveal_learn_rewrite(
+    request: Request,
+    attempt_id: uuid.UUID,
+    order_index: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WritingRewriteResponse:
+    """
+    Return the rewrite of a graded practice answer at the feedback level, generating it with AI on first request;
+    available to Pro learners only.
+
+    Raises:
+        HTTPException: 403 for non-Pro learners; 404 when the practice attempt or answer is not found; 409 when the
+            attempt is not graded, the answer is empty or a generation is running; 502 when the prompt image cannot
+            be downloaded; 500 when AI fails.
+    """
+    return await WritingRevealService.reveal_rewrite(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)
+
+
+@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/sample-answer", response_model=WritingSampleAnswerResponse)
+@limiter.limit(settings.rate_limit_writing_reveal)
+async def reveal_learn_sample_answer(
+    request: Request,
+    attempt_id: uuid.UUID,
+    order_index: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> WritingSampleAnswerResponse:
+    """
+    Return the sample answer of a graded practice answer prompt at the feedback level, generating it with AI when the
+    prompt guide has none.
+
+    Raises:
+        HTTPException: 404 when the practice attempt or answer is not found; 409 when the attempt is not graded, the
+            answer is empty, its prompt was deleted or a generation is running; 502 when the prompt image cannot be
+            downloaded; 500 when AI fails.
+    """
+    return await WritingRevealService.reveal_sample_answer(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)

@@ -7,6 +7,7 @@ import {
     getTaskTypeMeta,
     getTaskTypesOfExam,
 } from "../writingConstants";
+import { useAutoDismissNotice } from "../../../../hooks/useAutoDismissNotice";
 import {
     buildContentPayload,
     createEmptyForm,
@@ -61,7 +62,7 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
     const [loadError, setLoadError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useAutoDismissNotice();
     const [selectedLevel, setSelectedLevel] = useState(targetLevels[initialExamType][0]);
     const saveShortcutRef = useRef<() => void>(() => undefined);
 

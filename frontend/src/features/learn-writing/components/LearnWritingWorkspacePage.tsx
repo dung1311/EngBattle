@@ -5,21 +5,16 @@ import { WritingAnswerEditor } from "../../writing-shared/components/WritingAnsw
 import { WritingAttemptAlerts } from "../../writing-shared/components/WritingAttemptAlerts";
 import { WritingPromptPanel } from "../../writing-shared/components/WritingPromptPanel";
 import { WritingResultView } from "../../writing-shared/components/WritingResultView";
-import { WritingServerSaveButton } from "../../writing-shared/components/WritingServerSaveButton";
 import { useWritingAnswerDrafts } from "../../writing-shared/useWritingAnswerDrafts";
 import { useWritingGradingPoll, useWritingSaveShortcut } from "../../writing-shared/useWritingWorkspaceEffects";
-import {
-    WRITING_EXAM_CARDS,
-    WRITING_STATUS_META,
-    WRITING_TASK_LABELS,
-    countWords,
-    formatWritingScore,
-} from "../../writing-shared/writingSharedConstants";
+import { WRITING_STATUS_META, countWords, formatWritingScore } from "../../writing-shared/writingSharedConstants";
 import { learnWritingApi } from "../learnWritingApi";
 import type { DraftFeedback, LearnAttemptDetail, LearnWritingMeta } from "../learnWritingTypes";
 import { LearnWritingDraftFeedbackCard } from "./LearnWritingDraftFeedbackCard";
 import { LearnWritingGuidePanel } from "./LearnWritingGuidePanel";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
+import { NoticeToast, type NoticeToastState } from "../../../components/ui/NoticeToast";
+import { useAutoDismissNotice } from "../../../hooks/useAutoDismissNotice";
 
 interface LearnWritingWorkspacePageProps {
     attemptId: string;
@@ -47,7 +42,7 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
     const [loadError, setLoadError] = useState<string | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    const [notice, setNotice] = useAutoDismissNotice<NoticeToastState>();
     const [draftFeedback, setDraftFeedback] = useState<DraftFeedback | null>(null);
     const [isFeedbackLoading, setIsFeedbackLoading] = useState(false);
     const drafts = useWritingAnswerDrafts(attemptId, isPro, learnWritingApi.saveAnswer);
@@ -81,7 +76,8 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
         setIsBusy(true);
         setActionError(null);
         try {
-            setNotice(await drafts.saveDrafts());
+            const message = await drafts.saveDrafts();
+            setNotice({ message, tone: isPro ? "success" : "upgrade" });
         } catch (err: unknown) {
             setActionError(getErrorMessage(err));
         } finally {
@@ -215,13 +211,12 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
     }
 
     const examMeta = meta.exams.find((e) => e.exam_type === attempt.exam_type);
-    const examLabel = WRITING_EXAM_CARDS.find((c) => c.value === attempt.exam_type)?.fullLabel;
     const answer = attempt.answers[0];
     const statusMeta = WRITING_STATUS_META[attempt.status];
 
     return (
         <div className="space-y-5">
-            {/* Breadcrumb & title */}
+            {/* Breadcrumb */}
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-2 min-w-0">
                     <button
@@ -232,25 +227,19 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
                         <ArrowLeft className="w-4 h-4" />
                         Học Writing / Viết bài
                     </button>
-                    <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-                        {examLabel} · {WRITING_TASK_LABELS[answer.task_type].name}
-                    </h1>
-                    <p className="text-sm text-gray-500">
-                        {answer.prompt.topic_name} · {answer.prompt.title}
-                    </p>
                 </div>
-                <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${isEditable ? "bg-brand-light text-brand-blue" : statusMeta.badgeClass}`}
-                >
-                    {isAwaitingGrade && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                    {isEditable
-                        ? "Học tập · Không tính giờ"
-                        : isAwaitingGrade
+                {!isEditable && (
+                    <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${statusMeta.badgeClass}`}
+                    >
+                        {isAwaitingGrade && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                        {isAwaitingGrade
                             ? "Đang chấm điểm"
                             : attempt.status === "graded" && attempt.overall_score !== null
                                 ? `${formatWritingScore(attempt.exam_type, attempt.mode, attempt.overall_score, answer.max_score)} · AI ước tính`
                                 : statusMeta.label}
-                </span>
+                    </span>
+                )}
             </div>
 
             <WritingAttemptAlerts
@@ -258,7 +247,6 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
                 isBusy={isBusy}
                 onRegrade={() => void regrade()}
                 actionError={actionError}
-                notice={notice}
                 restoreOffers={drafts.restoreOffers}
                 onRestoreLocal={drafts.restoreLocalDrafts}
                 onKeepServer={drafts.keepServerDrafts}
@@ -286,9 +274,16 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
                     </WritingPromptPanel>
                 </div>
 
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-3 space-y-4">
                     {attempt.status === "graded" ? (
-                        <WritingResultView attempt={attempt} answer={answer} />
+                        <WritingResultView
+                            attempt={attempt}
+                            answer={answer}
+                            isPro={isPro}
+                            onUpgradePro={onUpgradePro}
+                            onRevealRewrite={(orderIndex) => learnWritingApi.revealRewrite(attempt.id, orderIndex)}
+                            onRevealSampleAnswer={(orderIndex) => learnWritingApi.revealSampleAnswer(attempt.id, orderIndex)}
+                        />
                     ) : (
                         <WritingAnswerEditor
                             content={drafts.contents[answer.order_index] ?? ""}
@@ -304,62 +299,66 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
                             serverSavedAt={drafts.serverSavedAt}
                         />
                     )}
+
+                    {/* Actions */}
+                    {isEditable ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={() => void abandon()}
+                                disabled={isBusy}
+                                className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-rose-600 disabled:opacity-50 cursor-pointer"
+                            >
+                                <Trash2 className="w-4 h-4" />
+                                Bỏ bài này
+                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => void requestFeedback(answer.order_index)}
+                                    disabled={isBusy || isFeedbackLoading || answer.hint_count >= attempt.draft_feedback_limit}
+                                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-200 bg-white text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50 cursor-pointer"
+                                    title="AI xem bản nháp và gợi ý bước tiếp theo, không chấm điểm"
+                                >
+                                    {isFeedbackLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lightbulb className="w-4 h-4" />}
+                                    {isFeedbackLoading
+                                        ? "AI đang xem bài..."
+                                        : `Xin gợi ý (còn ${Math.max(0, attempt.draft_feedback_limit - answer.hint_count)} lượt)`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => void submit()}
+                                    disabled={isBusy}
+                                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+                                >
+                                    <Send className="w-4 h-4" />
+                                    Nộp bài & nhận nhận xét
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={onBack}
+                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
+                            >
+                                Về trang Học Writing
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Actions */}
-            {isEditable ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <button
-                        type="button"
-                        onClick={() => void abandon()}
-                        disabled={isBusy}
-                        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-rose-600 disabled:opacity-50 cursor-pointer"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                        Bỏ bài này
-                    </button>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => void requestFeedback(answer.order_index)}
-                            disabled={isBusy || isFeedbackLoading || answer.hint_count >= attempt.draft_feedback_limit}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-200 bg-white text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50 cursor-pointer"
-                            title="AI xem bản nháp và gợi ý bước tiếp theo, không chấm điểm"
-                        >
-                            {isFeedbackLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lightbulb className="w-4 h-4" />}
-                            {isFeedbackLoading
-                                ? "AI đang xem bài..."
-                                : `Xin gợi ý (còn ${Math.max(0, attempt.draft_feedback_limit - answer.hint_count)} lượt)`}
-                        </button>
-                        <WritingServerSaveButton
-                            isPro={isPro}
-                            disabled={isBusy}
-                            onSave={() => void saveDrafts()}
-                            onUpgradePro={onUpgradePro}
-                        />
-                        <button
-                            type="button"
-                            onClick={() => void submit()}
-                            disabled={isBusy}
-                            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
-                        >
-                            <Send className="w-4 h-4" />
-                            Nộp bài & nhận nhận xét
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                <div className="flex justify-end">
-                    <button
-                        type="button"
-                        onClick={onBack}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
-                    >
-                        Về trang Học Writing
-                    </button>
-                </div>
-            )}
+            <NoticeToast
+                notice={notice}
+                onClose={() => setNotice(null)}
+                actionLabel={notice?.tone === "upgrade" ? "Nâng cấp PRO" : undefined}
+                onAction={() => {
+                    setNotice(null);
+                    onUpgradePro();
+                }}
+            />
         </div>
     );
 };

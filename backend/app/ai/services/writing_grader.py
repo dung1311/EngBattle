@@ -24,12 +24,11 @@ class AIWritingGraderService:
         answer_text: str,
         word_count: int,
         min_words: Optional[int],
-        rewrite_level_label: Optional[str],
         model: Optional[str],
         temperature: float,
     ) -> WritingGradeAIResponse:
         """
-        Grade one answer against its official rubric, optionally including a rewrite at a target level.
+        Grade one answer against its official rubric.
 
         Parameters:
             task_type: Task type key.
@@ -39,7 +38,6 @@ class AIWritingGraderService:
             answer_text: Learner answer.
             word_count: Server-side word count of the answer.
             min_words: Minimum or recommended word count, or None.
-            rewrite_level_label: Rewrite target level label, or None to skip the rewrite.
             model: Gemini model override.
             temperature: Sampling temperature.
 
@@ -57,7 +55,6 @@ class AIWritingGraderService:
             answer_text=answer_text,
             word_count=word_count,
             min_words=min_words,
-            rewrite_level_label=rewrite_level_label,
         )
         return await gemini_client.generate_structured(
             prompt=prompt,

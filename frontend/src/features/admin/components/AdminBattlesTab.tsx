@@ -5,6 +5,7 @@ import type { AdminRecentRoomItem } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { AdminRoomErrorModal } from "./AdminRoomErrorModal";
 import { Dropdown } from "../../../components/ui/Dropdown";
+import { useAutoDismissNotice } from "../../../hooks/useAutoDismissNotice";
 
 interface AdminBattlesTabProps {
     initialRooms?: AdminRecentRoomItem[];
@@ -20,7 +21,7 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
     const [statusFilter, setStatusFilter] = useState<string>("all");
     const [isLoading, setIsLoading] = useState(true);
     const [isRetrying, setIsRetrying] = useState(false);
-    const [actionMsg, setActionMsg] = useState<string | null>(null);
+    const [actionMsg, setActionMsg] = useAutoDismissNotice();
     const [selectedErrorRoom, setSelectedErrorRoom] = useState<AdminRecentRoomItem | null>(null);
 
     const limit = 15;

@@ -11,6 +11,8 @@ import {
 import type { AdminWritingPromptItem, WritingExamType, WritingTaskType, WritingTopicItem } from "../writingTypes";
 import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../../constants/search";
 
 interface WritingPromptListProps {
     examType: WritingExamType;
@@ -132,6 +134,11 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
         setIsLoading(true);
     };
 
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === appliedSearch.trim()) return;
+        applyFilterChange(() => setAppliedSearch(value));
+    }, SEARCH_DEBOUNCE_MS);
+
     const changePage = (nextPage: number) => {
         setPage(nextPage);
         setIsLoading(true);
@@ -185,7 +192,7 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
             {/* Task type chips */}
             <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => applyFilterChange(() => setTaskTypeFilter("all"))} className={chipClass(taskTypeFilter === "all")}>
-                    Tất cả · {allCount}
+                    Tất cả ({allCount})
                 </button>
                 {getTaskTypesOfExam(examType).map((t) => (
                     <button
@@ -194,7 +201,7 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
                         onClick={() => applyFilterChange(() => setTaskTypeFilter(t.value))}
                         className={chipClass(taskTypeFilter === t.value)}
                     >
-                        {t.shortLabel} · {taskTypeCounts[t.value] ?? 0}
+                        {t.shortLabel} ({taskTypeCounts[t.value] ?? 0})
                     </button>
                 ))}
                 <button
@@ -209,26 +216,20 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
 
             {/* Search & filters */}
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        applyFilterChange(() => setAppliedSearch(searchInput));
-                    }}
-                    className="flex items-center gap-2"
-                >
+                <div className="flex items-center gap-2">
                     <div className="relative flex-1">
                         <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
+                            onChange={(e) => {
+                                setSearchInput(e.target.value);
+                                searchDebounce.schedule(e.target.value);
+                            }}
                             placeholder="Tìm theo tiêu đề..."
                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"
                         />
                     </div>
-                    <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl cursor-pointer">
-                        Tìm kiếm
-                    </button>
-                </form>
+                </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-xs text-gray-600">
                     <span className="font-semibold flex items-center gap-1 text-gray-500">
                         <Filter className="w-3.5 h-3.5" /> Bộ lọc:

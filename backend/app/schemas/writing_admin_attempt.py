@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel
 
-from app.schemas.writing_attempt import WritingAnswerResult, WritingPromptSnapshot
+from app.schemas.writing_attempt import WritingAnswerFullResult, WritingPromptSnapshot
 
 
 class AdminWritingAttemptUser(BaseModel):
@@ -61,7 +61,7 @@ class AdminWritingAnswerDetail(BaseModel):
     score: Optional[float] = None
     max_score: Optional[float] = None
     hint_count: int
-    result: Optional[WritingAnswerResult] = None
+    result: Optional[WritingAnswerFullResult] = None
 
 
 class AdminWritingAttemptDetail(AdminWritingAttemptItem):

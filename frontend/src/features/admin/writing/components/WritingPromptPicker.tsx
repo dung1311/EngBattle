@@ -5,6 +5,8 @@ import { writingAdminApi } from "../writingApi";
 import { ADMIN_WRITING_PAGE_SIZE, getTaskTypeMeta } from "../writingConstants";
 import type { AdminWritingPromptItem, WritingExamType, WritingTaskType, WritingTopicItem } from "../writingTypes";
 import { Dropdown } from "../../../../components/ui/Dropdown";
+import { useDebouncedCallback } from "../../../../hooks/useDebouncedCallback";
+import { SEARCH_DEBOUNCE_MS } from "../../../../constants/search";
 
 interface WritingPromptPickerProps {
     examType: WritingExamType;
@@ -94,6 +96,11 @@ export const WritingPromptPicker: React.FC<WritingPromptPickerProps> = ({
         setIsLoading(true);
     };
 
+    const searchDebounce = useDebouncedCallback((value: string) => {
+        if (value.trim() === appliedSearch.trim()) return;
+        applyFilterChange(() => setAppliedSearch(value));
+    }, SEARCH_DEBOUNCE_MS);
+
     const changePage = (nextPage: number) => {
         setPage(nextPage);
         setIsLoading(true);
@@ -116,21 +123,18 @@ export const WritingPromptPicker: React.FC<WritingPromptPickerProps> = ({
                 </div>
 
                 <div className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-2">
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            applyFilterChange(() => setAppliedSearch(searchInput));
-                        }}
-                        className="relative flex-1 min-w-48"
-                    >
+                    <div className="relative flex-1 min-w-48">
                         <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                            placeholder="Tìm theo tiêu đề rồi Enter..."
+                            onChange={(e) => {
+                                setSearchInput(e.target.value);
+                                searchDebounce.schedule(e.target.value);
+                            }}
+                            placeholder="Tìm theo tiêu đề..."
                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                         />
-                    </form>
+                    </div>
                     <Dropdown
                         size="sm"
                         value={topicFilter}

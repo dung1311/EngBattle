@@ -44,13 +44,26 @@ export interface WritingCorrectionResult {
     explanation: string;
 }
 
+export type WritingCorrectionKind = "error" | "improvement";
+
+export interface WritingAnswerCorrection extends WritingCorrectionResult {
+    kind: WritingCorrectionKind;
+}
+
 export interface WritingAnswerResult {
     criteria: WritingCriterionResult[];
     summary: string;
-    corrections: WritingCorrectionResult[];
-    rewrite: string | null;
-    rewrite_level: string | null;
-    sample_answer: string | null;
+    corrections: WritingAnswerCorrection[];
+}
+
+export interface WritingRewriteReveal {
+    rewrite: string;
+    level: string;
+}
+
+export interface WritingSampleAnswerReveal {
+    sample_answer: string;
+    level: string;
 }
 
 export interface WritingAttemptAnswer {

@@ -1,27 +1,47 @@
-import React, { useMemo, useState } from "react";
-import { Award, BookOpenCheck, ChevronDown, ChevronRight, Sparkles, Wand2 } from "lucide-react";
-import { formatWritingScore, getToeicLevelRange } from "../writingSharedConstants";
-import type { WritingAttemptAnswer, WritingAttemptDetailBase, WritingCorrectionResult } from "../writingSharedTypes";
+import React, { useMemo } from "react";
+import { Award, Sparkles } from "lucide-react";
+import {
+    WRITING_CORRECTION_KIND_META,
+    formatWritingScore,
+    getToeicLevelRange,
+    getWritingAnswerLabel,
+} from "../writingSharedConstants";
+import type {
+    WritingAnswerCorrection,
+    WritingAttemptAnswer,
+    WritingAttemptDetailBase,
+    WritingRewriteReveal,
+    WritingSampleAnswerReveal,
+} from "../writingSharedTypes";
+import { WritingCorrectionHighlight } from "./WritingCorrectionHighlight";
+import { WritingRevealPanel } from "./WritingRevealPanel";
 
 interface WritingResultViewProps {
     attempt: WritingAttemptDetailBase;
     answer: WritingAttemptAnswer;
+    onSelectAnswer?: (orderIndex: number) => void;
+    isPro: boolean;
+    onUpgradePro: () => void;
+    onRevealRewrite: (orderIndex: number) => Promise<WritingRewriteReveal>;
+    onRevealSampleAnswer: (orderIndex: number) => Promise<WritingSampleAnswerReveal>;
 }
+
+type ScoredAnswer = WritingAttemptAnswer & { score: number; max_score: number };
 
 interface TextSegment {
     text: string;
-    correction: WritingCorrectionResult | null;
+    correction: WritingAnswerCorrection | null;
 }
 
 /**
  * Splits an answer into plain and corrected segments using the first non-overlapping occurrence of each excerpt.
  *
  * @param content - Learner answer
- * @param corrections - Corrections with excerpts copied from the answer
+ * @param corrections - Errors and improvement suggestions with excerpts copied from the answer
  * @returns Ordered text segments
  */
-const buildSegments = (content: string, corrections: WritingCorrectionResult[]): TextSegment[] => {
-    const ranges: Array<{ start: number; end: number; correction: WritingCorrectionResult }> = [];
+const buildSegments = (content: string, corrections: WritingAnswerCorrection[]): TextSegment[] => {
+    const ranges: Array<{ start: number; end: number; correction: WritingAnswerCorrection }> = [];
     corrections.forEach((correction) => {
         if (!correction.original) return;
         let from = 0;
@@ -49,46 +69,28 @@ const buildSegments = (content: string, corrections: WritingCorrectionResult[]):
 };
 
 /**
- * Collapsible block showing a long English text.
+ * Graded attempt feedback: overall score with per-answer score buttons that call onSelectAnswer, then for the selected
+ * answer its criteria, highlighted answer with inline errors and improvement suggestions, and the on-demand rewrite
+ * and sample answer.
  */
-const CollapsibleText: React.FC<{ title: string; icon: React.ReactNode; text: string; defaultOpen?: boolean }> = ({
-    title,
-    icon,
-    text,
-    defaultOpen = false,
+export const WritingResultView: React.FC<WritingResultViewProps> = ({
+    attempt,
+    answer,
+    onSelectAnswer,
+    isPro,
+    onUpgradePro,
+    onRevealRewrite,
+    onRevealSampleAnswer,
 }) => {
-    const [isOpen, setIsOpen] = useState(defaultOpen);
-    return (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-2xs">
-            <button
-                type="button"
-                onClick={() => setIsOpen((v) => !v)}
-                className="w-full px-5 py-3.5 flex items-center justify-between text-sm font-bold text-gray-900 cursor-pointer"
-            >
-                <span className="inline-flex items-center gap-2">
-                    {icon}
-                    {title}
-                </span>
-                {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-            </button>
-            {isOpen && <p className="px-5 pb-5 whitespace-pre-wrap text-[15px] leading-7 text-gray-800">{text}</p>}
-        </div>
-    );
-};
-
-/**
- * Graded attempt feedback: overall score, then for the selected answer its score, criteria, highlighted answer,
- * corrections, rewrite and sample answer.
- */
-export const WritingResultView: React.FC<WritingResultViewProps> = ({ attempt, answer }) => {
     const result = answer.result;
     const segments = useMemo(
         () => buildSegments(answer.content, result?.corrections ?? []),
         [answer.content, result?.corrections]
     );
+    const errorCount = result?.corrections.filter((c) => c.kind === "error").length ?? 0;
+    const improvementCount = result?.corrections.filter((c) => c.kind === "improvement").length ?? 0;
     const isMock = attempt.mode === "mock";
     const overall = attempt.overall_score;
-    const levelLabel = attempt.exam_type === "ielts" ? "band" : "mức";
 
     return (
         <div className="space-y-5">
@@ -99,38 +101,52 @@ export const WritingResultView: React.FC<WritingResultViewProps> = ({ attempt, a
                         <Award className="w-7 h-7" />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                            {isMock ? "Điểm Writing" : "Điểm bài này"} · AI ước tính
-                        </p>
                         <p className="text-3xl font-black text-brand-blue">
                             {formatWritingScore(attempt.exam_type, attempt.mode, overall, isMock ? null : answer.max_score)}
                         </p>
+                        {isMock && <p className="text-xs font-semibold text-gray-500 mt-0.5">Điểm tổng</p>}
                         {isMock && attempt.exam_type === "toeic" && (
                             <p className="text-xs text-gray-500 mt-1">
                                 Mức năng lực ETS: {getToeicLevelRange(overall)} · quy đổi nội bộ, ETS không công bố bảng quy đổi chính thức
                             </p>
                         )}
                     </div>
-                    {attempt.feedback_level && (
-                        <p className="text-xs text-gray-500">
-                            Bài viết lại & bài mẫu theo {levelLabel} <b className="text-gray-800">{attempt.feedback_level}</b>
-                        </p>
+                    {isMock && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {attempt.answers
+                                .filter((a): a is ScoredAnswer => a.score !== null && a.max_score !== null)
+                                .map((a) => {
+                                    const isActive = a.order_index === answer.order_index;
+                                    return (
+                                        <button
+                                            key={a.order_index}
+                                            type="button"
+                                            onClick={() => onSelectAnswer?.(a.order_index)}
+                                            disabled={!onSelectAnswer}
+                                            aria-pressed={isActive}
+                                            className={`min-w-20 px-3 py-2 rounded-xl border text-center transition-colors enabled:cursor-pointer ${isActive
+                                                    ? "bg-brand-blue border-brand-blue text-white"
+                                                    : "bg-white border-blue-200 text-gray-700 enabled:hover:border-brand-blue enabled:hover:bg-blue-50"
+                                                }`}
+                                        >
+                                            <p className={`text-[11px] font-semibold ${isActive ? "text-blue-100" : "text-gray-500"}`}>
+                                                {getWritingAnswerLabel(attempt.exam_type, a.order_index)}
+                                            </p>
+                                            <p className={`text-lg font-black ${isActive ? "text-white" : "text-brand-blue"}`}>
+                                                {attempt.exam_type === "ielts"
+                                                    ? a.score.toFixed(1)
+                                                    : `${Math.round(a.score)}/${a.max_score}`}
+                                            </p>
+                                        </button>
+                                    );
+                                })}
+                        </div>
                     )}
                 </div>
             )}
 
             {result && (
                 <>
-                    {isMock && answer.score !== null && (
-                        <p className="text-sm font-semibold text-gray-700">
-                            Điểm câu này:{" "}
-                            <span className="text-brand-blue">
-                                {attempt.exam_type === "ielts"
-                                    ? `Band ${answer.score.toFixed(1)}`
-                                    : `${Math.round(answer.score)}/${answer.max_score ?? "?"}`}
-                            </span>
-                        </p>
-                    )}
 
                     <div className="rounded-2xl bg-white border border-gray-200 shadow-2xs p-5">
                         <p className="text-sm font-bold text-gray-900 mb-1">Nhận xét chung</p>
@@ -161,22 +177,24 @@ export const WritingResultView: React.FC<WritingResultViewProps> = ({ attempt, a
                     )}
 
                     <div className="rounded-2xl bg-white border border-gray-200 shadow-2xs">
-                        <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+                        <div className="px-5 py-3.5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
                             <p className="text-sm font-bold text-gray-900">Bài làm của bạn</p>
-                            <span className="text-xs text-gray-500">
-                                {answer.word_count} từ · {result.corrections.length} lỗi được đánh dấu
+                            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+                                <span>{answer.word_count} từ</span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${WRITING_CORRECTION_KIND_META.error.dotClass}`} />
+                                    {errorCount} lỗi
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className={`w-2 h-2 rounded-full ${WRITING_CORRECTION_KIND_META.improvement.dotClass}`} />
+                                    {improvementCount} có thể cải thiện
+                                </span>
                             </span>
                         </div>
-                        <p className="px-5 py-4 whitespace-pre-wrap text-[15px] leading-7 text-gray-900">
+                        <p className="px-5 py-4 whitespace-pre-wrap text-[15px] leading-8 text-gray-900">
                             {segments.map((segment, index) =>
                                 segment.correction ? (
-                                    <mark
-                                        key={index}
-                                        title={`${segment.correction.corrected} — ${segment.correction.explanation}`}
-                                        className="bg-rose-100 text-rose-900 rounded px-0.5 underline decoration-rose-400 decoration-wavy cursor-help"
-                                    >
-                                        {segment.text}
-                                    </mark>
+                                    <WritingCorrectionHighlight key={index} text={segment.text} correction={segment.correction} />
                                 ) : (
                                     <span key={index}>{segment.text}</span>
                                 )
@@ -184,37 +202,14 @@ export const WritingResultView: React.FC<WritingResultViewProps> = ({ attempt, a
                         </p>
                     </div>
 
-                    {result.corrections.length > 0 && (
-                        <div className="rounded-2xl bg-white border border-gray-200 shadow-2xs">
-                            <p className="px-5 py-3.5 border-b border-gray-100 text-sm font-bold text-gray-900">Sửa lỗi</p>
-                            <ul className="divide-y divide-gray-100">
-                                {result.corrections.map((correction, index) => (
-                                    <li key={index} className="px-5 py-3 text-sm space-y-1">
-                                        <p>
-                                            <span className="line-through text-rose-600">{correction.original}</span>
-                                            <span className="mx-2 text-gray-400">→</span>
-                                            <span className="font-semibold text-emerald-700">{correction.corrected}</span>
-                                        </p>
-                                        <p className="text-xs text-gray-600">{correction.explanation}</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-
-                    {result.rewrite && (
-                        <CollapsibleText
-                            title={`Bài viết lại · ${levelLabel} ${result.rewrite_level ?? attempt.feedback_level ?? ""}`}
-                            icon={<Wand2 className="w-4 h-4 text-brand-blue" />}
-                            text={result.rewrite}
-                            defaultOpen
-                        />
-                    )}
-                    {result.sample_answer && (
-                        <CollapsibleText
-                            title={`Bài mẫu · ${levelLabel} ${result.rewrite_level ?? attempt.feedback_level ?? ""}`}
-                            icon={<BookOpenCheck className="w-4 h-4 text-brand-blue" />}
-                            text={result.sample_answer}
+                    {answer.word_count > 0 && (
+                        <WritingRevealPanel
+                            examType={attempt.exam_type}
+                            orderIndex={answer.order_index}
+                            isPro={isPro}
+                            onUpgradePro={onUpgradePro}
+                            onRevealRewrite={onRevealRewrite}
+                            onRevealSampleAnswer={onRevealSampleAnswer}
                         />
                     )}
                     <p className="inline-flex items-center gap-1.5 text-xs text-gray-400">
