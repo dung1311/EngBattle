@@ -260,15 +260,6 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                             <h3 className="text-base font-bold text-gray-900 leading-tight">
                                                 {user.display_name}
                                             </h3>
-                                            {user.is_active ? (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                    Đang hoạt động
-                                                </span>
-                                            ) : (
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                                    Đã bị vô hiệu hóa
-                                                </span>
-                                            )}
                                         </div>
                                         <div className="text-xs text-gray-500 font-mono mt-0.5">
                                             {user.email}
@@ -346,10 +337,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                                     <div>
                                         <div className="text-xs font-semibold text-gray-800">
-                                            Vai trò hệ thống (Role)
-                                        </div>
-                                        <div className="text-[11px] text-gray-500">
-                                            Admin có quyền truy cập toàn bộ trang quản trị và điều phối AI.
+                                            Vai trò hệ thống
                                         </div>
                                     </div>
 
@@ -388,10 +376,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                     <div>
                                         <div className="text-xs font-semibold text-gray-800 flex items-center gap-1.5">
                                             <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
-                                            <span>Gói Dịch Vụ (PRO / FREE)</span>
-                                        </div>
-                                        <div className="text-[11px] text-gray-500">
-                                            Cung cấp hoặc gia hạn gói PRO (không giới hạn trận đấu, phòng VIP).
+                                            <span>Gói Dịch Vụ</span>
                                         </div>
                                     </div>
 
@@ -427,11 +412,6 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                     <div>
                                         <div className="text-xs font-semibold text-gray-800">
                                             Kiểm soát truy cập tài khoản
-                                        </div>
-                                        <div className="text-[11px] text-gray-500">
-                                            {user.is_active
-                                                ? "Tài khoản đang bình thường. Khóa sẽ ngăn người dùng đăng nhập."
-                                                : "Tài khoản hiện đang bị khóa. Mở khóa để cho phép người dùng hoạt động trở lại."}
                                         </div>
                                     </div>
 

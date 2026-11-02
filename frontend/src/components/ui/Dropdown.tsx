@@ -12,7 +12,7 @@ export type DropdownSize = "sm" | "md" | "lg";
 interface DropdownProps<T extends string | number> {
     value: T | null;
     options: DropdownOption<T>[];
-    onChange: (value: T) => void;
+    onChange: (value: NoInfer<T>) => void;
     placeholder?: string;
     size?: DropdownSize;
     align?: "left" | "right";
