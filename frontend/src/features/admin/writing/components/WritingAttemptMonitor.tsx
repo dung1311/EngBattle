@@ -17,17 +17,19 @@ import type {
     WritingExamType,
 } from "../writingTypes";
 import { WritingAttemptDetailModal } from "./WritingAttemptDetailModal";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingAttemptMonitorProps {
     examType: WritingExamType;
 }
 
-const FILTER_CLASS = "px-2.5 py-1.5 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none";
 
 /**
  * Admin monitor of learner attempts of one exam type: grading counters, filters, table, detail modal and regrading.
  */
 export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ examType }) => {
+    const { confirm } = useConfirmDialog();
     const [items, setItems] = useState<AdminWritingAttemptItem[]>([]);
     const [counters, setCounters] = useState<AdminWritingAttemptCounters | null>(null);
     const [total, setTotal] = useState(0);
@@ -94,7 +96,12 @@ export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ ex
     };
 
     const regradeAllFailed = async () => {
-        if (!window.confirm(`Chấm lại tất cả ${counters?.failed ?? 0} bài chấm lỗi của ${examType.toUpperCase()}?`)) return;
+        const confirmed = await confirm({
+            title: "Chấm lại bài lỗi?",
+            message: `Chấm lại tất cả ${counters?.failed ?? 0} bài chấm lỗi của ${examType.toUpperCase()}.`,
+            confirmText: "Chấm lại tất cả",
+        });
+        if (!confirmed) return;
         setIsRegradingAll(true);
         setActionError(null);
         try {
@@ -171,27 +178,30 @@ export const WritingAttemptMonitor: React.FC<WritingAttemptMonitorProps> = ({ ex
                 <span className="font-semibold flex items-center gap-1 text-gray-500">
                     <Filter className="w-3.5 h-3.5" />
                 </span>
-                <select
+                <Dropdown<WritingAttemptStatus | "all">
+                    size="sm"
                     value={statusFilter}
-                    onChange={(e) => applyFilterChange(() => setStatusFilter(e.target.value as WritingAttemptStatus | "all"))}
-                    className={FILTER_CLASS}
-                >
-                    <option value="all">Trạng thái: Tất cả</option>
-                    {(Object.keys(ADMIN_WRITING_ATTEMPT_STATUS_META) as WritingAttemptStatus[]).map((s) => (
-                        <option key={s} value={s}>
-                            {ADMIN_WRITING_ATTEMPT_STATUS_META[s].label}
-                        </option>
-                    ))}
-                </select>
-                <select
+                    options={[
+                        { value: "all", label: "Trạng thái: Tất cả" },
+                        ...(Object.keys(ADMIN_WRITING_ATTEMPT_STATUS_META) as WritingAttemptStatus[]).map((s) => ({
+                            value: s,
+                            label: ADMIN_WRITING_ATTEMPT_STATUS_META[s].label,
+                        })),
+                    ]}
+                    onChange={(next) => applyFilterChange(() => setStatusFilter(next))}
+                    ariaLabel="Lọc theo trạng thái"
+                />
+                <Dropdown<WritingAttemptMode | "all">
+                    size="sm"
                     value={modeFilter}
-                    onChange={(e) => applyFilterChange(() => setModeFilter(e.target.value as WritingAttemptMode | "all"))}
-                    className={FILTER_CLASS}
-                >
-                    <option value="all">Chế độ: Tất cả</option>
-                    <option value="practice">{ADMIN_WRITING_MODE_LABELS.practice}</option>
-                    <option value="mock">{ADMIN_WRITING_MODE_LABELS.mock}</option>
-                </select>
+                    options={[
+                        { value: "all", label: "Chế độ: Tất cả" },
+                        { value: "practice", label: ADMIN_WRITING_MODE_LABELS.practice },
+                        { value: "mock", label: ADMIN_WRITING_MODE_LABELS.mock },
+                    ]}
+                    onChange={(next) => applyFilterChange(() => setModeFilter(next))}
+                    ariaLabel="Lọc theo chế độ"
+                />
                 <button
                     type="button"
                     onClick={() => void regradeAllFailed()}

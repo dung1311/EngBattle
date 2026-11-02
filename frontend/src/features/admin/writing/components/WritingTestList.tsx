@@ -4,6 +4,8 @@ import { getErrorMessage } from "../../../../lib/apiClient";
 import { writingAdminApi } from "../writingApi";
 import { ADMIN_WRITING_PAGE_SIZE } from "../writingConstants";
 import type { AdminWritingTestItem, WritingExamType } from "../writingTypes";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingTestListProps {
     examType: WritingExamType;
@@ -15,6 +17,7 @@ interface WritingTestListProps {
  * Mock test table of one exam type with slot progress, inline publish toggle and soft delete.
  */
 export const WritingTestList: React.FC<WritingTestListProps> = ({ examType, onCreate, onEdit }) => {
+    const { confirm } = useConfirmDialog();
     const [tests, setTests] = useState<AdminWritingTestItem[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -77,7 +80,17 @@ export const WritingTestList: React.FC<WritingTestListProps> = ({ examType, onCr
     };
 
     const handleTogglePublish = async (test: AdminWritingTestItem) => {
-        if (test.is_published && !window.confirm(`Unpublish đề "${test.title}"?`)) return;
+        if (
+            test.is_published &&
+            !(await confirm({
+                title: "Unpublish đề?",
+                message: `Người học sẽ không chọn được đề "${test.title}" để thi thử nữa.`,
+                confirmText: "Unpublish",
+                tone: "danger",
+            }))
+        ) {
+            return;
+        }
         setPendingId(test.id);
         setActionError(null);
         try {
@@ -91,7 +104,13 @@ export const WritingTestList: React.FC<WritingTestListProps> = ({ examType, onCr
     };
 
     const handleDelete = async (test: AdminWritingTestItem) => {
-        if (!window.confirm(`Xóa đề "${test.title}"? Đề sẽ bị ẩn (xóa mềm), lịch sử bài làm cũ vẫn được giữ.`)) return;
+        const confirmed = await confirm({
+            title: "Xóa đề thi thử?",
+            message: `Đề "${test.title}" sẽ bị ẩn (xóa mềm), lịch sử bài làm cũ vẫn được giữ.`,
+            confirmText: "Xóa đề",
+            tone: "danger",
+        });
+        if (!confirmed) return;
         setPendingId(test.id);
         setActionError(null);
         try {
@@ -126,15 +145,17 @@ export const WritingTestList: React.FC<WritingTestListProps> = ({ examType, onCr
                         className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                     />
                 </form>
-                <select
+                <Dropdown
+                    size="sm"
                     value={publishFilter}
-                    onChange={(e) => applyFilterChange(() => setPublishFilter(e.target.value))}
-                    className="px-2.5 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 outline-none"
-                >
-                    <option value="all">Trạng thái: Tất cả</option>
-                    <option value="published">Đã publish</option>
-                    <option value="draft">Bản nháp</option>
-                </select>
+                    options={[
+                        { value: "all", label: "Trạng thái: Tất cả" },
+                        { value: "published", label: "Đã publish" },
+                        { value: "draft", label: "Bản nháp" },
+                    ]}
+                    onChange={(next) => applyFilterChange(() => setPublishFilter(next))}
+                    ariaLabel="Lọc theo trạng thái"
+                />
                 <button
                     type="button"
                     onClick={onCreate}

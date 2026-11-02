@@ -5,6 +5,7 @@ import type { GenerateExamResponse } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { EXAM_DIFFICULTY_OPTIONS, getDifficultyMeta } from "../../rooms/constants/difficulty";
 import { AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES } from "../examConstants";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 const SUGGESTED_TOPICS = [
     "Trí tuệ nhân tạo & Tương lai việc làm",
@@ -111,17 +112,13 @@ export const AdminExamGenerator: React.FC<AdminExamGeneratorProps> = ({ onExamSa
                         <label className="block text-xs font-semibold text-gray-700 mb-1">
                             Mức độ
                         </label>
-                        <select
+                        <Dropdown
                             value={difficulty}
-                            onChange={(e) => setDifficulty(e.target.value)}
-                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
-                        >
-                            {EXAM_DIFFICULTY_OPTIONS.map((lvl) => (
-                                <option key={lvl.value} value={lvl.value}>
-                                    {lvl.label}
-                                </option>
-                            ))}
-                        </select>
+                            options={EXAM_DIFFICULTY_OPTIONS}
+                            onChange={setDifficulty}
+                            className="w-full"
+                            ariaLabel="Mức độ"
+                        />
                     </div>
 
                     <div>

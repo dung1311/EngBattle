@@ -4,6 +4,7 @@ import { getErrorMessage } from "../../../../lib/apiClient";
 import { writingAdminApi } from "../writingApi";
 import { slugifyTopicName } from "../writingConstants";
 import type { WritingExamType, WritingTopicItem } from "../writingTypes";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingTopicSelectProps {
     examType: WritingExamType;
@@ -57,25 +58,24 @@ export const WritingTopicSelect: React.FC<WritingTopicSelectProps> = ({
 
     return (
         <div className="space-y-2">
-            <select
-                value={value}
-                onChange={(e) => {
-                    if (e.target.value === CREATE_OPTION_VALUE) {
+            <Dropdown
+                size="sm"
+                value={value || null}
+                options={[
+                    ...topics.map((t) => ({ value: t.id, label: t.name })),
+                    { value: CREATE_OPTION_VALUE, label: "+ Tạo chủ đề mới" },
+                ]}
+                onChange={(next) => {
+                    if (next === CREATE_OPTION_VALUE) {
                         setIsCreating(true);
                         return;
                     }
-                    onChange(e.target.value);
+                    onChange(next);
                 }}
-                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-            >
-                <option value="">-- Chọn chủ đề --</option>
-                {topics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                        {t.name}
-                    </option>
-                ))}
-                <option value={CREATE_OPTION_VALUE}>+ Tạo chủ đề mới</option>
-            </select>
+                placeholder="-- Chọn chủ đề --"
+                className="w-full"
+                ariaLabel="Chủ đề"
+            />
 
             {isCreating && (
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">

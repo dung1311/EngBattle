@@ -17,6 +17,8 @@ import { adminApi } from "../adminApi";
 import type { AdminUserDetailResponse } from "../types";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface AdminUserDetailModalProps {
     userId: string | null;
@@ -40,6 +42,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
     onUserUpdated,
 }) => {
     const [user, setUser] = useState<AdminUserDetailResponse | null>(null);
+    const { confirm } = useConfirmDialog();
     const [isLoading, setIsLoading] = useState(true);
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
     const [isUpdatingRole, setIsUpdatingRole] = useState(false);
@@ -89,9 +92,12 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
         const targetStatus = !user.is_active;
 
         if (!targetStatus) {
-            const confirmed = window.confirm(
-                `Bạn có chắc chắn muốn vô hiệu hóa tài khoản "${user.display_name || user.email}"? Người dùng này sẽ bị chặn truy cập và không thể thi đấu.`
-            );
+            const confirmed = await confirm({
+                title: "Vô hiệu hóa tài khoản?",
+                message: `Tài khoản "${user.display_name || user.email}" sẽ bị chặn truy cập và không thể thi đấu.`,
+                confirmText: "Vô hiệu hóa",
+                tone: "danger",
+            });
             if (!confirmed) return;
         }
 
@@ -348,15 +354,17 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                     </div>
 
                                     <div className="flex items-center gap-2">
-                                        <select
+                                        <Dropdown<"user" | "admin">
+                                            size="sm"
                                             value={selectedRole}
-                                            onChange={(e) => setSelectedRole(e.target.value as "user" | "admin")}
+                                            options={[
+                                                { value: "user", label: "Người dùng" },
+                                                { value: "admin", label: "Quản trị viên" },
+                                            ]}
+                                            onChange={setSelectedRole}
                                             disabled={isSelf || isUpdatingRole}
-                                            className="px-3 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-                                        >
-                                            <option value="user">Người dùng</option>
-                                            <option value="admin">Quản trị viên</option>
-                                        </select>
+                                            ariaLabel="Vai trò"
+                                        />
 
                                         <button
                                             type="button"
@@ -388,18 +396,20 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                     </div>
 
                                     <div className="flex items-center gap-2">
-                                        <select
+                                        <Dropdown
+                                            size="sm"
                                             value={selectedTier}
-                                            onChange={(e) => setSelectedTier(e.target.value)}
+                                            options={[
+                                                { value: "free", label: "Tài khoản Thường" },
+                                                { value: "pro_30", label: "Gói PRO (30 ngày)" },
+                                                { value: "pro_90", label: "Gói PRO (90 ngày)" },
+                                                { value: "pro_365", label: "Gói PRO (1 năm)" },
+                                                { value: "pro_forever", label: "Gói PRO (Vĩnh viễn)" },
+                                            ]}
+                                            onChange={setSelectedTier}
                                             disabled={isUpdatingTier}
-                                            className="px-3 py-1.5 text-xs font-semibold border border-gray-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-50"
-                                        >
-                                            <option value="free">Tài khoản Thường</option>
-                                            <option value="pro_30">Gói PRO (30 ngày)</option>
-                                            <option value="pro_90">Gói PRO (90 ngày)</option>
-                                            <option value="pro_365">Gói PRO (1 năm)</option>
-                                            <option value="pro_forever">Gói PRO (Vĩnh viễn)</option>
-                                        </select>
+                                            ariaLabel="Gói tài khoản"
+                                        />
 
                                         <button
                                             type="button"

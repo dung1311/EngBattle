@@ -7,7 +7,8 @@ from .battles.battles import battle_router, battle_history_router
 from .admin.admin import admin_router
 from .admin.writing import admin_writing_router
 from .payments.payments import payment_router
-from .writing.writing import writing_router
+from .learn_writing.router import learn_writing_router
+from .mock_writing.router import mock_writing_router
 
 __all__ = [
     "health_router",
@@ -20,7 +21,8 @@ __all__ = [
     "admin_router",
     "admin_writing_router",
     "payment_router",
-    "writing_router",
+    "learn_writing_router",
+    "mock_writing_router",
 ]
 
 

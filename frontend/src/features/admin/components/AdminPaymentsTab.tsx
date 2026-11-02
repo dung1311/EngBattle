@@ -21,8 +21,10 @@ import type {
 } from "../../subscription/types";
 import { formatToDdMmYyyy } from "../../../utils/date";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 
 export const AdminPaymentsTab: React.FC = () => {
+    const { confirm } = useConfirmDialog();
     const [orders, setOrders] = useState<AdminPaymentOrderItem[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -195,9 +197,12 @@ export const AdminPaymentsTab: React.FC = () => {
     };
 
     const handleApprove = async (order: AdminPaymentOrderItem) => {
-        if (!window.confirm(`Xác nhận duyệt đơn #${order.order_code} và kích hoạt gói ${order.plan_name} (${order.duration_days} ngày) cho người dùng ${order.user_email}?`)) {
-            return;
-        }
+        const confirmed = await confirm({
+            title: "Duyệt đơn thanh toán?",
+            message: `Duyệt đơn #${order.order_code} và kích hoạt gói ${order.plan_name} (${order.duration_days} ngày) cho người dùng ${order.user_email}.`,
+            confirmText: "Duyệt đơn",
+        });
+        if (!confirmed) return;
 
         setProcessingOrderId(order.id);
         setActionMsg(null);
@@ -217,9 +222,14 @@ export const AdminPaymentsTab: React.FC = () => {
     };
 
     const handleCancel = async (order: AdminPaymentOrderItem) => {
-        if (!window.confirm(`Bạn có chắc muốn hủy đơn #${order.order_code}?`)) {
-            return;
-        }
+        const confirmed = await confirm({
+            title: "Hủy đơn thanh toán?",
+            message: `Đơn #${order.order_code} sẽ bị hủy.`,
+            confirmText: "Hủy đơn",
+            cancelText: "Giữ đơn",
+            tone: "danger",
+        });
+        if (!confirmed) return;
 
         setProcessingOrderId(order.id);
         setActionMsg(null);

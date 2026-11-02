@@ -3,6 +3,7 @@ import { Key, Save, Cpu, RefreshCw, AlertCircle, CheckCircle, ShieldAlert, Trash
 import { adminApi } from "../adminApi";
 import type { AdminAISettings } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 
 interface AdminAISettingsTabProps {
     pendingRoomsCount: number;
@@ -15,6 +16,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
     onSettingsUpdated,
     onPendingRetried,
 }) => {
+    const { confirm } = useConfirmDialog();
     const [settings, setSettings] = useState<AdminAISettings | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
@@ -33,9 +35,13 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
     const [deletingKeyIndex, setDeletingKeyIndex] = useState<number | null>(null);
 
     const handleDeleteKey = async (index: number) => {
-        if (!window.confirm(`Bạn có chắc chắn muốn xóa API Key #${index + 1}?`)) {
-            return;
-        }
+        const confirmed = await confirm({
+            title: "Xóa API Key?",
+            message: `API Key #${index + 1} sẽ bị xóa khỏi danh sách.`,
+            confirmText: "Xóa key",
+            tone: "danger",
+        });
+        if (!confirmed) return;
         setDeletingKeyIndex(index);
         setFeedback(null);
         try {

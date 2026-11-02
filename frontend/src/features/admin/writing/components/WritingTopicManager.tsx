@@ -4,6 +4,7 @@ import { getErrorMessage } from "../../../../lib/apiClient";
 import { writingAdminApi } from "../writingApi";
 import { slugifyTopicName } from "../writingConstants";
 import type { WritingExamType, WritingTopicItem } from "../writingTypes";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
 
 interface WritingTopicManagerProps {
     examType: WritingExamType;
@@ -15,6 +16,7 @@ const INPUT_CLASS = "w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded
  * Topic table of one exam type with create, inline edit and delete actions.
  */
 export const WritingTopicManager: React.FC<WritingTopicManagerProps> = ({ examType }) => {
+    const { confirm } = useConfirmDialog();
     const [topics, setTopics] = useState<WritingTopicItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -98,7 +100,13 @@ export const WritingTopicManager: React.FC<WritingTopicManagerProps> = ({ examTy
     };
 
     const handleDelete = async (topic: WritingTopicItem) => {
-        if (!window.confirm(`Xóa chủ đề "${topic.name}"?`)) return;
+        const confirmed = await confirm({
+            title: "Xóa chủ đề?",
+            message: `Chủ đề "${topic.name}" sẽ bị xóa.`,
+            confirmText: "Xóa chủ đề",
+            tone: "danger",
+        });
+        if (!confirmed) return;
         setPendingId(topic.id);
         setActionError(null);
         try {

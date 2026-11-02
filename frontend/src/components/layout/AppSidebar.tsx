@@ -1,7 +1,7 @@
 import React from "react";
-import { Swords, History, PanelLeftClose, PanelLeft, PenLine } from "lucide-react";
+import { Swords, History, PanelLeftClose, PanelLeft, PenLine, Timer } from "lucide-react";
 
-export type MainNavTab = "battle" | "history" | "learning";
+export type MainNavTab = "battle" | "history" | "learn-writing" | "mock-writing";
 
 interface AppSidebarProps {
     activeTab: MainNavTab;
@@ -92,14 +92,27 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 {/* Item 3: Học Writing */}
                 <button
                     type="button"
-                    onClick={() => onSelectTab("learning")}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeTab === "learning"
+                    onClick={() => onSelectTab("learn-writing")}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeTab === "learn-writing"
                             ? "bg-blue-50/80 text-brand-blue shadow-2xs"
                             : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
                         }`}
                 >
                     <PenLine className="w-4 h-4 stroke-[2.2]" />
                     <span>Học Writing</span>
+                </button>
+
+                {/* Item 4: Thi thử Writing */}
+                <button
+                    type="button"
+                    onClick={() => onSelectTab("mock-writing")}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${activeTab === "mock-writing"
+                            ? "bg-blue-50/80 text-brand-blue shadow-2xs"
+                            : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                        }`}
+                >
+                    <Timer className="w-4 h-4 stroke-[2.2]" />
+                    <span>Thi thử Writing</span>
                 </button>
             </nav>
         </aside>

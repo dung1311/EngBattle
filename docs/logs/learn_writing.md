@@ -252,6 +252,101 @@ Trạng thái: Hoàn thành code, chờ user kiểm thử (2026-11-03)
 
 ---
 
+## F8 — Tách Học Writing và Thi thử Writing
+Trạng thái: Hoàn thành code, chờ kiểm thử (2026-11-02)
+
+### Quyết định đã chốt
+- Hai feature riêng: luyện tập là `learn-writing`, thi thử là `mock-writing`. Không dùng "test" vì dễ nhầm với test tự động; không dùng "exam" vì trùng `api/exams` và `exam_type`.
+- Tách ở cả frontend và backend; code dùng chung đặt trong thư mục chung riêng.
+- Mỗi bên có đủ bộ API riêng; gọi sai chế độ trả 404.
+- Hai workspace riêng; phần giống nhau đưa vào `writing-shared`.
+- Sidebar có hai mục: "Học Writing" và "Thi thử Writing".
+- Mỗi tab có lịch sử riêng.
+- Trang Thi thử Writing gồm:
+  - chọn kỳ thi;
+  - lượt thi còn lại trong ngày;
+  - banner bài đang thi dở;
+  - danh sách đề, kèm điểm cao nhất và số lần đã nộp;
+  - lịch sử thi thử có phân trang.
+
+### Thay đổi
+**Backend**
+- `app/api/learn_writing/`: `router.py` và `services.py` (`LearnWritingService`); router `/api/v1/learn-writing` có 15 operation.
+- `app/api/mock_writing/`: `router.py` và `services.py` (`MockWritingService`); router `/api/v1/mock-writing` có 10 operation.
+- `app/api/writing/attempt_services.py`: các thao tác bài làm dùng chung, nhận `mode` (lấy bài, lưu, nộp kèm quota tùy chọn, chấm lại, bỏ bài, lịch sử, bài gần đây, bài đang làm, hết hạn), cùng `ensure_prompt_guide`.
+- `app/api/writing/attempt_responses.py`: các hàm dựng response dùng chung.
+- Schemas:
+  - `writing_attempt.py` dùng chung;
+  - `learn_writing.py`;
+  - `mock_writing.py`.
+- Đã xóa: `app/api/writing/writing.py`, `learner_services.py`, `app/schemas/writing_learner.py`.
+- Lịch sử bỏ phần thống kê theo chế độ và tham số `date_to` (frontend không dùng).
+- Router đặt tên `router.py` để pytest không quét nhầm.
+
+**Frontend**
+- `features/writing-shared/`:
+  - kiểu dữ liệu và hằng số;
+  - lưu nháp local;
+  - `createWritingAttemptApi`;
+  - hook `useWritingMeta`, `useWritingAnswerDrafts`, `useWritingGradingPoll`, `useWritingSaveShortcut`;
+  - component `WritingAnswerEditor`, `WritingAttemptAlerts`, `WritingServerSaveButton`, `WritingPromptPanel`, `WritingResultView`, `WritingTaskIcon`, `WritingMetaStatus`.
+- `features/learn-writing/`: trang gốc, trang chủ, kho đề, lịch sử, workspace luyện tập, gợi ý theo band, nhận xét nháp, chọn band.
+- `features/mock-writing/`: trang gốc, trang chủ thi thử, workspace thi (đồng hồ, tab câu, tự nộp khi hết giờ).
+- Đã xóa `features/writing/` và `features/mock-test/`.
+- Tab sidebar đổi thành `learn-writing` và `mock-writing`.
+
+### Kiểm tra
+- Backend: pyflakes sạch, `app.main` import được, OpenAPI liệt kê đủ route mới.
+- Đã chạy thử meta, danh sách đề, kho đề và chủ đề trên DB local (chỉ đọc).
+- Frontend: `tsc -b`, ESLint và `vite build` đều qua.
+
+## F9 — Hộp xác nhận tự viết
+Trạng thái: Hoàn thành code, chờ kiểm thử (2026-11-02)
+
+### Quyết định đã chốt
+- Phạm vi toàn ứng dụng: thay 21 lệnh `window.confirm` và 2 lệnh `alert`.
+- Cách gọi: `const { confirm, notify } = useConfirmDialog(); if (!(await confirm({...}))) return;`.
+- Làm trước F10 (dropdown chung).
+
+### Thay đổi
+- `components/ui/confirmDialogContext.ts`: kiểu tùy chọn, context, hook `useConfirmDialog` (báo lỗi nếu dùng ngoài Provider).
+- `components/ui/ConfirmDialogProvider.tsx`:
+  - Modal theo style `RoomExitConfirmModal`, có hai tông `primary` và `danger`.
+  - Esc, nút X hoặc bấm nền: hộp xác nhận tính là hủy, hộp thông báo tính là đóng.
+  - Mở hộp mới khi hộp cũ chưa đóng thì hộp cũ tính là hủy.
+- `main.tsx`: bọc `App` trong `ConfirmDialogProvider`.
+- Phía người học: bắt đầu thi thử, nộp và bỏ bài thi thử, nộp và bỏ bài luyện tập.
+- Phía admin: duyệt và hủy đơn, publish/unpublish và xóa đề đấu, vô hiệu hóa tài khoản và đổi vai trò, xóa API key, các thao tác Writing Studio (unpublish, xóa, rời trang khi chưa lưu, chấm lại bài lỗi).
+
+### Kiểm tra
+- `tsc -b`, ESLint và `vite build` đều qua.
+- Không còn `window.confirm` hay `alert` trong `src`.
+
+## F10 — Dropdown chung
+Trạng thái: Hoàn thành code, chờ kiểm thử (2026-11-02)
+
+### Quyết định đã chốt
+- Lấy theo style dropdown "Chủ đề bài thi" trong modal tạo phòng.
+- Thay mọi `<select>` gốc, cùng 2 dropdown Độ khó và Thời gian trong modal tạo phòng. Dropdown Chủ đề giữ nguyên vì có trạng thái tải, nút Thử lại và mục tạo chủ đề bằng AI.
+
+### Thay đổi
+- `components/ui/Dropdown.tsx`: component generic theo kiểu giá trị (`string | number`), gồm:
+  - ba cỡ: `sm` cho bộ lọc, `md` giống modal tạo phòng, `lg` cho form hồ sơ;
+  - placeholder; căn menu trái hoặc phải;
+  - đóng khi bấm ra ngoài, Esc hoặc Tab;
+  - điều khiển bằng ↑ ↓ Enter Space;
+  - `aria-haspopup`, `role="listbox"` và `role="option"`.
+- Đã thay 23 `<select>`:
+  - Người học: band mục tiêu, chủ đề trong kho đề, ba bộ lọc lịch sử luyện tập.
+  - Hồ sơ: giới tính.
+  - Admin: lượt gọi AI, trận đấu, người dùng (bộ lọc, vai trò, gói), Exam Studio, sinh đề AI, các bộ lọc Writing Studio, dạng câu hỏi, chọn chủ đề.
+- `CreateRoomModal`: Độ khó và Thời gian dùng `Dropdown`; bỏ 4 state/ref và phần xử lý bấm ra ngoài của hai dropdown này.
+- Đã xóa `SELECT_CLASS` và `FILTER_CLASS` không còn dùng.
+
+### Kiểm tra
+- `tsc -b` và `vite build` qua; không còn `<select>` trong `src`.
+- ESLint sạch trên các file đã sửa. 6 lỗi còn lại có từ trước, ở các file không đụng tới: `BattlePage`, `FindRoomModal`, `RoomExitConfirmModal`.
+
 <!--
 Mẫu cho mỗi feature:
 

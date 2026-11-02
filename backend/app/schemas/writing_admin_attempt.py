@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel
 
-from app.schemas.writing_learner import WritingAnswerResult, WritingPromptSnapshot
+from app.schemas.writing_attempt import WritingAnswerResult, WritingPromptSnapshot
 
 
 class AdminWritingAttemptUser(BaseModel):

@@ -33,7 +33,7 @@ from app.core.constants import (
 from app.core.queue import enqueue_writing_evaluation
 from app.core.redis import get_redis, redis_client
 from app.models.writing import WritingAnswer, WritingAttempt
-from .learner_services import ensure_prompt_guide
+from .attempt_services import ensure_prompt_guide
 from .scoring import (
     ielts_task_band,
     ielts_writing_band,

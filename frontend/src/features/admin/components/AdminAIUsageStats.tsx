@@ -3,6 +3,7 @@ import { Activity, CheckCircle2, XCircle, Loader2, RefreshCw } from "lucide-reac
 import { adminApi } from "../adminApi";
 import type { AdminAIStats, AdminAIStatsWindowDays } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface WindowOption {
     value: string;
@@ -105,18 +106,13 @@ export const AdminAIUsageStats: React.FC = () => {
                         Mỗi request gửi tới Gemini (kể cả retry) tính là một lượt.
                     </p>
                 </div>
-                <select
+                <Dropdown
                     value={windowValue}
-                    onChange={(e) => handleWindowChange(e.target.value)}
-                    aria-label="Khoảng thời gian thống kê"
-                    className="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white cursor-pointer"
-                >
-                    {WINDOW_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                        </option>
-                    ))}
-                </select>
+                    options={WINDOW_OPTIONS}
+                    onChange={handleWindowChange}
+                    align="right"
+                    ariaLabel="Khoảng thời gian thống kê"
+                />
             </div>
 
             <div className="mt-5">

@@ -14,12 +14,15 @@ import { adminApi } from "../adminApi";
 import type { AdminUserItem } from "../types";
 import { AdminUserDetailModal } from "./AdminUserDetailModal";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
+import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface AdminUsersTabProps {
     currentAdminId: string;
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) => {
+    const { confirm, notify } = useConfirmDialog();
     const [users, setUsers] = useState<AdminUserItem[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -97,15 +100,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
 
     const handleQuickToggleStatus = async (user: AdminUserItem) => {
         if (user.id === currentAdminId) {
-            alert("Không thể tự vô hiệu hóa tài khoản của chính bạn.");
+            await notify({ title: "Không thể thực hiện", message: "Không thể tự vô hiệu hóa tài khoản của chính bạn." });
             return;
         }
 
         const targetStatus = !user.is_active;
         if (!targetStatus) {
-            const confirmed = window.confirm(
-                `Bạn có chắc chắn muốn vô hiệu hóa tài khoản "${user.display_name || user.email}"?`
-            );
+            const confirmed = await confirm({
+                title: "Vô hiệu hóa tài khoản?",
+                message: `Tài khoản "${user.display_name || user.email}" sẽ bị chặn truy cập.`,
+                confirmText: "Vô hiệu hóa",
+                tone: "danger",
+            });
             if (!confirmed) return;
         }
 
@@ -123,14 +129,16 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
 
     const handleQuickChangeRole = async (user: AdminUserItem) => {
         if (user.id === currentAdminId) {
-            alert("Không thể tự hạ quyền quản trị viên của chính bạn.");
+            await notify({ title: "Không thể thực hiện", message: "Không thể tự hạ quyền quản trị viên của chính bạn." });
             return;
         }
 
         const newRole = user.role === "admin" ? "user" : "admin";
-        const confirmed = window.confirm(
-            `Bạn muốn đổi vai trò của "${user.display_name || user.email}" thành ${newRole.toUpperCase()}?`
-        );
+        const confirmed = await confirm({
+            title: "Đổi vai trò?",
+            message: `Vai trò của "${user.display_name || user.email}" sẽ được đổi thành ${newRole.toUpperCase()}.`,
+            confirmText: "Đổi vai trò",
+        });
         if (!confirmed) return;
 
         try {
@@ -201,46 +209,52 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
                     </span>
 
                     {/* Tier Filter */}
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={tierFilter}
-                        onChange={(e) => {
-                            setTierFilter(e.target.value);
+                        options={[
+                            { value: "all", label: "Gói: Tất cả" },
+                            { value: "pro", label: "Gói: PRO" },
+                            { value: "free", label: "Gói: FREE" },
+                        ]}
+                        onChange={(next) => {
+                            setTierFilter(next);
                             setPage(1);
                         }}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Gói: Tất cả</option>
-                        <option value="pro">Gói: PRO</option>
-                        <option value="free">Gói: FREE</option>
-                    </select>
+                        ariaLabel="Lọc theo gói"
+                    />
 
                     {/* Role Filter */}
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={roleFilter}
-                        onChange={(e) => {
-                            setRoleFilter(e.target.value);
+                        options={[
+                            { value: "all", label: "Vai trò: Tất cả" },
+                            { value: "admin", label: "Vai trò: Quản trị viên (ADMIN)" },
+                            { value: "user", label: "Vai trò: Người dùng (USER)" },
+                        ]}
+                        onChange={(next) => {
+                            setRoleFilter(next);
                             setPage(1);
                         }}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Vai trò: Tất cả</option>
-                        <option value="admin">Vai trò: Quản trị viên (ADMIN)</option>
-                        <option value="user">Vai trò: Người dùng (USER)</option>
-                    </select>
+                        ariaLabel="Lọc theo vai trò"
+                    />
 
                     {/* Status Filter */}
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={statusFilter}
-                        onChange={(e) => {
-                            setStatusFilter(e.target.value);
+                        options={[
+                            { value: "all", label: "Trạng thái: Tất cả" },
+                            { value: "active", label: "Đang hoạt động" },
+                            { value: "inactive", label: "Đã vô hiệu hóa" },
+                        ]}
+                        onChange={(next) => {
+                            setStatusFilter(next);
                             setPage(1);
                         }}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Trạng thái: Tất cả</option>
-                        <option value="active">Đang hoạt động</option>
-                        <option value="inactive">Đã vô hiệu hóa</option>
-                    </select>
+                        ariaLabel="Lọc theo trạng thái"
+                    />
 
                     {(searchTerm || tierFilter !== "all" || roleFilter !== "all" || statusFilter !== "all") && (
                         <button

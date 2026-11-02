@@ -4,6 +4,7 @@ import { adminApi } from "../adminApi";
 import type { AdminRecentRoomItem } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { AdminRoomErrorModal } from "./AdminRoomErrorModal";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface AdminBattlesTabProps {
     initialRooms?: AdminRecentRoomItem[];
@@ -143,21 +144,23 @@ export const AdminBattlesTab: React.FC<AdminBattlesTabProps> = ({
                     <span className="text-xs font-semibold text-gray-500 flex items-center gap-1">
                         <Filter className="w-3.5 h-3.5" /> Lọc trạng thái:
                     </span>
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={statusFilter}
-                        onChange={(e) => {
-                            setStatusFilter(e.target.value);
+                        options={[
+                            { value: "all", label: "Tất cả trạng thái" },
+                            { value: "in_progress", label: "Đang thi đấu" },
+                            { value: "waiting", label: "Chờ bắt đầu" },
+                            { value: "evaluating", label: "Đang chấm AI" },
+                            { value: "pending_evaluation", label: "Chờ chấm bù" },
+                            { value: "finished", label: "Hoàn thành" },
+                        ]}
+                        onChange={(next) => {
+                            setStatusFilter(next);
                             setPage(1);
                         }}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Tất cả trạng thái</option>
-                        <option value="in_progress">Đang thi đấu</option>
-                        <option value="waiting">Chờ bắt đầu</option>
-                        <option value="evaluating">Đang chấm AI</option>
-                        <option value="pending_evaluation">Chờ chấm bù</option>
-                        <option value="finished">Hoàn thành</option>
-                    </select>
+                        ariaLabel="Lọc theo trạng thái"
+                    />
                 </div>
 
                 <div className="flex items-center gap-2">

@@ -6,6 +6,7 @@ import { getErrorMessage } from "../../../lib/apiClient";
 import { DEFAULT_AVATARS, getSafeAvatarUrl } from "../../../constants/avatars";
 import { GENDER_OPTIONS, normalizeGender } from "../../../constants/profile";
 import { formatToDdMmYyyy, maskDateInput, validateDdMmYyyy } from "../../../utils/date";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface ProfileSetupProps {
     user: UserType;
@@ -210,25 +211,18 @@ export const ProfileSetup: React.FC<ProfileSetupProps> = ({
                         <span>Giới tính</span>
                         <span className="text-red-500 font-bold ml-1">*</span>
                     </label>
-                    <div className="h-12 border border-gray-300 rounded-[8px] px-3.5 flex items-center gap-2.5 focus-within:border-brand-blue focus-within:ring-1 focus-within:ring-brand-blue transition-all bg-white">
-                        <select
-                            id="setup-gender"
-                            required
-                            value={gender}
-                            onChange={(e) => {
-                                setGender(e.target.value);
-                                setSuccessMessage(null);
-                            }}
-                            className="w-full h-full text-[14px] text-brand-slate outline-none bg-transparent cursor-pointer"
-                        >
-                            <option value="">-- Chọn giới tính --</option>
-                            {GENDER_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                    <Dropdown
+                        id="setup-gender"
+                        size="lg"
+                        value={gender || null}
+                        options={GENDER_OPTIONS}
+                        onChange={(next) => {
+                            setGender(next);
+                            setSuccessMessage(null);
+                        }}
+                        placeholder="-- Chọn giới tính --"
+                        className="w-full"
+                    />
                 </div>
 
                 {/* 3. Birth Date (dd/mm/yyyy) (Mandatory) */}

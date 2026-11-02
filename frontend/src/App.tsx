@@ -20,7 +20,8 @@ import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./
 import { BattlePage, BattleHistoryPage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
 import { UpgradeProModal } from "./features/subscription";
-import { WritingLearningPage } from "./features/writing";
+import { LearnWritingPage } from "./features/learn-writing";
+import { MockWritingPage } from "./features/mock-writing";
 import { AppSidebar, type MainNavTab } from "./components/layout/AppSidebar";
 import type { RoomDetail } from "./features/rooms";
 import type { User } from "./types/user";
@@ -526,9 +527,16 @@ export default function App() {
                                 isSidebarOpen={isSidebarOpen}
                                 onBackToBattle={() => setMainNavTab("battle")}
                             />
-                        ) : mainNavTab === "learning" ? (
-                            <WritingLearningPage
+                        ) : mainNavTab === "learn-writing" ? (
+                            <LearnWritingPage
                                 currentUser={currentUser}
+                                onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                onQuotasChanged={handleQuotasChanged}
+                            />
+                        ) : mainNavTab === "mock-writing" ? (
+                            <MockWritingPage
+                                currentUser={currentUser}
+                                quotas={quotas}
                                 onUpgradePro={() => setIsUpgradeModalOpen(true)}
                                 onQuotasChanged={handleQuotasChanged}
                             />

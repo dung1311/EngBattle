@@ -20,6 +20,7 @@ import { profileApi } from "../../profile/api/profileApi";
 import type { QuotaDetail } from "../../profile/types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { EXAM_DIFFICULTY_OPTIONS } from "../constants/difficulty";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 interface CreateRoomModalProps {
     isOpen: boolean;
@@ -61,10 +62,6 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
     const topicDropdownRef = useRef<HTMLDivElement>(null);
     const [selectedDifficulty, setSelectedDifficulty] = useState<string>("");
-    const [isDifficultyDropdownOpen, setIsDifficultyDropdownOpen] = useState(false);
-    const difficultyDropdownRef = useRef<HTMLDivElement>(null);
-    const [isTimeDropdownOpen, setIsTimeDropdownOpen] = useState(false);
-    const timeDropdownRef = useRef<HTMLDivElement>(null);
 
     // AI topic, player count and duration states
     const [isAiTopicMode, setIsAiTopicMode] = useState<boolean>(false);
@@ -177,18 +174,6 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                 !topicDropdownRef.current.contains(target)
             ) {
                 setIsTopicDropdownOpen(false);
-            }
-            if (
-                timeDropdownRef.current &&
-                !timeDropdownRef.current.contains(target)
-            ) {
-                setIsTimeDropdownOpen(false);
-            }
-            if (
-                difficultyDropdownRef.current &&
-                !difficultyDropdownRef.current.contains(target)
-            ) {
-                setIsDifficultyDropdownOpen(false);
             }
         };
         document.addEventListener("mousedown", handleClickOutside);
@@ -435,8 +420,6 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                     id="room-topic-select"
                                     type="button"
                                     onClick={() => {
-                                        setIsTimeDropdownOpen(false);
-                                        setIsDifficultyDropdownOpen(false);
                                         setIsTopicDropdownOpen((prev) => !prev);
                                     }}
                                     className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer"
@@ -585,54 +568,14 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                     </span>
                                 )}
                             </div>
-                            <div className="relative" ref={difficultyDropdownRef}>
-                                <button
-                                    id="room-difficulty-select"
-                                    type="button"
-                                    onClick={() => {
-                                        setIsTopicDropdownOpen(false);
-                                        setIsTimeDropdownOpen(false);
-                                        setIsDifficultyDropdownOpen((prev) => !prev);
-                                    }}
-                                    className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer font-medium"
-                                >
-                                    {selectedDifficultyMeta ? (
-                                        <span className="truncate">{selectedDifficultyMeta.label}</span>
-                                    ) : (
-                                        <span className="truncate font-normal text-gray-400">Chọn mức độ</span>
-                                    )}
-                                    <ChevronDown
-                                        className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${isDifficultyDropdownOpen ? "rotate-180" : ""}`}
-                                    />
-                                </button>
-
-                                {isDifficultyDropdownOpen && (
-                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-52 overflow-y-auto overscroll-contain py-1 animate-fadeIn">
-                                        {EXAM_DIFFICULTY_OPTIONS.map((opt) => {
-                                            const isSelected = selectedDifficulty === opt.value;
-                                            return (
-                                                <button
-                                                    key={opt.value}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSelectedDifficulty(opt.value);
-                                                        setIsDifficultyDropdownOpen(false);
-                                                    }}
-                                                    className={`w-full px-3.5 py-2 text-[13px] text-left flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                        ? "bg-blue-50 text-brand-blue font-semibold"
-                                                        : "text-gray-700 hover:bg-gray-50"
-                                                        }`}
-                                                >
-                                                    <span>{opt.label}</span>
-                                                    {isSelected && (
-                                                        <Check className="w-4 h-4 text-brand-blue shrink-0" />
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
+                            <Dropdown
+                                id="room-difficulty-select"
+                                value={selectedDifficulty || null}
+                                options={EXAM_DIFFICULTY_OPTIONS}
+                                onChange={setSelectedDifficulty}
+                                placeholder="Chọn mức độ"
+                                className="w-full"
+                            />
                         </div>
                     </div>
 
@@ -680,52 +623,13 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                 </span>
                             </div>
 
-                            <div className="relative" ref={timeDropdownRef}>
-                                <button
-                                    id="match-duration-select"
-                                    type="button"
-                                    onClick={() => {
-                                        setIsTopicDropdownOpen(false);
-                                        setIsDifficultyDropdownOpen(false);
-                                        setIsTimeDropdownOpen((prev) => !prev);
-                                    }}
-                                    className="w-full h-10.5 px-3.5 border border-gray-300 rounded-xl text-[14px] text-gray-900 bg-white flex items-center justify-between focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all cursor-pointer font-medium"
-                                >
-                                    <span className="truncate">
-                                        {MATCH_DURATION_OPTIONS.find((t) => t.minutes === matchDurationMinutes)?.label || `${matchDurationMinutes} phút`}
-                                    </span>
-                                    <ChevronDown
-                                        className={`w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200 ${isTimeDropdownOpen ? "rotate-180" : ""}`}
-                                    />
-                                </button>
-
-                                {isTimeDropdownOpen && (
-                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-40 max-h-52 overflow-y-auto overscroll-contain py-1 animate-fadeIn">
-                                        {MATCH_DURATION_OPTIONS.map((opt) => {
-                                            const isSelected = matchDurationMinutes === opt.minutes;
-                                            return (
-                                                <button
-                                                    key={opt.minutes}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setMatchDurationMinutes(opt.minutes);
-                                                        setIsTimeDropdownOpen(false);
-                                                    }}
-                                                    className={`w-full px-3.5 py-2 text-[13px] text-left flex items-center justify-between transition-colors cursor-pointer ${isSelected
-                                                        ? "bg-blue-50 text-brand-blue font-semibold"
-                                                        : "text-gray-700 hover:bg-gray-50"
-                                                        }`}
-                                                >
-                                                    <span>{opt.label}</span>
-                                                    {isSelected && (
-                                                        <Check className="w-4 h-4 text-brand-blue shrink-0" />
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
+                            <Dropdown
+                                id="match-duration-select"
+                                value={matchDurationMinutes}
+                                options={MATCH_DURATION_OPTIONS.map((opt) => ({ value: opt.minutes, label: opt.label }))}
+                                onChange={setMatchDurationMinutes}
+                                className="w-full"
+                            />
                         </div>
 
                         {/* Player Count Field (2 - 4 players, PRO only above 2) */}

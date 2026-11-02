@@ -26,6 +26,8 @@ import {
 } from "../examConstants";
 import { AdminExamGenerator } from "./AdminExamGenerator";
 import { AdminExamDetailModal } from "./AdminExamDetailModal";
+import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../components/ui/Dropdown";
 
 /**
  * Returns the reason an exam cannot be deleted, or null when deletion is allowed.
@@ -48,6 +50,7 @@ const getDeleteBlockReason = (exam: AdminExamItem): string | null => {
  * plus the AI exam generator.
  */
 export const AdminExamStudioTab: React.FC = () => {
+    const { confirm } = useConfirmDialog();
     // Table data states
     const [exams, setExams] = useState<AdminExamItem[]>([]);
     const [total, setTotal] = useState(0);
@@ -172,10 +175,19 @@ export const AdminExamStudioTab: React.FC = () => {
 
     const handleTogglePublish = async (exam: AdminExamItem) => {
         const nextState = !exam.is_published;
-        const confirmed = window.confirm(
+        const confirmed = await confirm(
             nextState
-                ? `Publish đề "${exam.title}"? Đề sẽ được dùng khi người chơi tạo phòng.`
-                : `Unpublish đề "${exam.title}"? Phòng tạo mới sẽ không dùng đề này nữa (phòng cũ không bị ảnh hưởng).`
+                ? {
+                    title: "Publish đề?",
+                    message: `Đề "${exam.title}" sẽ được dùng khi người chơi tạo phòng.`,
+                    confirmText: "Publish",
+                }
+                : {
+                    title: "Unpublish đề?",
+                    message: `Phòng tạo mới sẽ không dùng đề "${exam.title}" nữa (phòng cũ không bị ảnh hưởng).`,
+                    confirmText: "Unpublish",
+                    tone: "danger",
+                }
         );
         if (!confirmed) return;
 
@@ -193,7 +205,12 @@ export const AdminExamStudioTab: React.FC = () => {
     };
 
     const handleDelete = async (exam: AdminExamItem) => {
-        const confirmed = window.confirm(`Xóa vĩnh viễn đề "${exam.title}"? Thao tác này không thể hoàn tác.`);
+        const confirmed = await confirm({
+            title: "Xóa vĩnh viễn đề?",
+            message: `Đề "${exam.title}" sẽ bị xóa vĩnh viễn. Thao tác này không thể hoàn tác.`,
+            confirmText: "Xóa đề",
+            tone: "danger",
+        });
         if (!confirmed) return;
 
         setPendingExamId(exam.id);
@@ -267,32 +284,28 @@ export const AdminExamStudioTab: React.FC = () => {
                         <Filter className="w-3.5 h-3.5" /> Bộ lọc:
                     </span>
 
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={difficultyFilter}
-                        onChange={(e) => applyFilterChange(() => setDifficultyFilter(e.target.value))}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Mức độ: Tất cả</option>
-                        {EXAM_DIFFICULTY_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                Mức độ: {opt.label}
-                            </option>
-                        ))}
-                    </select>
+                        options={[
+                            { value: "all", label: "Mức độ: Tất cả" },
+                            ...EXAM_DIFFICULTY_OPTIONS.map((opt) => ({ value: opt.value, label: `Mức độ: ${opt.label}` })),
+                        ]}
+                        onChange={(next) => applyFilterChange(() => setDifficultyFilter(next))}
+                        ariaLabel="Lọc theo mức độ"
+                    />
 
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={topicFilter}
-                        onChange={(e) => applyFilterChange(() => setTopicFilter(e.target.value))}
+                        options={[
+                            { value: "all", label: "Chủ đề: Tất cả" },
+                            ...topics.map((t) => ({ value: t.topic, label: `Chủ đề: ${t.name_vi}` })),
+                        ]}
+                        onChange={(next) => applyFilterChange(() => setTopicFilter(next))}
                         disabled={topicsError !== null}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none disabled:opacity-50"
-                    >
-                        <option value="all">Chủ đề: Tất cả</option>
-                        {topics.map((t) => (
-                            <option key={t.topic} value={t.topic}>
-                                Chủ đề: {t.name_vi}
-                            </option>
-                        ))}
-                    </select>
+                        ariaLabel="Lọc theo chủ đề"
+                    />
                     {topicsError && (
                         <span className="inline-flex items-center gap-1.5 text-rose-600">
                             <span>Không tải được chủ đề.</span>
@@ -307,27 +320,25 @@ export const AdminExamStudioTab: React.FC = () => {
                         </span>
                     )}
 
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={publishFilter}
-                        onChange={(e) => applyFilterChange(() => setPublishFilter(e.target.value))}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        <option value="all">Trạng thái: Tất cả</option>
-                        <option value="published">Đã publish</option>
-                        <option value="draft">Bản nháp</option>
-                    </select>
+                        options={[
+                            { value: "all", label: "Trạng thái: Tất cả" },
+                            { value: "published", label: "Đã publish" },
+                            { value: "draft", label: "Bản nháp" },
+                        ]}
+                        onChange={(next) => applyFilterChange(() => setPublishFilter(next))}
+                        ariaLabel="Lọc theo trạng thái"
+                    />
 
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={sourceFilter}
-                        onChange={(e) => applyFilterChange(() => setSourceFilter(e.target.value))}
-                        className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none"
-                    >
-                        {EXAM_SOURCE_FILTER_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </select>
+                        options={EXAM_SOURCE_FILTER_OPTIONS}
+                        onChange={(next) => applyFilterChange(() => setSourceFilter(next))}
+                        ariaLabel="Lọc theo nguồn đề"
+                    />
 
                     {hasCustomFilters && (
                         <button

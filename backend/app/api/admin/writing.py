@@ -64,7 +64,7 @@ from app.schemas.writing_admin_attempt import (
     AdminWritingAttemptUser,
     ToeicLevelRule,
 )
-from app.schemas.writing_learner import WritingAnswerResult, WritingPromptSnapshot
+from app.schemas.writing_attempt import WritingAnswerResult, WritingPromptSnapshot
 from app.services.cloudinary import build_writing_image_upload_signature
 
 logger = logging.getLogger("engbattle.api.admin.writing")

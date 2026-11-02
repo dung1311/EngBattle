@@ -9,6 +9,8 @@ import {
     getTaskTypesOfExam,
 } from "../writingConstants";
 import type { AdminWritingPromptItem, WritingExamType, WritingTaskType, WritingTopicItem } from "../writingTypes";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingPromptListProps {
     examType: WritingExamType;
@@ -16,7 +18,6 @@ interface WritingPromptListProps {
     onEdit: (promptId: string) => void;
 }
 
-const FILTER_CLASS = "px-2.5 py-1 text-xs border border-gray-200 rounded-lg bg-gray-50 focus:bg-white outline-none";
 
 /**
  * Status badge of a prompt: published, ready to publish, or missing content.
@@ -43,6 +44,7 @@ const PromptStatusBadge: React.FC<{ prompt: AdminWritingPromptItem }> = ({ promp
  * Prompt bank table of one exam type with task-type chips, filters, inline publish toggle and pagination.
  */
 export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, onCreate, onEdit }) => {
+    const { confirm } = useConfirmDialog();
     const [prompts, setPrompts] = useState<AdminWritingPromptItem[]>([]);
     const [total, setTotal] = useState(0);
     const [taskTypeCounts, setTaskTypeCounts] = useState<Partial<Record<WritingTaskType, number>>>({});
@@ -149,9 +151,12 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
     };
 
     const handleDelete = async (prompt: AdminWritingPromptItem) => {
-        const confirmed = window.confirm(
-            `Xóa câu hỏi "${prompt.title}"? Câu hỏi sẽ bị ẩn khỏi ngân hàng (xóa mềm), lịch sử bài làm cũ vẫn được giữ.`
-        );
+        const confirmed = await confirm({
+            title: "Xóa câu hỏi?",
+            message: `Câu hỏi "${prompt.title}" sẽ bị ẩn khỏi ngân hàng (xóa mềm), lịch sử bài làm cũ vẫn được giữ.`,
+            confirmText: "Xóa câu hỏi",
+            tone: "danger",
+        });
         if (!confirmed) return;
         setPendingId(prompt.id);
         setActionError(null);
@@ -228,20 +233,25 @@ export const WritingPromptList: React.FC<WritingPromptListProps> = ({ examType, 
                     <span className="font-semibold flex items-center gap-1 text-gray-500">
                         <Filter className="w-3.5 h-3.5" /> Bộ lọc:
                     </span>
-                    <select value={topicFilter} onChange={(e) => applyFilterChange(() => setTopicFilter(e.target.value))} className={FILTER_CLASS}>
-                        <option value="all">Chủ đề: Tất cả</option>
-                        {topics.map((t) => (
-                            <option key={t.id} value={t.id}>
-                                {t.name}
-                            </option>
-                        ))}
-                    </select>
+                    <Dropdown
+                        size="sm"
+                        value={topicFilter}
+                        options={[{ value: "all", label: "Chủ đề: Tất cả" }, ...topics.map((t) => ({ value: t.id, label: t.name }))]}
+                        onChange={(next) => applyFilterChange(() => setTopicFilter(next))}
+                        ariaLabel="Lọc theo chủ đề"
+                    />
                     {topicsError && <span className="text-rose-600">Không tải được chủ đề</span>}
-                    <select value={publishFilter} onChange={(e) => applyFilterChange(() => setPublishFilter(e.target.value))} className={FILTER_CLASS}>
-                        <option value="all">Trạng thái: Tất cả</option>
-                        <option value="published">Đã publish</option>
-                        <option value="draft">Bản nháp</option>
-                    </select>
+                    <Dropdown
+                        size="sm"
+                        value={publishFilter}
+                        options={[
+                            { value: "all", label: "Trạng thái: Tất cả" },
+                            { value: "published", label: "Đã publish" },
+                            { value: "draft", label: "Bản nháp" },
+                        ]}
+                        onChange={(next) => applyFilterChange(() => setPublishFilter(next))}
+                        ariaLabel="Lọc theo trạng thái"
+                    />
                     <div className="ml-auto text-gray-500 font-medium">
                         Tổng cộng: <span className="font-bold text-gray-900">{total}</span> câu hỏi
                     </div>

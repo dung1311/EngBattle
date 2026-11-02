@@ -20,6 +20,8 @@ import { WritingGuideEditor } from "./WritingGuideEditor";
 import { WritingImageUploader } from "./WritingImageUploader";
 import { WritingPromptPreview } from "./WritingPromptPreview";
 import { WritingTopicSelect } from "./WritingTopicSelect";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingPromptEditorProps {
     promptId: string | null;
@@ -43,6 +45,7 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
     targetLevels,
     onBack,
 }) => {
+    const { confirm } = useConfirmDialog();
     const initialForm = createEmptyForm(
         initialExamType,
         getTaskTypesOfExam(initialExamType)[0].value,
@@ -165,7 +168,13 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
     const handleTogglePublish = async () => {
         let targetId = currentId;
         if (isPublished) {
-            if (!window.confirm("Unpublish câu hỏi này? Người học sẽ không thấy câu hỏi khi luyện tập nữa.")) return;
+            const confirmed = await confirm({
+                title: "Unpublish câu hỏi?",
+                message: "Người học sẽ không thấy câu hỏi khi luyện tập nữa.",
+                confirmText: "Unpublish",
+                tone: "danger",
+            });
+            if (!confirmed) return;
         } else if (isDirty || targetId === null) {
             targetId = await saveDraft();
         }
@@ -202,8 +211,19 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, []);
 
-    const handleBack = () => {
-        if (isDirty && !window.confirm("Bạn có thay đổi chưa lưu. Rời khỏi trang soạn câu hỏi?")) return;
+    const handleBack = async () => {
+        if (
+            isDirty &&
+            !(await confirm({
+                title: "Rời khỏi trang soạn câu hỏi?",
+                message: "Bạn có thay đổi chưa lưu. Rời đi sẽ mất các thay đổi này.",
+                confirmText: "Rời đi",
+                cancelText: "Ở lại",
+                tone: "danger",
+            }))
+        ) {
+            return;
+        }
         onBack();
     };
 
@@ -236,7 +256,7 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
             <div className="bg-white rounded-2xl border border-gray-200 shadow-xs px-4 py-3 flex flex-wrap items-center gap-3">
                 <button
                     type="button"
-                    onClick={handleBack}
+                    onClick={() => void handleBack()}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
                 >
                     <ArrowLeft className="w-3.5 h-3.5" />
@@ -330,18 +350,15 @@ export const WritingPromptEditor: React.FC<WritingPromptEditorProps> = ({
                         </div>
                         <div>
                             <label className={LABEL_CLASS}>Dạng câu hỏi</label>
-                            <select
+                            <Dropdown<WritingPromptFormState["taskType"]>
+                                size="sm"
                                 value={form.taskType}
+                                options={getTaskTypesOfExam(form.examType)}
+                                onChange={(next) => updateForm({ taskType: next })}
                                 disabled={isLocked}
-                                onChange={(e) => updateForm({ taskType: e.target.value as WritingPromptFormState["taskType"] })}
-                                className={INPUT_CLASS}
-                            >
-                                {getTaskTypesOfExam(form.examType).map((t) => (
-                                    <option key={t.value} value={t.value}>
-                                        {t.label}
-                                    </option>
-                                ))}
-                            </select>
+                                className="w-full"
+                                ariaLabel="Dạng câu hỏi"
+                            />
                         </div>
                         <div>
                             <label className={LABEL_CLASS}>Chủ đề</label>

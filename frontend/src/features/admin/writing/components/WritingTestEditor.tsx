@@ -29,6 +29,7 @@ import type {
     WritingTestItemPayload,
 } from "../writingTypes";
 import { WritingPromptPicker } from "./WritingPromptPicker";
+import { useConfirmDialog } from "../../../../components/ui/confirmDialogContext";
 
 interface WritingTestEditorProps {
     testId: string | null;
@@ -79,6 +80,7 @@ const buildItems = (slots: Array<AdminWritingPromptItem | null>): WritingTestIte
  * Mock test editor with one fixed slot per question of the exam format. Ctrl+S / Cmd+S saves the draft.
  */
 export const WritingTestEditor: React.FC<WritingTestEditorProps> = ({ testId, examType, onBack }) => {
+    const { confirm } = useConfirmDialog();
     const emptySlots = WRITING_TEST_STRUCTURE[examType].map(() => null);
     const [currentId, setCurrentId] = useState<string | null>(testId);
     const [title, setTitle] = useState("");
@@ -174,7 +176,13 @@ export const WritingTestEditor: React.FC<WritingTestEditorProps> = ({ testId, ex
     const handleTogglePublish = async () => {
         let targetId = currentId;
         if (isPublished) {
-            if (!window.confirm("Unpublish đề này? Người học sẽ không chọn được đề này để thi thử nữa.")) return;
+            const confirmed = await confirm({
+                title: "Unpublish đề?",
+                message: "Người học sẽ không chọn được đề này để thi thử nữa.",
+                confirmText: "Unpublish",
+                tone: "danger",
+            });
+            if (!confirmed) return;
         } else if (isDirty || targetId === null) {
             targetId = await saveDraft();
         }
@@ -211,8 +219,19 @@ export const WritingTestEditor: React.FC<WritingTestEditorProps> = ({ testId, ex
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, []);
 
-    const handleBack = () => {
-        if (isDirty && !window.confirm("Bạn có thay đổi chưa lưu. Rời khỏi trang ghép đề?")) return;
+    const handleBack = async () => {
+        if (
+            isDirty &&
+            !(await confirm({
+                title: "Rời khỏi trang ghép đề?",
+                message: "Bạn có thay đổi chưa lưu. Rời đi sẽ mất các thay đổi này.",
+                confirmText: "Rời đi",
+                cancelText: "Ở lại",
+                tone: "danger",
+            }))
+        ) {
+            return;
+        }
         onBack();
     };
 
@@ -249,7 +268,7 @@ export const WritingTestEditor: React.FC<WritingTestEditorProps> = ({ testId, ex
             <div className="bg-white rounded-2xl border border-gray-200 shadow-xs px-4 py-3 flex flex-wrap items-center gap-3">
                 <button
                     type="button"
-                    onClick={handleBack}
+                    onClick={() => void handleBack()}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
                 >
                     <ArrowLeft className="w-3.5 h-3.5" />

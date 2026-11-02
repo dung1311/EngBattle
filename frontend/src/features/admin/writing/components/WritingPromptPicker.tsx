@@ -4,6 +4,7 @@ import { getErrorMessage } from "../../../../lib/apiClient";
 import { writingAdminApi } from "../writingApi";
 import { ADMIN_WRITING_PAGE_SIZE, getTaskTypeMeta } from "../writingConstants";
 import type { AdminWritingPromptItem, WritingExamType, WritingTaskType, WritingTopicItem } from "../writingTypes";
+import { Dropdown } from "../../../../components/ui/Dropdown";
 
 interface WritingPromptPickerProps {
     examType: WritingExamType;
@@ -130,18 +131,13 @@ export const WritingPromptPicker: React.FC<WritingPromptPickerProps> = ({
                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                         />
                     </form>
-                    <select
+                    <Dropdown
+                        size="sm"
                         value={topicFilter}
-                        onChange={(e) => applyFilterChange(() => setTopicFilter(e.target.value))}
-                        className="px-2.5 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 outline-none"
-                    >
-                        <option value="all">Chủ đề: Tất cả</option>
-                        {topics.map((t) => (
-                            <option key={t.id} value={t.id}>
-                                {t.name}
-                            </option>
-                        ))}
-                    </select>
+                        options={[{ value: "all", label: "Chủ đề: Tất cả" }, ...topics.map((t) => ({ value: t.id, label: t.name }))]}
+                        onChange={(next) => applyFilterChange(() => setTopicFilter(next))}
+                        ariaLabel="Lọc theo chủ đề"
+                    />
                 </div>
 
                 <div className="flex-1 overflow-y-auto divide-y divide-gray-100">

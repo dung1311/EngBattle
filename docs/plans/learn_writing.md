@@ -131,20 +131,42 @@ Kiểm tra cấu trúc khi publish:
 | GET | `/attempts` | Theo dõi bài làm, lọc theo status |
 | POST | `/attempts/{id}/retry-eval` | Chấm lại bài `failed` |
 
-## 4. API User — `/writing`
+## 4. API người học
 
-| Method | Endpoint | Chức năng |
+Mỗi router chỉ nhận đúng chế độ của mình. Gọi sai chế độ trả 404. Code dùng chung nằm ở `app/api/writing/attempt_services.py` và `attempt_responses.py`.
+
+### 4.1 Luyện tập — `/learn-writing` (`app/api/learn_writing/`)
+| Method | Path | Mô tả |
 |---|---|---|
-| GET | `/prompts` | Ngân hàng câu luyện tập (không trả `sample_answer`) |
-| GET | `/prompts/{id}` | Chi tiết + gợi ý soạn sẵn |
-| GET | `/tests` | Danh sách đề thi thử (chỉ metadata) |
-| POST | `/attempts` | `{mode, prompt_id \| test_id}`; kiểm tra quota; snapshot đề; đặt `deadline_at` nếu mock |
-| GET | `/attempts/{id}` | Vào lại bài; mock không trả gợi ý; quá deadline + grace thì chuyển `expired` khi đọc |
-| PUT | `/attempts/{id}/answers/{order}` | Ctrl+S lưu nháp; 409 nếu quá deadline + grace hoặc đã nộp |
-| POST | `/attempts/{id}/answers/{order}/hint` | Chỉ practice; AI nhận xét bản nháp; giới hạn số lần |
-| POST | `/attempts/{id}/submit` | Nộp kèm nội dung cuối; enqueue ARQ; trả 202 |
-| GET | `/attempts` | Lịch sử làm bài |
-| GET | `/attempts/{id}/result` | Điểm + feedback + bài mẫu |
+| GET | `/meta` | Band mục tiêu, thời gian khuyến nghị và số từ tối thiểu theo dạng câu |
+| GET | `/topics` | Chủ đề có câu đã publish |
+| GET | `/prompts/suggestion` | Gợi ý một câu chưa làm |
+| GET | `/prompts` | Kho đề (lọc dạng câu, chủ đề, tiêu đề) |
+| POST | `/attempts` | `{prompt_id, target_level}`; tiếp tục bài đang làm của câu đó nếu có |
+| GET | `/attempts/continue` | Bài luyện tập gần đây |
+| GET | `/attempts` | Lịch sử luyện tập (lọc kỳ thi, trạng thái, khoảng ngày, tiêu đề) |
+| GET | `/attempts/{id}` | Chi tiết bài luyện tập |
+| PATCH | `/attempts/{id}/target-level` | Đổi band mục tiêu |
+| GET | `/attempts/{id}/guide` | Gợi ý theo band (AI + cache) |
+| PUT | `/attempts/{id}/answers/{order}` | Lưu nháp lên server (Pro) |
+| POST | `/attempts/{id}/answers/{order}/feedback` | Xin nhận xét bản nháp |
+| POST | `/attempts/{id}/submit` | Nộp bài, trừ quota luyện tập, đưa vào hàng chấm |
+| POST | `/attempts/{id}/regrade` | Chấm lại bài lỗi |
+| POST | `/attempts/{id}/abandon` | Bỏ bài |
+
+### 4.2 Thi thử — `/mock-writing` (`app/api/mock_writing/`)
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/meta` | Thời gian làm bài theo kỳ thi và thời gian ân hạn khi nộp |
+| GET | `/tests` | Đề đã publish, kèm số lần đã nộp và điểm cao nhất của người học |
+| POST | `/attempts` | `{test_id}`; trừ quota thi thử; tiếp tục nếu đang thi đúng đề đó |
+| GET | `/attempts/active` | Bài thi đang làm dở, hoặc `null` |
+| GET | `/attempts` | Lịch sử thi thử (lọc kỳ thi, phân trang) |
+| GET | `/attempts/{id}` | Chi tiết bài thi, kèm `server_now` để đồng bộ đồng hồ |
+| PUT | `/attempts/{id}/answers/{order}` | Lưu nháp lên server (Pro) |
+| POST | `/attempts/{id}/submit` | Nộp bài, đưa vào hàng chấm |
+| POST | `/attempts/{id}/regrade` | Chấm lại bài lỗi |
+| POST | `/attempts/{id}/abandon` | Bỏ bài, không hoàn lượt |
 
 ## 5. Luồng chấm điểm
 1. Submit → `status = grading` → enqueue job ARQ (dùng lại cơ chế retry/lock của battle).
@@ -176,6 +198,9 @@ Kiểm tra cấu trúc khi publish:
 | F5 | Chấm điểm: rubric IELTS/TOEIC, worker ARQ, tính điểm, quy đổi TOEIC theo mức ETS, giao diện kết quả | Hoàn thành code, chờ kiểm thử |
 | F6 | Nút "Xin gợi ý" khi luyện tập (gợi ý bước tiếp theo, giới hạn theo bài) | Hoàn thành code, chờ kiểm thử |
 | F7 | Admin theo dõi bài làm + chấm lại (API + giao diện), xem luật quy đổi TOEIC | Hoàn thành code, chờ kiểm thử |
+| F8 | Tách Học Writing và Thi thử Writing thành 2 feature riêng (backend `learn_writing` / `mock_writing`, frontend `learn-writing` / `mock-writing` / `writing-shared`); trang Thi thử Writing có lượt còn lại, bài đang thi dở, điểm cao nhất theo đề, lịch sử | Hoàn thành code, chờ kiểm thử |
+| F9 | Hộp xác nhận tự viết thay `window.confirm`/`alert` toàn ứng dụng (`ConfirmDialogProvider` + `useConfirmDialog`) | Hoàn thành code, chờ kiểm thử |
+| F10 | Dropdown chung toàn ứng dụng theo style chọn chủ đề khi tạo phòng, thay mọi `<select>` và 2 dropdown Độ khó, Thời gian | Hoàn thành code, chờ kiểm thử |
 | FE | Frontend theo từng feature | Chưa làm |
 
 ## 9. Nguồn tham khảo

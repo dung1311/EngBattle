@@ -19,7 +19,8 @@ from app.api import (
     admin_router,
     admin_writing_router,
     payment_router,
-    writing_router,
+    learn_writing_router,
+    mock_writing_router,
 )
 
 setup_logging(debug_mode=settings.debug_mode)
@@ -92,4 +93,5 @@ app.include_router(battle_history_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(admin_writing_router, prefix="/api")
 app.include_router(payment_router, prefix="/api")
-app.include_router(writing_router, prefix="/api")
+app.include_router(learn_writing_router, prefix="/api")
+app.include_router(mock_writing_router, prefix="/api")
