@@ -115,7 +115,7 @@ export const AdminKpiCards: React.FC<AdminKpiCardsProps> = ({
                 </div>
                 <div className="mt-2 flex items-baseline gap-2">
                     <span className="text-base font-bold text-gray-900 truncate">
-                        {stats.ai_status.model_name || "gemini-3.5-flash-lite"}
+                        {stats.ai_status.model_names.join(", ")}
                     </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between pt-2 border-t border-gray-100 text-xs">

@@ -4,7 +4,6 @@ import { adminApi } from "../adminApi";
 import type { GenerateExamResponse } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { EXAM_DIFFICULTY_OPTIONS, getDifficultyMeta } from "../../rooms/constants/difficulty";
-import { AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES } from "../examConstants";
 import { Dropdown } from "../../../components/ui/Dropdown";
 
 const SUGGESTED_TOPICS = [
@@ -27,25 +26,17 @@ interface AdminExamGeneratorProps {
 export const AdminExamGenerator: React.FC<AdminExamGeneratorProps> = ({ onExamSaved }) => {
     const [topic, setTopic] = useState("");
     const [difficulty, setDifficulty] = useState("medium");
-    const [sentenceCount, setSentenceCount] = useState<number | "">(5);
     const [saveToDb, setSaveToDb] = useState(true);
 
     const [isGenerating, setIsGenerating] = useState(false);
     const [generatedExam, setGeneratedExam] = useState<GenerateExamResponse | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-    const isSentenceCountValid =
-        typeof sentenceCount === "number" &&
-        sentenceCount >= AI_EXAM_MIN_SENTENCES &&
-        sentenceCount <= AI_EXAM_MAX_SENTENCES;
+    const difficultyMeta = getDifficultyMeta(difficulty);
 
     const handleGenerate = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!topic.trim()) return;
-        if (!isSentenceCountValid) {
-            setErrorMsg(`Số câu phải từ ${AI_EXAM_MIN_SENTENCES} đến ${AI_EXAM_MAX_SENTENCES}.`);
-            return;
-        }
 
         setIsGenerating(true);
         setErrorMsg(null);
@@ -55,7 +46,6 @@ export const AdminExamGenerator: React.FC<AdminExamGeneratorProps> = ({ onExamSa
             const res = await adminApi.generateExam({
                 topic: topic.trim(),
                 difficulty,
-                sentence_count: sentenceCount,
                 save_to_db: saveToDb,
             });
             setGeneratedExam(res);
@@ -106,44 +96,21 @@ export const AdminExamGenerator: React.FC<AdminExamGeneratorProps> = ({ onExamSa
                     </div>
                 </div>
 
-                {/* Difficulty & Sentence count */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Mức độ
-                        </label>
-                        <Dropdown
-                            value={difficulty}
-                            options={EXAM_DIFFICULTY_OPTIONS}
-                            onChange={setDifficulty}
-                            className="w-full"
-                            ariaLabel="Mức độ"
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">
-                            Số lượng câu ({AI_EXAM_MIN_SENTENCES} - {AI_EXAM_MAX_SENTENCES})
-                        </label>
-                        <input
-                            type="number"
-                            min={AI_EXAM_MIN_SENTENCES}
-                            max={AI_EXAM_MAX_SENTENCES}
-                            value={sentenceCount}
-                            onChange={(e) => {
-                                const raw = e.target.value;
-                                if (raw === "") {
-                                    setSentenceCount("");
-                                    return;
-                                }
-                                const val = parseInt(raw, 10);
-                                if (!isNaN(val)) {
-                                    setSentenceCount(val);
-                                }
-                            }}
-                            className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white ${isSentenceCountValid ? "border-gray-300" : "border-rose-400"}`}
-                        />
-                    </div>
+                {/* Difficulty */}
+                <div className="pt-2">
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                        Mức độ
+                    </label>
+                    <Dropdown
+                        value={difficulty}
+                        options={EXAM_DIFFICULTY_OPTIONS}
+                        onChange={setDifficulty}
+                        className="w-full sm:w-1/2"
+                        ariaLabel="Mức độ"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1.5">
+                        {difficultyMeta.sentenceCount} câu, trình độ {difficultyMeta.languageLevel}
+                    </p>
                 </div>
 
                 {/* Save to DB checkbox */}
@@ -160,7 +127,7 @@ export const AdminExamGenerator: React.FC<AdminExamGeneratorProps> = ({ onExamSa
 
                     <button
                         type="submit"
-                        disabled={isGenerating || !topic.trim() || !isSentenceCountValid}
+                        disabled={isGenerating || !topic.trim()}
                         className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                         <Sparkles className={`w-4 h-4 ${isGenerating ? "animate-spin" : ""}`} />

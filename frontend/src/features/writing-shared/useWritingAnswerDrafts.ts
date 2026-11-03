@@ -118,11 +118,11 @@ export function useWritingAnswerDrafts(
     const saveDrafts = async (): Promise<string> => {
         Object.entries(contents).forEach(([order, content]) => persistLocal(Number(order), content));
         if (!isPro) {
-            return "Đã lưu trên thiết bị này. Nâng cấp PRO để lưu lâu dài vào tài khoản.";
+            return "Đã lưu trên thiết bị này. Nâng cấp PRO để lưu lâu dài lên hệ thống.";
         }
         const changed = Object.entries(contents).filter(([order, content]) => serverContents[Number(order)] !== content);
         if (changed.length === 0) {
-            return "Bài làm đã được lưu lên tài khoản.";
+            return "Bài làm đã được lưu lên hệ thống.";
         }
         const saved = await Promise.all(changed.map(([order, content]) => saveAnswer(attemptId, Number(order), content)));
         setServerContents((prev) => {
@@ -133,7 +133,7 @@ export function useWritingAnswerDrafts(
             return next;
         });
         setServerSavedAt(saved.map((a) => a.saved_at ?? "").sort().pop() ?? null);
-        return "Đã lưu bài làm lên tài khoản.";
+        return "Đã lưu bài làm lên hệ thống.";
     };
 
     const restoreLocalDrafts = () => {

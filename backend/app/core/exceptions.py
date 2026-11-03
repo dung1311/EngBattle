@@ -12,6 +12,20 @@ logger = logging.getLogger("engbattle.exceptions")
 INTERNAL_SERVER_ERROR_MESSAGE = "Hệ thống đang bận hoặc gặp sự cố gián đoạn. Vui lòng thử lại sau giây lát."
 SERVICE_UNAVAILABLE_MESSAGE = "Hệ thống tạm thời gián đoạn. Vui lòng thử lại sau giây lát."
 AI_GENERATION_FAILED_MESSAGE = "Sinh đề bằng AI thất bại. Vui lòng thử lại sau."
+EXAM_TOPIC_REJECTED_MESSAGE = "Chủ đề không phù hợp để tạo đề. Vui lòng chọn chủ đề khác."
+
+
+def format_exam_topic_rejected_message(reason: str) -> str:
+    """
+    Build the message shown when AI rejects an exam topic.
+
+    Parameters:
+        reason: Vietnamese rejection reason returned by AI; may be empty.
+
+    Returns:
+        The rejection message, followed by the reason when present.
+    """
+    return f"{EXAM_TOPIC_REJECTED_MESSAGE} {reason}" if reason else EXAM_TOPIC_REJECTED_MESSAGE
 EMAIL_DELIVERY_FAILED_MESSAGE = "Không gửi được email chứa mã xác thực. Vui lòng thử lại sau."
 RATE_LIMIT_EXCEEDED_MESSAGE = "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại."
 

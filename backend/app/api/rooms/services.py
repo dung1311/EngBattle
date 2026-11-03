@@ -13,7 +13,7 @@ from app.ai.call_log import ai_usage_scope
 from app.services.plan_settings import get_plan_settings
 from app.core.config import settings
 from app.core.constants import EXAM_DIFFICULTY_SENTENCE_COUNTS
-from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE, format_exam_topic_rejected_message
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.core.security import async_hash_password, async_verify_password
@@ -39,7 +39,7 @@ from app.schemas.exam import ExamSummary
 from app.api.exams.services import ExamService, exam_source_for_creator
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
-from app.ai.services.exam_generator import AIExamGeneratorService
+from app.ai.services.exam_generator import AIExamGeneratorService, ExamTopicRejectedError
 
 logger = logging.getLogger("engbattle.rooms")
 
@@ -247,7 +247,6 @@ class RoomService:
             try:
                 await gemini_key_pool.ensure_synced(db)
                 raw_settings = await AISettingsService.get_raw_settings(db)
-                model_name = raw_settings.get("model_name") or None
                 temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
                 with ai_usage_scope(user):
@@ -255,7 +254,6 @@ class RoomService:
                         topic=ai_topic,
                         difficulty=payload.difficulty,
                         sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[payload.difficulty],
-                        model=model_name,
                         temperature=temp_gen,
                     )
 
@@ -270,6 +268,11 @@ class RoomService:
                 await release_quota([quota_key])
                 if isinstance(exc, (HTTPException, RedisError)):
                     raise
+                if isinstance(exc, ExamTopicRejectedError):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail=format_exam_topic_rejected_message(exc.reason),
+                    ) from exc
                 logger.exception("AI exam generation failed during room creation.")
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

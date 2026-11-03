@@ -97,8 +97,13 @@ class User(Base, TimestampMixin):
     )
 
     @property
+    def is_admin(self) -> bool:
+        """Whether the user has the admin role, which bypasses every usage quota."""
+        return self.role == "admin"
+
+    @property
     def is_pro(self) -> bool:
-        if self.role == "admin":
+        if self.is_admin:
             return True
         if self.tier == "pro":
             if self.tier_expires_at is None:

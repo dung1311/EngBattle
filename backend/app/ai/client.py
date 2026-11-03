@@ -2,13 +2,12 @@ import asyncio
 import json
 import logging
 import random
-import re
-from typing import Any, Optional, Sequence, TypeVar
+from typing import Sequence, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
-from .config import DEFAULT_MODEL_NAME, API_REQUEST_TIMEOUT, GEMINI_API_BASE_URL
+from .config import DEFAULT_ACTION_MODELS, DEFAULT_THINKING_LEVELS, API_REQUEST_TIMEOUT, GEMINI_API_BASE_URL
 from .gemini_types import (
     Content,
     GenerateContentRequest,
@@ -17,6 +16,7 @@ from .gemini_types import (
     InlineData,
     Part,
     ResponseFormat,
+    ThinkingConfig,
     TextResponseFormat,
     build_response_json_schema,
 )
@@ -38,65 +38,15 @@ class AIServiceException(Exception):
     pass
 
 
-def repair_and_parse_ai_json(raw_text: str) -> dict[str, Any]:
-    """
-    JSON parser for AI outputs that repairs common formatting discrepancies:
-    1. Markdown code block wrapping
-    2. Consecutive broken string literals across lines
-    3. Missing commas between object properties
-    4. Trailing commas before closing braces/brackets
-    5. Direct extraction of the outermost JSON object
-    """
-    clean_json = raw_text.strip()
-    clean_json = re.sub(r"^```(?:json)?\s*", "", clean_json, flags=re.IGNORECASE)
-    clean_json = re.sub(r"\s*```$", "", clean_json)
-
-    # 1. Fast path: try standard loads with relaxed control character checking
-    try:
-        return json.loads(clean_json, strict=False)
-    except json.JSONDecodeError:
-        pass
-
-    text = clean_json
-
-    # 2. Join split string literals: "part 1 " \n "part 2" where next string is not a property key
-    split_str_pattern = re.compile(r'"\s*[\r\n]+\s*"([^"]*)"(?!\s*:)')
-    while True:
-        text, count = split_str_pattern.subn(r'\1"', text)
-        if count == 0:
-            break
-
-    # 3. Fix missing commas between properties: "value" \n "key":
-    prop_pattern = re.compile(r'("(?:[^"\\]|\\.)*")\s*[\r\n]+\s*("(?:[^"\\]|\\.)*"\s*:)')
-    text = prop_pattern.sub(r'\1,\n\2', text)
-
-    # 4. Remove trailing commas before closing braces/brackets: [1, 2, ] or {"a": 1, }
-    text = re.sub(r',\s*([\]}])', r'\1', text)
-
-    try:
-        return json.loads(text, strict=False)
-    except json.JSONDecodeError:
-        # 5. Last resort: extract substring between first { and last }
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(text[start:end + 1], strict=False)
-            except json.JSONDecodeError:
-                pass
-
-        logger.error("JSON decode error from Gemini response: %s", raw_text)
-        raise
-
-
 class GeminiClient:
     """
     Async Google Gemini client with multi-key rotation, exponential backoff on transient errors,
     and Pydantic-typed structured output.
     """
 
-    def __init__(self, default_model: str = DEFAULT_MODEL_NAME):
-        self.default_model = default_model
+    def __init__(self):
+        self.models: dict[str, str] = dict(DEFAULT_ACTION_MODELS)
+        self.thinking_levels: dict[str, str] = dict(DEFAULT_THINKING_LEVELS)
         self._http = httpx.AsyncClient(timeout=API_REQUEST_TIMEOUT)
 
     async def aclose(self) -> None:
@@ -109,6 +59,7 @@ class GeminiClient:
         system_instruction: str,
         temperature: float,
         response_model: type[BaseModel],
+        thinking_level: str,
         images: Sequence[InlineData] = (),
     ) -> GenerateContentRequest:
         """
@@ -119,6 +70,7 @@ class GeminiClient:
             system_instruction: System instruction text; omitted when empty.
             temperature: Sampling temperature.
             response_model: Pydantic model describing the expected JSON output.
+            thinking_level: Gemini thinking level.
             images: Inline images placed before the prompt text in the user content.
 
         Returns:
@@ -129,6 +81,7 @@ class GeminiClient:
             system_instruction=Content(parts=[Part(text=system_instruction)]) if system_instruction else None,
             generation_config=GenerationConfig(
                 temperature=temperature,
+                thinking_config=ThinkingConfig(thinking_level=thinking_level),
                 response_format=ResponseFormat(
                     text=TextResponseFormat(json_schema=build_response_json_schema(response_model)),
                 ),
@@ -182,9 +135,11 @@ class GeminiClient:
             )
 
         try:
-            return response_model.model_validate(repair_and_parse_ai_json(parts[0].text.strip()))
+            return response_model.model_validate(json.loads(parts[0].text))
         except json.JSONDecodeError as exc:
-            raise AIServiceException(f"Invalid JSON data from AI: {exc}") from exc
+            raise AIServiceException(
+                f"Invalid JSON data from AI (finishReason={candidate.finish_reason}): {exc}"
+            ) from exc
         except ValidationError as exc:
             raise AIServiceException(f"AI output does not match {response_model.__name__}: {exc}") from exc
 
@@ -224,7 +179,6 @@ class GeminiClient:
         response_model: type[ResponseModelT],
         action_type: AIActionType,
         system_instruction: str = "",
-        model: Optional[str] = None,
         temperature: float = 0.2,
         images: Sequence[InlineData] = (),
     ) -> ResponseModelT:
@@ -233,6 +187,7 @@ class GeminiClient:
 
         Keys returning 429 or invalid-key errors are put on cooldown and the next key is used.
         Network errors and 500/503/504 responses are retried on the same key pool with exponential backoff.
+        The model and thinking level are the ones configured for the action type.
         Every HTTP request, including retries, is recorded as one AI API call with its model, the owner of the
         current usage scope and the token usage reported by Gemini; a request counts as successful only when it
         returns HTTP 200 with a valid structured output.
@@ -242,7 +197,6 @@ class GeminiClient:
             response_model: Pydantic model describing the expected JSON output.
             action_type: AI task recorded in the AI API call log.
             system_instruction: System instruction text.
-            model: Gemini model ID; defaults to the configured model.
             temperature: Sampling temperature.
             images: Inline images sent before the prompt text.
 
@@ -259,9 +213,11 @@ class GeminiClient:
         if total_keys == 0:
             raise AINoKeyConfiguredException("No API key has been configured in the AI system.")
 
-        model_name = model or self.default_model
+        model_name = self.models[action_type]
         url = f"{GEMINI_API_BASE_URL}/{model_name}:generateContent"
-        payload = self._build_request(prompt, system_instruction, temperature, response_model, images).to_payload()
+        payload = self._build_request(
+            prompt, system_instruction, temperature, response_model, self.thinking_levels[action_type], images
+        ).to_payload()
         key_attempts_limit = max(total_keys * 2, 2)
         key_attempts = 0
         transient_attempts = 0

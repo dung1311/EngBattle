@@ -1,4 +1,3 @@
-import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -21,6 +20,7 @@ from app.core.constants import (
 )
 from app.core.permissions import release_quota, reserve_writing_quota
 from app.core.queue import enqueue_writing_evaluation
+from app.utils.text import count_words
 from app.models.user import User
 from app.models.writing import WritingAnswer, WritingAttempt, WritingPrompt, WritingPromptGuide
 from app.schemas.writing import WritingGuideContent
@@ -29,22 +29,6 @@ from app.schemas.writing_attempt import SubmitAnswerItem
 ATTEMPT_NOT_FOUND_MESSAGE = "Không tìm thấy bài làm."
 ATTEMPT_CLOSED_MESSAGE = "Bài làm đã kết thúc nên không thể thay đổi."
 DEADLINE_PASSED_MESSAGE = "Đã hết thời gian làm bài thi thử."
-WORD_PATTERN = re.compile(r"\S+")
-
-
-def count_words(text: str) -> int:
-    """
-    Count whitespace-separated words of a text.
-
-    Parameters:
-        text: Answer text.
-
-    Returns:
-        Number of words.
-    """
-    return len(WORD_PATTERN.findall(text))
-
-
 def build_prompt_snapshot(prompt: WritingPrompt) -> dict[str, Any]:
     """
     Freeze the learner-visible content of a prompt.
@@ -91,7 +75,6 @@ async def ensure_prompt_guide(
     task_type: str,
     snapshot: dict[str, Any],
     target_level: str,
-    model: Optional[str],
     temperature: float,
 ) -> WritingPromptGuide:
     """
@@ -105,7 +88,6 @@ async def ensure_prompt_guide(
         task_type: Task type key.
         snapshot: Prompt snapshot with prompt_text, image_url and required_words.
         target_level: Target level.
-        model: Gemini model override.
         temperature: Sampling temperature.
 
     Returns:
@@ -126,7 +108,6 @@ async def ensure_prompt_guide(
         image_url=snapshot.get("image_url"),
         required_words=snapshot.get("required_words"),
         target_level=target_level,
-        model=model,
         temperature=temperature,
     )
     guide = await find_prompt_guide(db, prompt_id, target_level)
@@ -388,7 +369,7 @@ class WritingAttemptService:
                 detail="Bài làm đang trống. Hãy viết trước khi nộp.",
             )
 
-        quota_keys: list[str] = []
+        quota_keys: list[Optional[str]] = []
         if quota_feature is not None:
             quota_keys.append(await reserve_writing_quota(user, quota_feature))
         attempt.status = WRITING_ATTEMPT_SUBMITTED

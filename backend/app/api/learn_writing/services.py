@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -15,11 +15,11 @@ from app.ai.services import AIWritingGraderService, fetch_writing_image
 from app.api.writing.attempt_services import (
     WritingAttemptService,
     build_prompt_snapshot,
-    count_words,
     ensure_prompt_guide,
 )
 from app.api.writing.services import ensure_target_level, get_writing_target_levels
 from app.core.config import settings
+from app.utils.text import count_words
 from app.core.permissions import (
     WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE,
     get_user_quota_status,
@@ -30,6 +30,7 @@ from app.services.plan_settings import get_plan_settings
 from app.core.constants import (
     WRITING_ATTEMPT_IN_PROGRESS,
     WRITING_ATTEMPT_SUBMITTED_STATUSES,
+    WRITING_DRAFT_FEEDBACK_HISTORY_SIZE,
     WRITING_EXAM_TYPES,
     WRITING_MODE_PRACTICE,
     WRITING_TASK_TYPES_BY_EXAM,
@@ -343,7 +344,6 @@ class LearnWritingService:
         user: User,
         attempt_id: uuid.UUID,
         target_level: str,
-        model: Optional[str],
         temperature: float,
     ) -> WritingPromptGuide:
         """
@@ -355,7 +355,6 @@ class LearnWritingService:
             user: Learner.
             attempt_id: Practice attempt identifier.
             target_level: Target level.
-            model: Gemini model override.
             temperature: Sampling temperature.
 
         Returns:
@@ -383,12 +382,11 @@ class LearnWritingService:
                 task_type=answer.task_type,
                 snapshot=answer.prompt_snapshot,
                 target_level=target_level,
-                model=model,
                 temperature=temperature,
             )
 
     @staticmethod
-    async def get_draft_feedback_limit(user: User) -> int:
+    async def get_draft_feedback_limit(user: User) -> Optional[int]:
         """
         Return the number of draft feedback requests allowed per practice answer for the user's tier.
 
@@ -396,13 +394,15 @@ class LearnWritingService:
             user: Learner.
 
         Returns:
-            Maximum number of draft feedback requests.
+            Maximum number of draft feedback requests, or None for admins, who are not limited.
         """
+        if user.is_admin:
+            return None
         plan = await get_plan_settings()
         return plan.writing_draft_feedback_pro_limit if user.is_pro else plan.writing_draft_feedback_free_limit
 
     @staticmethod
-    async def get_draft_feedback_daily_remaining(user: User) -> int:
+    async def get_draft_feedback_daily_remaining(user: User) -> Optional[int]:
         """
         Return the number of draft feedback requests the user can still make today.
 
@@ -410,8 +410,10 @@ class LearnWritingService:
             user: Learner.
 
         Returns:
-            Remaining draft feedback requests for today.
+            Remaining draft feedback requests for today, or None for admins, who are not limited.
         """
+        if user.is_admin:
+            return None
         plan = await get_plan_settings()
         status_info = await get_user_quota_status(
             user=user,
@@ -445,9 +447,8 @@ class LearnWritingService:
         attempt_id: uuid.UUID,
         order_index: int,
         content: str,
-        model: Optional[str],
         temperature: float,
-    ) -> tuple[WritingDraftFeedbackAIResponse, int, int]:
+    ) -> tuple[WritingDraftFeedbackAIResponse, int, Optional[int]]:
         """
         Reserve one draft feedback request of a practice answer and of the user's daily quota, ask AI for next-step
         suggestions on the draft, and return both reservations when AI fails.
@@ -458,11 +459,11 @@ class LearnWritingService:
             attempt_id: Practice attempt identifier.
             order_index: 1-based answer index.
             content: Current draft sent by the client.
-            model: Gemini model override.
             temperature: Sampling temperature.
 
         Returns:
-            A tuple of (AI feedback, used requests of the answer, remaining requests of the user for today).
+            A tuple of (AI feedback, used requests of the answer, remaining requests of the user for today or None
+            for admins).
 
         Raises:
             HTTPException: 404 when the practice attempt or answer is not found; 409 when it is not in progress or
@@ -484,10 +485,11 @@ class LearnWritingService:
             )
 
         limit = await LearnWritingService.get_draft_feedback_limit(user)
+        within_limit = WritingAnswer.hint_count < limit if limit is not None else true()
         reserved = (
             await db.execute(
                 update(WritingAnswer)
-                .where(WritingAnswer.id == answer.id, WritingAnswer.hint_count < limit)
+                .where(WritingAnswer.id == answer.id, within_limit)
                 .values(hint_count=WritingAnswer.hint_count + 1)
                 .returning(WritingAnswer.hint_count)
             )
@@ -517,11 +519,16 @@ class LearnWritingService:
                     word_count=word_count,
                     min_words=settings.writing_task_min_words.get(answer.task_type),
                     target_level_label=format_target_level(attempt.exam_type, attempt.target_level),
-                    model=model,
+                    previous_suggestions=list(answer.draft_feedback_history),
                     temperature=temperature,
                 )
         except Exception:
             await release_quota([daily_key])
             await LearnWritingService._release_hint(db, answer.id)
             raise
+        await db.refresh(answer)
+        answer.draft_feedback_history = [*answer.draft_feedback_history, *feedback.suggestions][
+            -WRITING_DRAFT_FEEDBACK_HISTORY_SIZE:
+        ]
+        await db.commit()
         return feedback, reserved, await LearnWritingService.get_draft_feedback_daily_remaining(user)

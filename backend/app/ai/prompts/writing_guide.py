@@ -1,11 +1,5 @@
-from app.core.constants import (
-    WRITING_EXAM_IELTS,
-    WRITING_TASK_IELTS_TASK1,
-    WRITING_TASK_IELTS_TASK2,
-    WRITING_TASK_TOEIC_EMAIL,
-    WRITING_TASK_TOEIC_OPINION,
-    WRITING_TASK_TOEIC_PICTURE_SENTENCE,
-)
+from app.ai.prompts.writing_tasks import describe_writing_task, get_sample_word_range
+from app.core.constants import WRITING_EXAM_IELTS
 
 SYSTEM_WRITING_GUIDE_INSTRUCTION = """Bạn là giảng viên luyện thi IELTS Academic Writing và TOEIC Writing nhiều kinh nghiệm, chuyên hướng dẫn người học Việt Nam.
 Nhiệm vụ: với một đề Writing và một mức điểm mục tiêu, hãy soạn bộ gợi ý luyện tập và một bài mẫu đạt đúng mức điểm đó.
@@ -17,33 +11,11 @@ Yêu cầu nội dung:
 4. sample_answer: bài làm hoàn chỉnh bằng tiếng Anh, đáp ứng đầy đủ yêu cầu của đề.
    - Độ phức tạp về từ vựng, ngữ pháp và cách tổ chức phải phản ánh đúng mức điểm mục tiêu: không viết vượt quá hoặc thấp hơn mức đó.
    - Từ vựng và cấu trúc trong outline, vocabulary, structures phải nhất quán với bài mẫu.
+   - Độ dài bài mẫu PHẢI nằm trong khoảng số từ được nêu trong yêu cầu.
    - Phân đoạn bằng ký tự xuống dòng "\\n\\n" giữa các đoạn.
 5. Khi đề có ảnh, mọi số liệu, xu hướng hoặc chi tiết trong bài mẫu phải lấy đúng từ ảnh; không bịa số liệu.
 
 Trả về JSON hợp lệ với đúng các khóa: outline, vocabulary, structures, sample_answer."""
-
-TASK_REQUIREMENTS: dict[str, str] = {
-    WRITING_TASK_IELTS_TASK1: (
-        "IELTS Academic Writing Task 1: mô tả, tóm tắt và so sánh thông tin chính trong biểu đồ/bảng/quy trình ở ảnh "
-        "đính kèm; cần có đoạn tổng quan (overview); tối thiểu 150 từ."
-    ),
-    WRITING_TASK_IELTS_TASK2: (
-        "IELTS Academic Writing Task 2: bài luận trả lời đầy đủ mọi phần của đề, có quan điểm rõ ràng, "
-        "lập luận và ví dụ hỗ trợ; tối thiểu 250 từ."
-    ),
-    WRITING_TASK_TOEIC_PICTURE_SENTENCE: (
-        "TOEIC Writing Questions 1-5: viết đúng MỘT câu tiếng Anh mô tả bức ảnh đính kèm, bắt buộc dùng cả hai từ/cụm từ "
-        "cho sẵn (được đổi dạng từ và dùng theo thứ tự bất kỳ); câu được đánh giá về ngữ pháp và mức độ liên quan tới bức ảnh."
-    ),
-    WRITING_TASK_TOEIC_EMAIL: (
-        "TOEIC Writing Questions 6-7: viết email trả lời email trong đề, thực hiện đầy đủ mọi yêu cầu mà đề đặt ra."
-    ),
-    WRITING_TASK_TOEIC_OPINION: (
-        "TOEIC Writing Question 8: bài luận nêu quan điểm về vấn đề trong đề, giải thích và hỗ trợ quan điểm "
-        "bằng lý do và ví dụ."
-    ),
-}
-
 
 def format_target_level(exam_type: str, target_level: str) -> str:
     """
@@ -66,6 +38,7 @@ def build_writing_guide_prompt(
     required_words: list[str] | None,
     target_level: str,
     has_image: bool,
+    previous_word_count: int | None = None,
 ) -> str:
     """
     Build the user prompt asking for hints and a sample answer of a writing prompt at one target level.
@@ -77,17 +50,20 @@ def build_writing_guide_prompt(
         required_words: Words the answer must use, or None.
         target_level: Target band or score label.
         has_image: Whether an image is attached before the prompt text.
+        previous_word_count: Word count of a rejected previous sample answer outside the target range, or None.
 
     Returns:
         Prompt text.
 
     Raises:
-        KeyError: When the task type has no requirement description.
+        KeyError: When the task type has no description or sample word range.
     """
     level_label = format_target_level(exam_type, target_level)
+    min_words, max_words = get_sample_word_range(task_type)
     lines = [
-        f"Dạng bài: {TASK_REQUIREMENTS[task_type]}",
+        f"Dạng bài: {describe_writing_task(task_type)}",
         f"Mức điểm mục tiêu: {level_label}",
+        f"Độ dài bài mẫu: từ {min_words} đến {max_words} từ.",
         "Đề bài:",
         prompt_text,
     ]
@@ -95,5 +71,10 @@ def build_writing_guide_prompt(
         lines.append(f"Từ/cụm từ bắt buộc: {', '.join(required_words)}")
     if has_image:
         lines.append("Ảnh của đề được đính kèm ở phía trên.")
+    if previous_word_count is not None:
+        lines.append(
+            f"Bài mẫu lần trước có {previous_word_count} từ, nằm ngoài khoảng {min_words} - {max_words} từ; "
+            "hãy viết lại bài mẫu với độ dài đúng khoảng này."
+        )
     lines.append("Hãy soạn bộ gợi ý và bài mẫu theo đúng yêu cầu và trả về JSON.")
     return "\n".join(lines)

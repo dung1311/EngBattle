@@ -1,5 +1,6 @@
 import uuid
-from typing import Callable
+from collections.abc import Sequence
+from typing import Callable, Optional
 from fastapi import Depends, HTTPException, status
 
 from app.core.deps import get_current_user
@@ -131,15 +132,17 @@ async def reserve_match_quota(user_ids: list[uuid.UUID]) -> tuple[list[str], lis
     return keys, []
 
 
-async def release_quota(keys: list[str]) -> None:
+async def release_quota(keys: Sequence[Optional[str]]) -> None:
     """
     Atomically decrement quota counters previously incremented by a reserve function.
 
     Parameters:
-        keys: Redis keys returned by reserve_match_quota or reserve_ai_exam_quota.
+        keys: Redis keys returned by reserve_match_quota, reserve_ai_exam_quota or reserve_writing_quota; None
+            entries (reservations skipped for admins) are ignored.
     """
-    if keys:
-        await _release_quota_script(keys=keys)
+    redis_keys = [key for key in keys if key is not None]
+    if redis_keys:
+        await _release_quota_script(keys=redis_keys)
 
 async def get_user_quota_status(
     user: User,
@@ -150,11 +153,11 @@ async def get_user_quota_status(
 ) -> dict:
     """
     Read current daily quota usage without incrementing the counter.
-    Used by profile quota query endpoints.
+    Used by profile quota query endpoints. Admins and PRO users of a feature without a PRO limit are unlimited.
     """
     is_pro = user.is_pro
 
-    if is_pro and pro_limit is None:
+    if user.is_admin or (is_pro and pro_limit is None):
         return {
             "feature": feature_key,
             "name": feature_name,
@@ -196,19 +199,21 @@ def get_ai_exam_quota_key(user_id: str | uuid.UUID) -> str:
     return f"quota:ai_exam_gen:{user_id}:{get_vietnam_today_str()}"
 
 
-async def reserve_ai_exam_quota(user: User) -> str:
+async def reserve_ai_exam_quota(user: User) -> Optional[str]:
     """
-    Atomically reserve one AI exam generation from the user's daily quota.
+    Atomically reserve one AI exam generation from the user's daily quota; admins are not limited.
 
     Parameters:
         user: User requesting an AI-generated exam.
 
     Returns:
-        The incremented Redis key, to be passed to release_quota when generation fails.
+        The incremented Redis key, to be passed to release_quota when generation fails, or None for admins.
 
     Raises:
         HTTPException: 429 when the daily limit of the user's tier is reached.
     """
+    if user.is_admin:
+        return None
     plan = await get_plan_settings()
     daily_limit = plan.ai_exam_gen_pro_daily_limit if user.is_pro else plan.ai_exam_gen_free_daily_limit
     key = get_ai_exam_quota_key(user.id)
@@ -230,22 +235,24 @@ WRITING_MOCK_QUOTA_FEATURE = "writing_mock"
 WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE = "writing_draft_feedback"
 
 
-async def reserve_writing_quota(user: User, feature_key: str) -> str:
+async def reserve_writing_quota(user: User, feature_key: str) -> Optional[str]:
     """
     Atomically reserve one writing practice submission, mock test start or draft feedback request from the user's
-    daily quota.
+    daily quota; admins are not limited.
 
     Parameters:
         user: Learner consuming the quota.
         feature_key: WRITING_PRACTICE_QUOTA_FEATURE, WRITING_MOCK_QUOTA_FEATURE or WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE.
 
     Returns:
-        The incremented Redis key, to be passed to release_quota when the operation fails.
+        The incremented Redis key, to be passed to release_quota when the operation fails, or None for admins.
 
     Raises:
         HTTPException: 429 when the daily limit of the user's tier is reached.
         KeyError: When the feature key is not a writing quota feature.
     """
+    if user.is_admin:
+        return None
     plan = await get_plan_settings()
     limits = {
         WRITING_PRACTICE_QUOTA_FEATURE: (

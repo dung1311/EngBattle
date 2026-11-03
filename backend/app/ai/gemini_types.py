@@ -49,10 +49,17 @@ class ResponseFormat(GeminiModel):
     text: TextResponseFormat
 
 
+class ThinkingConfig(GeminiModel):
+    """Thinking options of a request for Gemini 3 and later models."""
+
+    thinking_level: str
+
+
 class GenerationConfig(GeminiModel):
     """Generation options of a request."""
 
     temperature: Optional[float] = None
+    thinking_config: Optional[ThinkingConfig] = None
     response_format: Optional[ResponseFormat] = None
 
 

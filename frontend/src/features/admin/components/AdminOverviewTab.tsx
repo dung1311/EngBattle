@@ -188,7 +188,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 
                         <div className="mt-3">
                             <span className="text-lg font-bold text-gray-900 truncate block">
-                                {stats.ai_status.model_name || "gemini-3.5-flash-lite"}
+                                {stats.ai_status.model_names.join(", ")}
                             </span>
                         </div>
 

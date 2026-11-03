@@ -1,19 +1,39 @@
+export type AIActionType =
+    | "evaluation"
+    | "exam_generation"
+    | "writing_guide_generation"
+    | "writing_grading"
+    | "writing_rewrite"
+    | "writing_draft_feedback";
+
+export type AIThinkingLevel = "minimal" | "low" | "medium" | "high";
+
+export interface AIModelPrice {
+    input_per_1m_usd: number;
+    cached_input_per_1m_usd: number;
+    output_per_1m_usd: number;
+}
+
 export interface AdminAISettings {
-    model_name: string;
+    models: Record<AIActionType, string>;
+    model_pricing: Record<string, AIModelPrice>;
     key_count: number;
     api_keys_masked: string[];
     temperature_eval: number;
     temperature_gen: number;
     cooldown_seconds?: number;
+    thinking_levels: Record<AIActionType, AIThinkingLevel>;
     updated_at: string | null;
 }
 
 export interface UpdateAdminAISettingsPayload {
-    model_name?: string;
+    models?: Record<AIActionType, string>;
+    model_pricing?: Record<string, AIModelPrice>;
     api_keys?: string[];
     temperature_eval?: number;
     temperature_gen?: number;
     cooldown_seconds?: number;
+    thinking_levels?: Record<AIActionType, AIThinkingLevel>;
 }
 
 export interface AdminRecentRoomItem {
@@ -37,7 +57,7 @@ export interface AdminStats {
     pending_rooms_count: number;
     recent_rooms: AdminRecentRoomItem[];
     ai_status: {
-        model_name: string;
+        model_names: string[];
         key_count: number;
         has_keys: boolean;
         pending_evaluations: number;
@@ -59,19 +79,14 @@ export interface AdminAIUsageGroup {
     estimated_cost_usd: number;
 }
 
-export interface AdminAIPricing {
-    input_per_1m_usd: number;
-    cached_input_per_1m_usd: number;
-    output_per_1m_usd: number;
-}
-
 export interface AdminAIStats {
     days: AdminAIStatsWindowDays | null;
     total_calls: number;
     success_calls: number;
     failed_calls: number;
     estimated_cost_usd: number;
-    pricing: AdminAIPricing;
+    pricing: Record<string, AIModelPrice>;
+    unpriced_models: string[];
     by_tier: AdminAIUsageGroup[];
     by_action: AdminAIUsageGroup[];
 }

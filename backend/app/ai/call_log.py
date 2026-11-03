@@ -5,19 +5,21 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Optional, get_args
+from typing import TYPE_CHECKING, Any, Literal, Optional, get_args
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.models.ai_api_log import AIApiLog
 from app.models.user import User
 
 from .gemini_types import UsageMetadata
+
+if TYPE_CHECKING:
+    from .schemas import AIModelPrice
 
 logger = logging.getLogger("engbattle.ai.call_log")
 
@@ -38,6 +40,7 @@ AI_CALL_SUCCESS: AICallStatus = "success"
 AI_CALL_FAILED: AICallStatus = "failed"
 AI_TIER_SYSTEM: AIUserTier = "system"
 TOKENS_PER_PRICE_UNIT = 1_000_000
+UNKNOWN_MODEL_LABEL = "(không rõ model)"
 
 
 @dataclass(frozen=True)
@@ -101,11 +104,14 @@ def ai_usage_scope(user: User) -> Iterator[None]:
         _ai_usage_owner.reset(token)
 
 
-def estimate_cost_usd(prompt_tokens: int, cached_tokens: int, output_tokens: int, thoughts_tokens: int) -> float:
+def estimate_cost_usd(
+    price: "AIModelPrice", prompt_tokens: int, cached_tokens: int, output_tokens: int, thoughts_tokens: int
+) -> float:
     """
-    Estimate the USD cost of token usage from the configured per-million-token prices.
+    Estimate the USD cost of token usage of one model from its per-million-token prices.
 
     Parameters:
+        price: Prices of the model the tokens were used with.
         prompt_tokens: Input tokens, including cached input tokens.
         cached_tokens: Cached input tokens.
         output_tokens: Response tokens.
@@ -115,9 +121,9 @@ def estimate_cost_usd(prompt_tokens: int, cached_tokens: int, output_tokens: int
         Estimated cost in USD.
     """
     return (
-        max(prompt_tokens - cached_tokens, 0) * settings.ai_price_input_per_1m_usd
-        + cached_tokens * settings.ai_price_cached_input_per_1m_usd
-        + (output_tokens + thoughts_tokens) * settings.ai_price_output_per_1m_usd
+        max(prompt_tokens - cached_tokens, 0) * price.input_per_1m_usd
+        + cached_tokens * price.cached_input_per_1m_usd
+        + (output_tokens + thoughts_tokens) * price.output_per_1m_usd
     ) / TOKENS_PER_PRICE_UNIT
 
 
@@ -196,19 +202,24 @@ async def get_ai_call_stats(db: AsyncSession, days: int | None) -> tuple[int, in
     return total, success, failed
 
 
-async def get_ai_usage_breakdown(db: AsyncSession, days: int | None, group_by: ColumnElement) -> list[AIUsageGroup]:
+async def get_ai_usage_breakdown(
+    db: AsyncSession, days: int | None, group_by: ColumnElement, pricing: dict[str, "AIModelPrice"]
+) -> tuple[list[AIUsageGroup], set[str]]:
     """
-    Aggregate recorded Gemini HTTP requests and token usage per group, optionally limited to a rolling time window.
+    Aggregate recorded Gemini HTTP requests and token usage per group, optionally limited to a rolling time window,
+    estimating each group's cost from the price of the model of every request.
 
     Parameters:
         db: Database session.
         days: Size of the rolling window in days ending now; None aggregates all records.
         group_by: AIApiLog column to group by.
+        pricing: Per-million-token prices per model ID.
 
     Returns:
-        Groups ordered by estimated cost, highest first.
+        A tuple of (groups ordered by estimated cost, highest first; models that used tokens but have no price, whose
+        tokens are left out of the estimated cost).
     """
-    stmt = (
+    totals_stmt = (
         select(
             group_by,
             func.count(AIApiLog.id),
@@ -223,6 +234,29 @@ async def get_ai_usage_breakdown(db: AsyncSession, days: int | None, group_by: C
         .where(*_window_filter(days))
         .group_by(group_by)
     )
+    cost_stmt = (
+        select(
+            group_by,
+            AIApiLog.model,
+            func.coalesce(func.sum(AIApiLog.prompt_tokens), 0),
+            func.coalesce(func.sum(AIApiLog.cached_tokens), 0),
+            func.coalesce(func.sum(AIApiLog.output_tokens), 0),
+            func.coalesce(func.sum(AIApiLog.thoughts_tokens), 0),
+        )
+        .where(*_window_filter(days))
+        .group_by(group_by, AIApiLog.model)
+    )
+    cost_by_key: dict[Any, float] = {}
+    unpriced_models: set[str] = set()
+    for key, model, prompt, cached, output, thoughts in (await db.execute(cost_stmt)).all():
+        if prompt + cached + output + thoughts == 0:
+            continue
+        price = pricing.get(model) if model else None
+        if price is None:
+            unpriced_models.add(model or UNKNOWN_MODEL_LABEL)
+            continue
+        cost_by_key[key] = cost_by_key.get(key, 0.0) + estimate_cost_usd(price, prompt, cached, output, thoughts)
+
     groups = [
         AIUsageGroup(
             key=key,
@@ -234,8 +268,8 @@ async def get_ai_usage_breakdown(db: AsyncSession, days: int | None, group_by: C
             cached_tokens=cached,
             output_tokens=output,
             thoughts_tokens=thoughts,
-            estimated_cost_usd=estimate_cost_usd(prompt, cached, output, thoughts),
+            estimated_cost_usd=cost_by_key.get(key, 0.0),
         )
-        for key, calls, success, failed, users, prompt, cached, output, thoughts in (await db.execute(stmt)).all()
+        for key, calls, success, failed, users, prompt, cached, output, thoughts in (await db.execute(totals_stmt)).all()
     ]
-    return sorted(groups, key=lambda g: g.estimated_cost_usd, reverse=True)
+    return sorted(groups, key=lambda g: g.estimated_cost_usd, reverse=True), unpriced_models

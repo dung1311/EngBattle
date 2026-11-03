@@ -87,7 +87,6 @@ export const adminApi = {
     async generateExam(params: {
         topic: string;
         difficulty: string;
-        sentence_count: number;
         save_to_db: boolean;
     }): Promise<GenerateExamResponse> {
         const response = await apiClient.post<GenerateExamResponse>(
@@ -97,7 +96,6 @@ export const adminApi = {
                 params: {
                     topic: params.topic,
                     difficulty: params.difficulty,
-                    sentence_count: params.sentence_count,
                     save_to_db: params.save_to_db,
                 },
                 timeout: 120000,

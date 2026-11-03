@@ -11,7 +11,7 @@ from redis.exceptions import RedisError
 from app.ai.call_log import ai_usage_scope
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE, format_exam_topic_rejected_message
 from app.core.limiter import limiter
 from app.core.queue import enqueue_evaluation
 from app.core.permissions import require_admin
@@ -21,8 +21,12 @@ from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
 from app.schemas.exam import ExamSentenceAdmin
 from app.api.exams.services import ExamService
-from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
-from app.core.constants import EXAM_DIFFICULTY_PATTERN, EXAM_SOURCE_ADMIN, EXAM_SOURCES
+from app.core.constants import (
+    EXAM_DIFFICULTY_PATTERN,
+    EXAM_DIFFICULTY_SENTENCE_COUNTS,
+    EXAM_SOURCE_ADMIN,
+    EXAM_SOURCES,
+)
 from app.ai.key_pool import gemini_key_pool
 from app.ai.client import gemini_client
 from app.ai.call_log import AI_STATS_WINDOW_DAYS, get_ai_call_stats, get_ai_usage_breakdown
@@ -31,7 +35,6 @@ from app.ai.schemas import (
     UpdateAdminAISettingsPayload,
 )
 from app.schemas.admin import (
-    AdminAIPricing,
     AdminAIStatsResponse,
     AdminAIUsageGroup,
     AdminExamDetailResponse,
@@ -58,7 +61,8 @@ from app.schemas.payment import (
     AdminVietQRConfigPayload,
     AdminVietQRConfigResponse,
 )
-from app.ai.services import AISettingsService, AIExamGeneratorService
+from app.ai.services import AISettingsService, AIExamGeneratorService, ExamTopicRejectedError
+from app.ai.services.settings_service import resolve_model_pricing
 
 logger = logging.getLogger("engbattle.api.admin")
 
@@ -129,7 +133,7 @@ async def get_admin_stats(
     await gemini_key_pool.ensure_synced(db)
 
     ai_status = {
-        "model_name": gemini_client.default_model,
+        "model_names": sorted(set(gemini_client.models.values())),
         "key_count": gemini_key_pool.key_count,
         "has_keys": gemini_key_pool.key_count > 0,
         "pending_evaluations": pending_rooms,
@@ -170,19 +174,17 @@ async def get_ai_stats(
             detail="Khoảng thời gian không hợp lệ. Chỉ chấp nhận 1, 7 hoặc 30 ngày.",
         )
     total_calls, success_calls, failed_calls = await get_ai_call_stats(db, days)
-    by_tier = await get_ai_usage_breakdown(db, days, AIApiLog.user_tier)
-    by_action = await get_ai_usage_breakdown(db, days, AIApiLog.action_type)
+    pricing = resolve_model_pricing(await AISettingsService.get_raw_settings(db))
+    by_tier, unpriced_models = await get_ai_usage_breakdown(db, days, AIApiLog.user_tier, pricing)
+    by_action, _ = await get_ai_usage_breakdown(db, days, AIApiLog.action_type, pricing)
     return AdminAIStatsResponse(
         days=days,
         total_calls=total_calls,
         success_calls=success_calls,
         failed_calls=failed_calls,
         estimated_cost_usd=sum(group.estimated_cost_usd for group in by_action),
-        pricing=AdminAIPricing(
-            input_per_1m_usd=settings.ai_price_input_per_1m_usd,
-            cached_input_per_1m_usd=settings.ai_price_cached_input_per_1m_usd,
-            output_per_1m_usd=settings.ai_price_output_per_1m_usd,
-        ),
+        pricing=pricing,
+        unpriced_models=sorted(unpriced_models),
         by_tier=[AdminAIUsageGroup.model_validate(group, from_attributes=True) for group in by_tier],
         by_action=[AdminAIUsageGroup.model_validate(group, from_attributes=True) for group in by_action],
     )
@@ -248,7 +250,6 @@ async def generate_exam_with_ai(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200),
     difficulty: str = Query(default="medium", pattern=EXAM_DIFFICULTY_PATTERN),
-    sentence_count: int = Query(default=5, ge=AI_EXAM_MIN_SENTENCES, le=AI_EXAM_MAX_SENTENCES),
     save_to_db: bool = True,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
@@ -258,15 +259,13 @@ async def generate_exam_with_ai(
 
     try:
         raw_settings = await AISettingsService.get_raw_settings(db)
-        model_name = raw_settings.get("model_name") or None
         temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
         with ai_usage_scope(admin):
             generated = await AIExamGeneratorService.generate_exam(
                 topic=topic.strip(),
                 difficulty=difficulty,
-                sentence_count=sentence_count,
-                model=model_name,
+                sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
                 temperature=temp_gen,
             )
 
@@ -289,6 +288,11 @@ async def generate_exam_with_ai(
         }
     except (HTTPException, RedisError):
         raise
+    except ExamTopicRejectedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=format_exam_topic_rejected_message(exc.reason),
+        ) from exc
     except Exception:
         logger.exception("AI exam generation failed for admin request.")
         raise HTTPException(

@@ -100,6 +100,14 @@ class Settings(BaseSettings):
         "ielts_task2": 250,
         "toeic_opinion": 300,
     }
+    writing_sample_word_ranges: dict[str, tuple[int, int]] = {
+        "ielts_task1": (170, 220),
+        "ielts_task2": (270, 330),
+        "toeic_picture_sentence": (6, 25),
+        "toeic_email": (80, 150),
+        "toeic_opinion": (300, 360),
+    }
+    writing_guide_max_attempts: int = 3
     writing_submit_grace_seconds: int = 30
     writing_learner_page_size_max: int = 50
     writing_evaluation_job_timeout_seconds: int = 900
@@ -162,9 +170,6 @@ class Settings(BaseSettings):
 
     # Gemini Transient Error Retry
     gemini_transient_max_retries: int = 3
-    ai_price_input_per_1m_usd: float = 0.30
-    ai_price_cached_input_per_1m_usd: float = 0.03
-    ai_price_output_per_1m_usd: float = 2.50
     gemini_backoff_base_seconds: float = 1.0
     gemini_backoff_max_seconds: float = 8.0
 

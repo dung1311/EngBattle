@@ -1,5 +1,7 @@
 from typing import Optional
 from pydantic import BaseModel
+
+from app.ai.schemas import AIModelPrice
 from app.schemas.exam import ExamSentenceAdmin
 
 
@@ -42,13 +44,6 @@ class AdminAIUsageGroup(BaseModel):
     estimated_cost_usd: float
 
 
-class AdminAIPricing(BaseModel):
-    """Per-million-token USD prices used for cost estimates."""
-    input_per_1m_usd: float
-    cached_input_per_1m_usd: float
-    output_per_1m_usd: float
-
-
 class AdminAIStatsResponse(BaseModel):
     """System-wide Gemini API call counts, estimated cost and usage per user tier and per action within the
     requested time window."""
@@ -57,7 +52,8 @@ class AdminAIStatsResponse(BaseModel):
     success_calls: int
     failed_calls: int
     estimated_cost_usd: float
-    pricing: AdminAIPricing
+    pricing: dict[str, AIModelPrice]
+    unpriced_models: list[str]
     by_tier: list[AdminAIUsageGroup]
     by_action: list[AdminAIUsageGroup]
 

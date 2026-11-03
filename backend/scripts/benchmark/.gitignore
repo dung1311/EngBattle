@@ -1,0 +1,3 @@
+# Benchmark datasets contain third-party copyrighted scripts and stay local.
+*.json
+!*.example.json

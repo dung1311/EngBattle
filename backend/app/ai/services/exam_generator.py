@@ -7,11 +7,24 @@ from sqlalchemy.orm import selectinload
 
 from app.core.constants import EXAM_DIFFICULTY_LANGUAGE_LEVELS
 from app.models.exam import Exam, ExamSentence
-from ..client import gemini_client
+from ..client import AIServiceException, gemini_client
 from ..prompts.exam_generation import SYSTEM_EXAM_GEN_INSTRUCTION, build_exam_generation_prompt
-from ..schemas import ExamGenerationAIResponse
+from ..schemas import ExamGenerationAIResponse, GeneratedExam
 
 logger = logging.getLogger("engbattle.ai.exam_generator")
+CONTEXT_SENTENCE_SEPARATOR = " "
+
+
+class ExamTopicRejectedError(Exception):
+    """Raised when AI rejects the requested exam topic as inappropriate."""
+
+    def __init__(self, reason: str):
+        """
+        Parameters:
+            reason: Vietnamese rejection reason returned by AI.
+        """
+        super().__init__(reason)
+        self.reason = reason
 
 
 class AIExamGeneratorService:
@@ -22,24 +35,24 @@ class AIExamGeneratorService:
         topic: str,
         difficulty: str,
         sentence_count: int = 5,
-        model: Optional[str] = None,
         temperature: float = 0.7,
-    ) -> ExamGenerationAIResponse:
+    ) -> GeneratedExam:
         """
-        Generate a complete exam using Gemini.
+        Generate a complete exam using Gemini, assembling the context passage from the generated sentences.
 
         Args:
             topic: Exam topic.
             difficulty: Difficulty key (easy, medium, hard).
             sentence_count: Number of sentences to generate.
-            model: Optional Gemini model override.
             temperature: Sampling temperature.
 
         Returns:
-            Parsed exam generation response.
+            Generated exam.
 
         Raises:
             KeyError: If difficulty is not a known difficulty key.
+            ExamTopicRejectedError: When AI rejects the topic.
+            AIServiceException: When AI returns a number of sentences other than sentence_count.
         """
         prompt = build_exam_generation_prompt(
             topic=topic,
@@ -47,19 +60,30 @@ class AIExamGeneratorService:
             sentence_count=sentence_count,
         )
 
-        return await gemini_client.generate_structured(
+        generated = await gemini_client.generate_structured(
             prompt=prompt,
             response_model=ExamGenerationAIResponse,
             action_type="exam_generation",
             system_instruction=SYSTEM_EXAM_GEN_INSTRUCTION,
-            model=model,
             temperature=temperature,
+        )
+        if not generated.topic_allowed:
+            raise ExamTopicRejectedError((generated.rejection_reason or "").strip())
+        if len(generated.sentences) != sentence_count:
+            raise AIServiceException(
+                f"AI returned {len(generated.sentences)} sentences instead of {sentence_count}."
+            )
+        return GeneratedExam(
+            title=generated.title,
+            topic=generated.topic,
+            context_text=CONTEXT_SENTENCE_SEPARATOR.join(s.content_vi.strip() for s in generated.sentences),
+            sentences=generated.sentences,
         )
 
     @staticmethod
     async def save_exam_to_db(
         db: AsyncSession,
-        generated: ExamGenerationAIResponse,
+        generated: GeneratedExam,
         difficulty: str,
         source: str,
         creator_id: Optional[uuid.UUID] = None,

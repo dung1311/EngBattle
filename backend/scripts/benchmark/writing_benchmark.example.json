@@ -1,0 +1,12 @@
+[
+  {
+    "id": "example-task2",
+    "task_type": "ielts_task2",
+    "prompt_text": "Some people think that schools should teach practical skills such as cooking. To what extent do you agree or disagree?",
+    "required_words": null,
+    "image_path": null,
+    "answer_text": "Paste the full learner answer here, exactly as written, keeping its original errors.",
+    "expected_score": 6.0,
+    "source": "Where the examiner band comes from, e.g. a document title and URL"
+  }
+]

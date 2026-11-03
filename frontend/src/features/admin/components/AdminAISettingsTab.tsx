@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { Key, Save, Cpu, RefreshCw, AlertCircle, CheckCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { adminApi } from "../adminApi";
-import type { AdminAISettings } from "../types";
+import type { AdminAISettings, AIActionType, AIThinkingLevel } from "../types";
+import { fromModelPriceRows, toModelPriceRows, type ModelPriceRow } from "../aiPricing";
+import { AIActionModelsSection, AIModelPricingSection } from "./AdminAIModelSections";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 
@@ -23,11 +25,14 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
     const [isRetrying, setIsRetrying] = useState(false);
 
     // Form inputs
-    const [modelName, setModelName] = useState("gemini-3.5-flash-lite");
     const [keysInput, setKeysInput] = useState("");
     const [temperatureEval, setTemperatureEval] = useState(0.2);
     const [temperatureGen, setTemperatureGen] = useState(0.7);
     const [cooldownSeconds, setCooldownSeconds] = useState(60);
+    const [thinkingLevels, setThinkingLevels] = useState<Record<AIActionType, AIThinkingLevel> | null>(null);
+    const [models, setModels] = useState<Record<AIActionType, string> | null>(null);
+    const [priceRows, setPriceRows] = useState<ModelPriceRow[]>([]);
+    const [nextPriceRowId, setNextPriceRowId] = useState(0);
 
     // Notifications
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -67,10 +72,14 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
             .then((data) => {
                 if (!isCancelled) {
                     setSettings(data);
-                    setModelName(data.model_name || "gemini-3.5-flash-lite");
                     setTemperatureEval(data.temperature_eval ?? 0.2);
                     setTemperatureGen(data.temperature_gen ?? 0.7);
                     setCooldownSeconds(data.cooldown_seconds ?? 60);
+                    setThinkingLevels(data.thinking_levels);
+                    setModels(data.models);
+                    const rows = toModelPriceRows(data.model_pricing);
+                    setPriceRows(rows);
+                    setNextPriceRowId(rows.length);
                 }
             })
             .catch((err: unknown) => {
@@ -95,6 +104,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
         setFeedback(null);
 
         try {
+            const modelPricing = fromModelPriceRows(priceRows);
             // Process keys if input is provided
             let keysPayload: string[] | undefined = undefined;
             if (keysInput.trim()) {
@@ -105,14 +115,21 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
             }
 
             const updated = await adminApi.updateAISettings({
-                model_name: modelName.trim(),
+                models: models ?? undefined,
+                model_pricing: modelPricing,
                 api_keys: keysPayload,
                 temperature_eval: Number(temperatureEval),
                 temperature_gen: Number(temperatureGen),
                 cooldown_seconds: Number(cooldownSeconds),
+                thinking_levels: thinkingLevels ?? undefined,
             });
 
             setSettings(updated);
+            setThinkingLevels(updated.thinking_levels);
+            setModels(updated.models);
+            const rows = toModelPriceRows(updated.model_pricing);
+            setPriceRows(rows);
+            setNextPriceRowId(rows.length);
             setKeysInput("");
             setFeedback({
                 type: "success",
@@ -120,8 +137,7 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
             });
             onSettingsUpdated();
         } catch (err: unknown) {
-            const errorMsg = err instanceof Error ? err.message : "Lỗi khi lưu cấu hình";
-            setFeedback({ type: "error", message: errorMsg });
+            setFeedback({ type: "error", message: getErrorMessage(err) });
         } finally {
             setIsSaving(false);
         }
@@ -222,26 +238,11 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                         </div>
                         <div>
                             <h2 className="text-sm font-bold text-gray-900">Mô hình AI & Tham số</h2>
-                            <p className="text-xs text-gray-500">Cấu hình mô hình ngôn ngữ lớn cho toàn bộ hệ thống</p>
+                            <p className="text-xs text-gray-500">Tham số chung cho mọi tác vụ AI</p>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-700 mb-1">
-                                Tên Model Google Gemini
-                            </label>
-                            <input
-                                type="text"
-                                value={modelName}
-                                onChange={(e) => setModelName(e.target.value)}
-                                placeholder="gemini-3.5-flash-lite"
-                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all font-mono"
-                                required
-                            />
-                            <p className="text-[11px] text-gray-400 mt-1">Mặc định: gemini-3.5-flash-lite</p>
-                        </div>
-
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                         <div>
                             <label className="block text-xs font-semibold text-gray-700 mb-1">
                                 Temperature Chấm điểm ({temperatureEval})
@@ -292,6 +293,37 @@ export const AdminAISettingsTab: React.FC<AdminAISettingsTabProps> = ({
                         </div>
                     </div>
                 </div>
+
+                {/* Section: Model and thinking level per AI task */}
+                {models && thinkingLevels && (
+                    <AIActionModelsSection
+                        models={models}
+                        thinkingLevels={thinkingLevels}
+                        pricedModels={priceRows.map((row) => row.model.trim()).filter(Boolean)}
+                        onModelChange={(action, model) =>
+                            setModels((prev) => (prev ? { ...prev, [action]: model } : prev))
+                        }
+                        onThinkingLevelChange={(action, level) =>
+                            setThinkingLevels((prev) => (prev ? { ...prev, [action]: level } : prev))
+                        }
+                    />
+                )}
+
+                {/* Section: Model pricing */}
+                <AIModelPricingSection
+                    rows={priceRows}
+                    onRowChange={(id, field, value) =>
+                        setPriceRows((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: value } : row)))
+                    }
+                    onAddRow={() => {
+                        setPriceRows((prev) => [
+                            ...prev,
+                            { id: nextPriceRowId, model: "", input: "", cached: "", output: "" },
+                        ]);
+                        setNextPriceRowId((id) => id + 1);
+                    }}
+                    onRemoveRow={(id) => setPriceRows((prev) => prev.filter((row) => row.id !== id))}
+                />
 
                 {/* Section 2: Active Keys & Key Pool */}
                 <div className="p-6 space-y-4">

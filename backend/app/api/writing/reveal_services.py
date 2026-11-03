@@ -9,6 +9,7 @@ from app.ai.call_log import ai_usage_scope
 from app.ai.config import DEFAULT_TEMPERATURE_EVAL, DEFAULT_TEMPERATURE_GEN
 from app.ai.key_pool import gemini_key_pool
 from app.ai.prompts.writing_guide import format_target_level
+from app.ai.schemas import WritingGradeCorrectionAIItem
 from app.ai.services import AISettingsService, AIWritingGraderService, WritingImageFetchError, fetch_writing_image
 from app.core.config import settings
 from app.core.constants import WRITING_ATTEMPT_GRADED
@@ -146,8 +147,15 @@ class WritingRevealService:
                     required_words=snapshot.get("required_words"),
                     image=await fetch_writing_image(image_url) if image_url else None,
                     answer_text=answer.content,
+                    min_words=settings.writing_task_min_words.get(answer.task_type),
                     rewrite_level_label=format_target_level(attempt.exam_type, level),
-                    model=raw_settings.get("model_name") or None,
+                    corrections=[
+                        WritingGradeCorrectionAIItem.model_validate(item)
+                        for item in answer.ai_result["corrections"]
+                    ],
+                    criterion_weaknesses=[
+                        (item["label"], item["weaknesses"]) for item in answer.ai_result["criteria"]
+                    ],
                     temperature=float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
                 )
             answer.ai_result = {**answer.ai_result, REVEAL_KIND_REWRITE: rewrite}
@@ -207,7 +215,6 @@ class WritingRevealService:
                     task_type=answer.task_type,
                     snapshot=answer.prompt_snapshot,
                     target_level=level,
-                    model=raw_settings.get("model_name") or None,
                     temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
                 )
             sample_answer = guide.sample_answer

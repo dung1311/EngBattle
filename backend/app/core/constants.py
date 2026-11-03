@@ -51,6 +51,12 @@ EXAM_DIFFICULTY_SENTENCE_COUNTS: dict[str, int] = {
     "medium": 7,
     "hard": 8,
 }
+TRANSLATION_CRITERION_WEIGHTS: dict[str, float] = {
+    "accuracy_score": 0.35,
+    "grammar_score": 0.25,
+    "vocabulary_score": 0.20,
+    "naturalness_score": 0.20,
+}
 
 WRITING_EXAM_IELTS = "ielts"
 WRITING_EXAM_TOEIC = "toeic"
@@ -133,10 +139,14 @@ WRITING_IELTS_CRITERION_LABELS: dict[str, str] = {
     "grammatical_range_accuracy": "Grammatical Range & Accuracy",
 }
 WRITING_IELTS_BAND_MAX = 9
+WRITING_IELTS_SHORT_RESPONSE_MAX_WORDS = 20
+WRITING_IELTS_SHORT_RESPONSE_BAND = 1
 WRITING_CORRECTION_KIND_ERROR = "error"
 WRITING_CORRECTION_KIND_IMPROVEMENT = "improvement"
 WRITING_GRADE_MAX_ERRORS = 15
 WRITING_GRADE_MAX_IMPROVEMENTS = 8
+WRITING_DRAFT_MAX_ISSUES = 3
+WRITING_DRAFT_FEEDBACK_HISTORY_SIZE = 9
 WRITING_TOEIC_MAX_SCORE_BY_TASK: dict[str, int] = {
     WRITING_TASK_TOEIC_PICTURE_SENTENCE: 3,
     WRITING_TASK_TOEIC_EMAIL: 4,

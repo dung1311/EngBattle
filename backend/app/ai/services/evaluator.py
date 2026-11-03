@@ -1,7 +1,9 @@
 import asyncio
+import random
 import re
 import logging
 from typing import Any
+from app.core.constants import TRANSLATION_CRITERION_WEIGHTS
 from app.models.battle import BattleSubmission
 from app.models.exam import ExamSentence
 from ..client import gemini_client
@@ -10,6 +12,7 @@ from ..prompts.evaluation import (
     SYSTEM_CO_EVALUATION_INSTRUCTION,
     build_sentence_evaluation_prompt,
     build_co_evaluation_prompt,
+    format_player_label,
 )
 from ..schemas import (
     RoomCoEvaluationAIResponse,
@@ -17,6 +20,16 @@ from ..schemas import (
 )
 
 logger = logging.getLogger("engbattle.ai.evaluator")
+
+PLAYER_LABEL_REFERENCE_PATTERN = re.compile(r"\[(P\d+)\]")
+EMPTY_TRANSLATION_FEEDBACK = "Thí sinh chưa nộp bản dịch cho câu này."
+INVALID_TRANSLATION_FEEDBACK = "Bản dịch không hợp lệ hoặc quá ngắn để đánh giá."
+EXACT_MATCH_FEEDBACK = "Bản dịch chính xác tuyệt đối, chuẩn ngữ pháp và sát nghĩa với văn phong bản xứ."
+PRE_GRADED_EMPTY_NOTE = "câu {index}: bỏ trống (0 điểm)"
+PRE_GRADED_INVALID_NOTE = "câu {index}: bản dịch không hợp lệ (0 điểm)"
+PRE_GRADED_EXACT_NOTE = "câu {index}: trùng bản dịch mẫu (100 điểm)"
+MIN_CRITERION_SCORE = 0.0
+MAX_CRITERION_SCORE = 100.0
 
 
 def is_invalid_or_spam(text: str) -> bool:
@@ -39,6 +52,104 @@ def check_exact_match(text: str, references: list[str]) -> str | None:
     return None
 
 
+def _uniform_evaluation(score: float, feedback: str) -> SentenceEvaluationAIResponse:
+    """
+    Build a sentence evaluation giving every criterion the same score.
+
+    Parameters:
+        score: Score of every criterion.
+        feedback: Feedback text.
+
+    Returns:
+        Sentence evaluation.
+    """
+    return SentenceEvaluationAIResponse(
+        accuracy_score=score,
+        grammar_score=score,
+        vocabulary_score=score,
+        naturalness_score=score,
+        feedback=feedback,
+    )
+
+
+def weighted_translation_score(evaluation: SentenceEvaluationAIResponse) -> float:
+    """
+    Compute the weighted overall score of a sentence evaluation.
+
+    Parameters:
+        evaluation: Criterion scores of one sentence.
+
+    Returns:
+        Weighted score out of 100, rounded to 2 decimals.
+    """
+    return round(
+        sum(getattr(evaluation, key) * weight for key, weight in TRANSLATION_CRITERION_WEIGHTS.items()),
+        2,
+    )
+
+
+def _validate_criterion_scores(evaluation: SentenceEvaluationAIResponse) -> None:
+    """
+    Check that every criterion score of a sentence evaluation lies within 0-100.
+
+    Parameters:
+        evaluation: Sentence evaluation returned by AI.
+
+    Raises:
+        ValueError: When a criterion score is outside 0-100.
+    """
+    for key in TRANSLATION_CRITERION_WEIGHTS:
+        value = getattr(evaluation, key)
+        if not MIN_CRITERION_SCORE <= value <= MAX_CRITERION_SCORE:
+            raise ValueError(f"AI {key} {value} outside {MIN_CRITERION_SCORE}-{MAX_CRITERION_SCORE}.")
+
+
+def _build_eval_item(
+    sentence: ExamSentence,
+    user_translation: str,
+    reference_translation: str,
+    evaluation: SentenceEvaluationAIResponse,
+) -> dict[str, Any]:
+    """
+    Build the stored evaluation item of one sentence with its weighted score.
+
+    Parameters:
+        sentence: Exam sentence.
+        user_translation: Learner translation.
+        reference_translation: Reference translation shown with the result.
+        evaluation: Criterion scores and feedback.
+
+    Returns:
+        Sentence evaluation payload.
+    """
+    return {
+        "sentence_index": sentence.order_index,
+        "content_vi": sentence.content_vi,
+        "user_translation": user_translation,
+        "reference_translation": reference_translation,
+        "score": weighted_translation_score(evaluation),
+        "accuracy_score": evaluation.accuracy_score,
+        "grammar_score": evaluation.grammar_score,
+        "vocabulary_score": evaluation.vocabulary_score,
+        "naturalness_score": evaluation.naturalness_score,
+        "feedback": evaluation.feedback,
+    }
+
+
+def _replace_player_labels(text: str, names_by_label: dict[str, str]) -> str:
+    """
+    Replace bracketed anonymous player labels such as [P2] with player display names.
+
+    Parameters:
+        text: AI feedback text.
+        names_by_label: Display name of each player label.
+
+    Returns:
+        Text with known labels replaced; unknown labels are kept as written.
+    """
+    return PLAYER_LABEL_REFERENCE_PATTERN.sub(lambda m: names_by_label.get(m.group(1), m.group(0)), text)
+
+
 class AIEvaluationService:
     """Service providing AI-powered sentence and match translation evaluation."""
 
@@ -49,43 +160,33 @@ class AIEvaluationService:
         context_text: str = "",
         references: list[str] | None = None,
         key_vocab: list[str] | None = None,
-        model: str | None = None,
         temperature: float = 0.2,
     ) -> SentenceEvaluationAIResponse:
         """
-        Evaluate a single translated sentence using Google Gemini.
-        Evaluates 4 criteria: Accuracy (35%), Grammar (25%), Vocabulary (20%), Naturalness (20%).
+        Evaluate a single translated sentence on Accuracy, Grammar, Vocabulary and Naturalness using Google Gemini.
+
+        Parameters:
+            content_vi: Vietnamese source sentence.
+            user_text: Learner translation.
+            context_text: Context passage of the exam.
+            references: Reference translations.
+            key_vocab: Key vocabulary of the sentence.
+            temperature: Sampling temperature.
+
+        Returns:
+            Criterion scores and feedback.
+
+        Raises:
+            ValueError: When AI returns a criterion score outside 0-100.
+            AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When Gemini fails.
         """
         clean_user = user_text.strip() if user_text else ""
         if not clean_user:
-            return SentenceEvaluationAIResponse(
-                score=0.0,
-                accuracy_score=0.0,
-                grammar_score=0.0,
-                vocabulary_score=0.0,
-                naturalness_score=0.0,
-                feedback="Thí sinh chưa nộp bản dịch cho câu này.",
-            )
-
+            return _uniform_evaluation(MIN_CRITERION_SCORE, EMPTY_TRANSLATION_FEEDBACK)
         if is_invalid_or_spam(clean_user):
-            return SentenceEvaluationAIResponse(
-                score=0.0,
-                accuracy_score=0.0,
-                grammar_score=0.0,
-                vocabulary_score=0.0,
-                naturalness_score=0.0,
-                feedback="Bản dịch không hợp lệ hoặc quá ngắn để đánh giá.",
-            )
-
+            return _uniform_evaluation(MIN_CRITERION_SCORE, INVALID_TRANSLATION_FEEDBACK)
         if check_exact_match(clean_user, references or []):
-            return SentenceEvaluationAIResponse(
-                score=100.0,
-                accuracy_score=100.0,
-                grammar_score=100.0,
-                vocabulary_score=100.0,
-                naturalness_score=100.0,
-                feedback="Bản dịch chính xác tuyệt đối, chuẩn ngữ pháp và sát nghĩa với văn phong bản xứ.",
-            )
+            return _uniform_evaluation(MAX_CRITERION_SCORE, EXACT_MATCH_FEEDBACK)
 
         prompt = build_sentence_evaluation_prompt(
             content_vi=content_vi,
@@ -94,15 +195,15 @@ class AIEvaluationService:
             references=references,
             key_vocab=key_vocab,
         )
-
-        return await gemini_client.generate_structured(
+        evaluation = await gemini_client.generate_structured(
             prompt=prompt,
             response_model=SentenceEvaluationAIResponse,
             action_type="evaluation",
             system_instruction=SYSTEM_EVALUATION_INSTRUCTION,
-            model=model,
             temperature=temperature,
         )
+        _validate_criterion_scores(evaluation)
+        return evaluation
 
     @classmethod
     async def evaluate_room_submission(
@@ -111,271 +212,197 @@ class AIEvaluationService:
         submissions: list[BattleSubmission],
         sentences: list[ExamSentence],
         context_text: str = "",
-        model: str | None = None,
         temperature: float = 0.2,
     ) -> dict[Any, dict[str, Any]]:
         """
-        Evaluate all room participants simultaneously using Comparative Co-Evaluation in a single API call.
-        Pre-filters blank, spam, and exact-match sentences locally (0-cost).
-        Batches remaining sentences into a side-by-side comparative Gemini prompt.
-        Returns a mapping of user_id to participant evaluation payload.
+        Evaluate all room participants in a single comparative Gemini call.
+
+        Blank, spam and exact-match sentences are scored locally and only summarised in the prompt; AI grades the other
+        translations, and writes the match summary of every player. Players are sent to AI under randomly assigned
+        anonymous labels, listed in a random order per sentence; labels written in AI feedback are replaced with
+        player display names. Sentence and match scores are computed from the criterion scores with
+        TRANSLATION_CRITERION_WEIGHTS. Sentences missing from the comparative response are evaluated one by one.
+
+        Parameters:
+            participants: Room participants to evaluate, with their user loaded.
+            submissions: Submitted translations of the room.
+            sentences: Exam sentences.
+            context_text: Context passage of the exam.
+            temperature: Sampling temperature.
+
+        Returns:
+            Mapping of user_id to the participant evaluation payload.
+
+        Raises:
+            ValueError: When AI returns a criterion score outside 0-100.
+            AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When Gemini fails.
         """
         sub_map = {(s.user_id, s.sentence_index): s for s in submissions}
         player_eval_map: dict[Any, dict[int, dict[str, Any]]] = {p.user_id: {} for p in participants}
-        player_meta: dict[str, Any] = {}
-        for p in participants:
-            u_id_str = str(p.user_id)
-            d_name = getattr(getattr(p, "user", None), "display_name", None) or getattr(getattr(p, "user", None), "email", "Thí sinh")
-            player_meta[u_id_str] = {
-                "participant": p,
-                "display_name": d_name,
-                "ai_feedback_summary": "",
-                "strengths": [],
-                "areas_for_improvement": [],
-            }
 
-        sentences_needing_eval: dict[int, dict[str, Any]] = {}
+        label_order = list(participants)
+        random.shuffle(label_order)
+        participant_by_label: dict[str, Any] = {}
+        label_by_user_id: dict[Any, str] = {}
+        names_by_label: dict[str, str] = {}
+        for position, p in enumerate(label_order, start=1):
+            label = format_player_label(position)
+            participant_by_label[label] = p
+            label_by_user_id[p.user_id] = label
+            user = getattr(p, "user", None)
+            names_by_label[label] = getattr(user, "display_name", None) or getattr(user, "email", "Thí sinh")
 
-        # 1. Local Pre-Filter Phase (Zero API Calls)
+        player_meta: dict[Any, dict[str, Any]] = {
+            p.user_id: {"ai_feedback_summary": "", "strengths": [], "areas_for_improvement": []}
+            for p in participants
+        }
+        sentences_by_index = {s.order_index: s for s in sentences}
+        sentences_needing_eval: list[dict[str, Any]] = []
+        pre_graded_notes: dict[str, list[str]] = {label: [] for label in participant_by_label}
+
+        # 1. Local pre-filter phase (no API calls)
         for sent in sentences:
             order_idx = sent.order_index
             refs = sent.reference_translations or []
-            fallback_ref = refs[0] if refs else ""
+            first_ref = refs[0] if refs else ""
             candidates_for_sent: list[dict[str, Any]] = []
-            has_active_cand = False
 
             for p in participants:
-                u_id = p.user_id
-                u_id_str = str(u_id)
-                d_name = player_meta[u_id_str]["display_name"]
-                sub = sub_map.get((u_id, order_idx))
-                raw_text = sub.translated_text if sub else ""
-                clean_user = raw_text.strip()
+                label = label_by_user_id[p.user_id]
+                sub = sub_map.get((p.user_id, order_idx))
+                clean_user = (sub.translated_text if sub else "").strip()
 
-                # Check A: Blank / Empty
                 if not clean_user:
-                    player_eval_map[u_id][order_idx] = {
-                        "sentence_index": order_idx,
-                        "content_vi": sent.content_vi,
-                        "user_translation": "",
-                        "reference_translation": fallback_ref,
-                        "score": 0.0,
-                        "accuracy_score": 0.0,
-                        "grammar_score": 0.0,
-                        "vocabulary_score": 0.0,
-                        "naturalness_score": 0.0,
-                        "feedback": "Thí sinh chưa nộp bản dịch cho câu này.",
-                    }
-                    candidates_for_sent.append({
-                        "user_id": u_id_str,
-                        "display_name": d_name,
-                        "user_translation": "[Chưa nộp bản dịch]",
-                    })
-                    continue
+                    local_eval = _uniform_evaluation(MIN_CRITERION_SCORE, EMPTY_TRANSLATION_FEEDBACK)
+                    player_eval_map[p.user_id][order_idx] = _build_eval_item(sent, "", first_ref, local_eval)
+                    pre_graded_notes[label].append(PRE_GRADED_EMPTY_NOTE.format(index=order_idx))
+                elif is_invalid_or_spam(clean_user):
+                    local_eval = _uniform_evaluation(MIN_CRITERION_SCORE, INVALID_TRANSLATION_FEEDBACK)
+                    player_eval_map[p.user_id][order_idx] = _build_eval_item(sent, clean_user, first_ref, local_eval)
+                    pre_graded_notes[label].append(PRE_GRADED_INVALID_NOTE.format(index=order_idx))
+                elif exact_ref := check_exact_match(clean_user, refs):
+                    local_eval = _uniform_evaluation(MAX_CRITERION_SCORE, EXACT_MATCH_FEEDBACK)
+                    player_eval_map[p.user_id][order_idx] = _build_eval_item(sent, clean_user, exact_ref, local_eval)
+                    pre_graded_notes[label].append(PRE_GRADED_EXACT_NOTE.format(index=order_idx))
+                else:
+                    candidates_for_sent.append({"player_label": label, "user_translation": clean_user})
 
-                # Check B: Spam / Gibberish
-                if is_invalid_or_spam(clean_user):
-                    player_eval_map[u_id][order_idx] = {
-                        "sentence_index": order_idx,
-                        "content_vi": sent.content_vi,
-                        "user_translation": clean_user,
-                        "reference_translation": fallback_ref,
-                        "score": 0.0,
-                        "accuracy_score": 0.0,
-                        "grammar_score": 0.0,
-                        "vocabulary_score": 0.0,
-                        "naturalness_score": 0.0,
-                        "feedback": "Bản dịch không hợp lệ hoặc quá ngắn để đánh giá.",
-                    }
-                    candidates_for_sent.append({
-                        "user_id": u_id_str,
-                        "display_name": d_name,
-                        "user_translation": clean_user,
-                    })
-                    continue
-
-                # Check C: 100% Exact match with references
-                exact_ref = check_exact_match(clean_user, refs)
-                if exact_ref:
-                    player_eval_map[u_id][order_idx] = {
-                        "sentence_index": order_idx,
-                        "content_vi": sent.content_vi,
-                        "user_translation": clean_user,
-                        "reference_translation": exact_ref,
-                        "score": 100.0,
-                        "accuracy_score": 100.0,
-                        "grammar_score": 100.0,
-                        "vocabulary_score": 100.0,
-                        "naturalness_score": 100.0,
-                        "feedback": "Bản dịch chính xác tuyệt đối, chuẩn ngữ pháp và sát nghĩa với văn phong bản xứ.",
-                    }
-                    candidates_for_sent.append({
-                        "user_id": u_id_str,
-                        "display_name": d_name,
-                        "user_translation": clean_user,
-                    })
-                    continue
-
-                # Candidate requires AI co-evaluation
-                has_active_cand = True
-                candidates_for_sent.append({
-                    "user_id": u_id_str,
-                    "display_name": d_name,
-                    "user_translation": clean_user,
-                })
-
-            if has_active_cand:
-                sentences_needing_eval[order_idx] = {
+            if candidates_for_sent:
+                random.shuffle(candidates_for_sent)
+                sentences_needing_eval.append({
                     "sentence_index": order_idx,
                     "content_vi": sent.content_vi,
                     "references": refs,
                     "key_vocab": sent.key_vocabulary or [],
                     "candidates": candidates_for_sent,
-                }
+                })
 
-        # 2. Batch Comparative AI Evaluation Phase
+        # 2. Batch comparative AI evaluation phase
         if sentences_needing_eval:
             prompt = build_co_evaluation_prompt(
                 context_text=context_text,
-                sentences_data=list(sentences_needing_eval.values()),
+                sentences_data=sentences_needing_eval,
+                player_labels=list(participant_by_label),
+                pre_graded_notes=pre_graded_notes,
             )
-
             co_response = await gemini_client.generate_structured(
                 prompt=prompt,
                 response_model=RoomCoEvaluationAIResponse,
                 action_type="evaluation",
                 system_instruction=SYSTEM_CO_EVALUATION_INSTRUCTION,
-                model=model,
                 temperature=temperature,
             )
 
-            # Map AI evaluation results to participants by exact user_id
-            participants_by_id = {str(p.user_id): p for p in participants}
             for player_item in co_response.players:
-                matched_p = participants_by_id.get(player_item.user_id.strip())
+                label = player_item.player_label.strip().strip("[]")
+                matched_p = participant_by_label.get(label)
                 if not matched_p:
-                    logger.warning("Co-evaluation returned unknown user_id %r; ignoring it.", player_item.user_id)
+                    logger.warning("Co-evaluation returned unknown player label %r; ignoring it.", player_item.player_label)
                     continue
 
                 matched_uid = matched_p.user_id
-                matched_uid_str = str(matched_uid)
-
-                player_meta[matched_uid_str]["ai_feedback_summary"] = player_item.ai_feedback_summary
-                player_meta[matched_uid_str]["strengths"] = player_item.strengths
-                player_meta[matched_uid_str]["areas_for_improvement"] = player_item.areas_for_improvement
+                player_meta[matched_uid] = {
+                    "ai_feedback_summary": _replace_player_labels(player_item.ai_feedback_summary, names_by_label),
+                    "strengths": [_replace_player_labels(t, names_by_label) for t in player_item.strengths],
+                    "areas_for_improvement": [
+                        _replace_player_labels(t, names_by_label) for t in player_item.areas_for_improvement
+                    ],
+                }
 
                 for s_item in player_item.sentence_evaluations:
-                    s_idx = s_item.sentence_index
+                    target_sent = sentences_by_index.get(s_item.sentence_index)
+                    if not target_sent or s_item.sentence_index in player_eval_map[matched_uid]:
+                        continue
+                    _validate_criterion_scores(s_item)
+                    sub = sub_map.get((matched_uid, s_item.sentence_index))
+                    raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
+                    s_item.feedback = _replace_player_labels(s_item.feedback, names_by_label)
+                    player_eval_map[matched_uid][s_item.sentence_index] = _build_eval_item(
+                        target_sent,
+                        raw_user_text,
+                        (target_sent.reference_translations or [""])[0],
+                        s_item,
+                    )
 
-                    target_sent = next((s for s in sentences if s.order_index == s_idx), None)
-
-                    if target_sent and s_idx not in player_eval_map[matched_uid]:
-                        sub = sub_map.get((matched_uid, s_idx))
-                        raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
-                        player_eval_map[matched_uid][s_idx] = {
-                            "sentence_index": s_idx,
-                            "content_vi": target_sent.content_vi,
-                            "user_translation": raw_user_text,
-                            "reference_translation": (target_sent.reference_translations or [""])[0],
-                            "score": s_item.score,
-                            "accuracy_score": s_item.accuracy_score,
-                            "grammar_score": s_item.grammar_score,
-                            "vocabulary_score": s_item.vocabulary_score,
-                            "naturalness_score": s_item.naturalness_score,
-                            "feedback": s_item.feedback,
-                        }
-
-        # 3. Verify completeness and backfill any omitted sentences concurrently
+        # 3. Evaluate sentences omitted by the comparative response one by one, concurrently
         missing_tasks = []
         missing_keys = []
         for p in participants:
-            u_id = p.user_id
             for sent in sentences:
-                s_idx = sent.order_index
-                if s_idx not in player_eval_map[u_id]:
-                    logger.warning(
-                        "Sentence #%d for user %s missing from co-eval response; evaluating concurrently.",
-                        s_idx,
-                        u_id,
-                    )
-                    sub = sub_map.get((u_id, s_idx))
-                    raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
-                    task = cls.evaluate_sentence(
-                        content_vi=sent.content_vi,
-                        user_text=raw_user_text,
-                        context_text=context_text,
-                        references=sent.reference_translations,
-                        key_vocab=sent.key_vocabulary,
-                        model=model,
-                        temperature=temperature,
-                    )
-                    missing_tasks.append(task)
-                    missing_keys.append((u_id, s_idx, sent, raw_user_text))
+                if sent.order_index in player_eval_map[p.user_id]:
+                    continue
+                logger.warning(
+                    "Sentence #%d for user %s missing from co-eval response; evaluating concurrently.",
+                    sent.order_index,
+                    p.user_id,
+                )
+                sub = sub_map.get((p.user_id, sent.order_index))
+                raw_user_text = sub.translated_text.strip() if sub and sub.translated_text else ""
+                missing_tasks.append(cls.evaluate_sentence(
+                    content_vi=sent.content_vi,
+                    user_text=raw_user_text,
+                    context_text=context_text,
+                    references=sent.reference_translations,
+                    key_vocab=sent.key_vocabulary,
+                    temperature=temperature,
+                ))
+                missing_keys.append((p.user_id, sent, raw_user_text))
 
         if missing_tasks:
             backfill_results = await asyncio.gather(*missing_tasks, return_exceptions=True)
-            for (u_id, s_idx, sent, raw_user_text), res in zip(missing_keys, backfill_results):
-                if isinstance(res, Exception):
-                    logger.error("Backfill evaluation failed for user %s sentence %d: %s", u_id, s_idx, res)
+            for (u_id, sent, raw_user_text), res in zip(missing_keys, backfill_results):
+                if isinstance(res, BaseException):
+                    logger.error("Backfill evaluation failed for user %s sentence %d: %s", u_id, sent.order_index, res)
                     raise res
-                player_eval_map[u_id][s_idx] = {
-                    "sentence_index": s_idx,
-                    "content_vi": sent.content_vi,
-                    "user_translation": raw_user_text,
-                    "reference_translation": (sent.reference_translations or [""])[0],
-                    "score": res.score,
-                    "accuracy_score": res.accuracy_score,
-                    "grammar_score": res.grammar_score,
-                    "vocabulary_score": res.vocabulary_score,
-                    "naturalness_score": res.naturalness_score,
-                    "feedback": res.feedback,
-                }
+                player_eval_map[u_id][sent.order_index] = _build_eval_item(
+                    sent, raw_user_text, (sent.reference_translations or [""])[0], res
+                )
 
-        # 4. Calculate weighted scores and assemble final payload for each participant
+        # 4. Average criterion scores and assemble the final payload of each participant
         results: dict[Any, dict[str, Any]] = {}
+        count = max(len(sentences), 1)
         for p in participants:
-            u_id = p.user_id
-            u_id_str = str(u_id)
             ordered_eval_items = [
-                player_eval_map[u_id][sent.order_index]
+                player_eval_map[p.user_id][sent.order_index]
                 for sent in sentences
-                if sent.order_index in player_eval_map[u_id]
+                if sent.order_index in player_eval_map[p.user_id]
             ]
-
-            total_accuracy = sum(item["accuracy_score"] for item in ordered_eval_items)
-            total_grammar = sum(item["grammar_score"] for item in ordered_eval_items)
-            total_vocabulary = sum(item["vocabulary_score"] for item in ordered_eval_items)
-            total_naturalness = sum(item["naturalness_score"] for item in ordered_eval_items)
-
-            count = max(len(sentences), 1)
-            avg_accuracy = round(total_accuracy / count, 2)
-            avg_grammar = round(total_grammar / count, 2)
-            avg_vocab = round(total_vocabulary / count, 2)
-            avg_naturalness = round(total_naturalness / count, 2)
-
+            averages = {
+                key: round(sum(item[key] for item in ordered_eval_items) / count, 2)
+                for key in TRANSLATION_CRITERION_WEIGHTS
+            }
             match_total_score = round(
-                avg_accuracy * 0.35
-                + avg_grammar * 0.25
-                + avg_vocab * 0.20
-                + avg_naturalness * 0.20,
+                sum(averages[key] * weight for key, weight in TRANSLATION_CRITERION_WEIGHTS.items()),
                 2,
             )
-
-            meta = player_meta.get(u_id_str, {})
-            summary_fb = meta.get("ai_feedback_summary") or ""
-            strengths = meta.get("strengths") or []
-            areas = meta.get("areas_for_improvement") or []
-
-            results[u_id] = {
+            meta = player_meta[p.user_id]
+            results[p.user_id] = {
                 "total_score": match_total_score,
-                "accuracy_score": avg_accuracy,
-                "grammar_score": avg_grammar,
-                "vocabulary_score": avg_vocab,
-                "naturalness_score": avg_naturalness,
+                **averages,
                 "ai_feedback": {
-                    "summary": summary_fb,
-                    "strengths": strengths,
-                    "areas_for_improvement": areas,
+                    "summary": meta["ai_feedback_summary"],
+                    "strengths": meta["strengths"],
+                    "areas_for_improvement": meta["areas_for_improvement"],
                 },
                 "sentence_evaluations": ordered_eval_items,
             }

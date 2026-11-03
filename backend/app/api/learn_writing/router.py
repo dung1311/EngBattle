@@ -292,7 +292,6 @@ async def get_learn_attempt_guide(
             user=current_user,
             attempt_id=attempt_id,
             target_level=target_level,
-            model=raw_settings.get("model_name") or None,
             temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
         )
     except WritingImageFetchError as exc:
@@ -360,7 +359,6 @@ async def request_learn_draft_feedback(
             attempt_id=attempt_id,
             order_index=order_index,
             content=payload.content,
-            model=raw_settings.get("model_name") or None,
             temperature=float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
         )
     except WritingImageFetchError as exc:

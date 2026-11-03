@@ -25,6 +25,8 @@ from app.core.constants import (
     WRITING_IELTS_BAND_MAX,
     WRITING_IELTS_CRITERIA_BY_TASK,
     WRITING_IELTS_CRITERION_LABELS,
+    WRITING_IELTS_SHORT_RESPONSE_BAND,
+    WRITING_IELTS_SHORT_RESPONSE_MAX_WORDS,
     WRITING_MODE_MOCK,
     WRITING_TOEIC_CRITERIA_BY_TASK,
     WRITING_TOEIC_CRITERION_LABELS,
@@ -62,12 +64,16 @@ def get_writing_evaluation_lock_key(attempt_id: uuid.UUID) -> str:
     return f"lock:writing_eval:{attempt_id}"
 
 
-def _validate_grade(task_type: str, result: WritingGradeAIResponse) -> tuple[float, float, list[dict[str, Any]]]:
+def validate_grade(
+    task_type: str, word_count: int, result: WritingGradeAIResponse
+) -> tuple[float, float, list[dict[str, Any]]]:
     """
-    Validate AI grading output against the task rubric and compute the answer score.
+    Validate AI grading output against the task rubric and compute the answer score. IELTS answers of
+    WRITING_IELTS_SHORT_RESPONSE_MAX_WORDS words or fewer receive WRITING_IELTS_SHORT_RESPONSE_BAND on every criterion.
 
     Parameters:
         task_type: Task type key.
+        word_count: Server-side word count of the answer.
         result: AI grading output.
 
     Returns:
@@ -100,6 +106,10 @@ def _validate_grade(task_type: str, result: WritingGradeAIResponse) -> tuple[flo
         scores = [by_key[key].score for key in keys]
         if any(s is None or not 0 <= s <= WRITING_IELTS_BAND_MAX for s in scores):
             raise AIServiceException(f"AI IELTS criterion bands out of range: {scores}.")
+        if word_count <= WRITING_IELTS_SHORT_RESPONSE_MAX_WORDS:
+            scores = [WRITING_IELTS_SHORT_RESPONSE_BAND] * len(keys)
+            for item in criteria:
+                item["score"] = WRITING_IELTS_SHORT_RESPONSE_BAND
         return ielts_task_band([float(s) for s in scores if s is not None]), float(WRITING_IELTS_BAND_MAX), criteria
 
     max_score = WRITING_TOEIC_MAX_SCORE_BY_TASK[task_type]
@@ -157,7 +167,6 @@ class WritingGradingService:
     async def _grade_answers(
         db: AsyncSession,
         attempt: WritingAttempt,
-        model: Optional[str],
         temperature: float,
     ) -> None:
         """
@@ -166,7 +175,6 @@ class WritingGradingService:
         Parameters:
             db: Database session.
             attempt: Attempt with answers loaded.
-            model: Gemini model override.
             temperature: Sampling temperature.
 
         Raises:
@@ -200,7 +208,6 @@ class WritingGradingService:
                     answer_text=answer.content,
                     word_count=answer.word_count,
                     min_words=settings.writing_task_min_words.get(answer.task_type),
-                    model=model,
                     temperature=temperature,
                 )
 
@@ -210,7 +217,7 @@ class WritingGradingService:
             try:
                 if isinstance(outcome, BaseException):
                     raise outcome
-                score, max_score, criteria = _validate_grade(answer.task_type, outcome)
+                score, max_score, criteria = validate_grade(answer.task_type, answer.word_count, outcome)
             except Exception as exc:
                 first_error = first_error or exc
                 continue
@@ -271,12 +278,11 @@ class WritingGradingService:
             try:
                 await gemini_key_pool.ensure_synced(db)
                 raw_settings = await AISettingsService.get_raw_settings(db)
-                model = raw_settings.get("model_name") or None
                 eval_temperature = float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL))
 
                 learner = (await db.execute(select(User).where(User.id == attempt.user_id))).scalar_one()
                 with ai_usage_scope(learner):
-                    await WritingGradingService._grade_answers(db, attempt, model, eval_temperature)
+                    await WritingGradingService._grade_answers(db, attempt, eval_temperature)
                 overall = WritingGradingService._compute_overall(attempt)
                 feedback_level = (
                     attempt.target_level

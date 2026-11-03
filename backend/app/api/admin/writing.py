@@ -263,7 +263,6 @@ async def generate_writing_prompt_guide(
                 image_url=payload.image_url,
                 required_words=payload.required_words,
                 target_level=payload.target_level,
-                model=raw_settings.get("model_name") or None,
                 temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
             )
     except WritingImageFetchError as exc:

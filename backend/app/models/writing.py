@@ -514,6 +514,13 @@ class WritingAnswer(Base, TimestampMixin):
         default=0
     )
 
+    draft_feedback_history: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default="[]"
+    )
+
     # Relationships
     attempt: Mapped["WritingAttempt"] = relationship(
         "WritingAttempt",

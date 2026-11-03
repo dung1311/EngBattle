@@ -216,10 +216,11 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
     const examMeta = meta.exams.find((e) => e.exam_type === attempt.exam_type);
     const answer = attempt.answers[0];
     const statusMeta = WRITING_STATUS_META[attempt.status];
-    const feedbackRemaining = Math.max(
-        0,
-        Math.min(attempt.draft_feedback_limit - answer.hint_count, attempt.draft_feedback_daily_remaining)
-    );
+    const feedbackCaps = [
+        attempt.draft_feedback_limit === null ? null : attempt.draft_feedback_limit - answer.hint_count,
+        attempt.draft_feedback_daily_remaining,
+    ].filter((cap): cap is number => cap !== null);
+    const feedbackRemaining = feedbackCaps.length > 0 ? Math.max(0, Math.min(...feedbackCaps)) : null;
     const isGraded = attempt.status === "graded";
     const isScoreShown = isGraded && attempt.overall_score !== null;
 
@@ -326,14 +327,16 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
                                 <button
                                     type="button"
                                     onClick={() => void requestFeedback(answer.order_index)}
-                                    disabled={isBusy || isFeedbackLoading || feedbackRemaining <= 0}
+                                    disabled={isBusy || isFeedbackLoading || feedbackRemaining === 0}
                                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-200 bg-white text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50 cursor-pointer"
                                     title="AI xem bản nháp và gợi ý bước tiếp theo, không chấm điểm"
                                 >
                                     {isFeedbackLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lightbulb className="w-4 h-4" />}
                                     {isFeedbackLoading
                                         ? "AI đang xem bài..."
-                                        : `Xin gợi ý (còn ${feedbackRemaining} lượt)`}
+                                        : feedbackRemaining === null
+                                          ? "Xin gợi ý"
+                                          : `Xin gợi ý (còn ${feedbackRemaining} lượt)`}
                                 </button>
                                 <button
                                     type="button"

@@ -6,7 +6,7 @@ from redis.exceptions import RedisError
 from app.ai.call_log import ai_usage_scope
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE, format_exam_topic_rejected_message
 from app.core.limiter import limiter
 from app.core.deps import get_current_user
 from app.core.constants import EXAM_DIFFICULTY_PATTERN, EXAM_DIFFICULTY_SENTENCE_COUNTS
@@ -20,7 +20,7 @@ from app.schemas.exam import (
 )
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
-from app.ai.services.exam_generator import AIExamGeneratorService
+from app.ai.services.exam_generator import AIExamGeneratorService, ExamTopicRejectedError
 from .services import ExamService, exam_source_for_creator
 
 logger = logging.getLogger("engbattle.exams")
@@ -120,7 +120,6 @@ async def generate_exam_user(
     try:
         await gemini_key_pool.ensure_synced(db)
         raw_settings = await AISettingsService.get_raw_settings(db)
-        model_name = raw_settings.get("model_name") or None
         temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
         with ai_usage_scope(current_user):
@@ -128,7 +127,6 @@ async def generate_exam_user(
                 topic=topic.strip(),
                 difficulty=difficulty,
                 sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
-                model=model_name,
                 temperature=temp_gen,
             )
 
@@ -143,6 +141,11 @@ async def generate_exam_user(
         await release_quota([quota_key])
         if isinstance(exc, (HTTPException, RedisError)):
             raise
+        if isinstance(exc, ExamTopicRejectedError):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=format_exam_topic_rejected_message(exc.reason),
+            ) from exc
         logger.exception("AI exam generation failed for user %s.", current_user.id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

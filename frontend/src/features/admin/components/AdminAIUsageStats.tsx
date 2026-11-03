@@ -4,6 +4,7 @@ import { adminApi } from "../adminApi";
 import type { AdminAIStats, AdminAIStatsWindowDays, AdminAIUsageGroup } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { Dropdown } from "../../../components/ui/Dropdown";
+import { AI_ACTION_LABELS } from "../aiConstants";
 
 interface WindowOption {
     value: string;
@@ -25,15 +26,6 @@ const TIER_LABELS: Record<string, string> = {
     pro: "PRO",
     admin: "Admin",
     system: "Hệ thống (battle)",
-};
-
-const ACTION_LABELS: Record<string, string> = {
-    evaluation: "Chấm battle",
-    exam_generation: "Tạo đề bằng AI",
-    writing_guide_generation: "Hướng dẫn & bài mẫu Writing",
-    writing_grading: "Chấm bài Writing",
-    writing_rewrite: "Bài viết lại",
-    writing_draft_feedback: "Gợi ý khi viết",
 };
 
 const UNRECORDED_GROUP_LABEL = "Chưa ghi nhận (log cũ)";
@@ -265,11 +257,23 @@ export const AdminAIUsageStats: React.FC = () => {
                             ))}
                         </div>
                         <UsageTable title="Theo gói" groups={stats.by_tier} labels={TIER_LABELS} showCostPerUser />
-                        <UsageTable title="Theo tác vụ" groups={stats.by_action} labels={ACTION_LABELS} showCostPerUser={false} />
+                        <UsageTable title="Theo tác vụ" groups={stats.by_action} labels={AI_ACTION_LABELS} showCostPerUser={false} />
+                        {stats.unpriced_models.length > 0 && (
+                            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                Chưa có đơn giá cho model: <b>{stats.unpriced_models.join(", ")}</b>. Token của các model
+                                này chưa được tính vào chi phí; thêm đơn giá trong tab Cấu hình AI.
+                            </p>
+                        )}
                         <p className="text-[11px] text-gray-400">
-                            Chi phí ước tính theo đơn giá cấu hình (USD / 1 triệu token): vào ${stats.pricing.input_per_1m_usd}, vào
-                            cache ${stats.pricing.cached_input_per_1m_usd}, ra ${stats.pricing.output_per_1m_usd}. Token ra gồm cả
-                            token suy nghĩ (thinking).
+                            Chi phí ước tính theo bảng giá từng model trong tab Cấu hình AI (USD / 1 triệu token, token ra
+                            gồm cả token suy nghĩ):{" "}
+                            {Object.entries(stats.pricing)
+                                .map(
+                                    ([model, price]) =>
+                                        `${model}: vào $${price.input_per_1m_usd}, cache $${price.cached_input_per_1m_usd}, ra $${price.output_per_1m_usd}`
+                                )
+                                .join("; ")}
+                            .
                         </p>
                     </div>
                 )}

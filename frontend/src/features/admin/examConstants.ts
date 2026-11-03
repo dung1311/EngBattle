@@ -26,6 +26,3 @@ export const EXAM_SOURCE_FILTER_OPTIONS: ExamSourceFilterOption[] = [
 export const DEFAULT_EXAM_SOURCE_FILTER = "shared";
 
 export const ADMIN_EXAM_PAGE_SIZE = 20;
-
-export const AI_EXAM_MIN_SENTENCES = 3;
-export const AI_EXAM_MAX_SENTENCES = 20;

@@ -68,10 +68,10 @@ class StartLearnAttemptPayload(BaseModel):
 
 class LearnAttemptDetail(WritingAttemptDetailBase):
     """Practice attempt with its answers, target level, per-answer draft feedback limit and today's remaining draft
-    feedback requests."""
+    feedback requests; both are null for admins, who are not limited."""
     target_level: Optional[str] = None
-    draft_feedback_limit: int
-    draft_feedback_daily_remaining: int
+    draft_feedback_limit: Optional[int]
+    draft_feedback_daily_remaining: Optional[int]
 
 
 class LearnAttemptItem(WritingAttemptItemBase):
@@ -107,8 +107,9 @@ class DraftFeedbackPayload(BaseModel):
 
 
 class DraftFeedbackResponse(BaseModel):
-    """Formative feedback on a draft with the answer's used request count and today's remaining requests."""
+    """Formative feedback on a draft with the answer's used request count and today's remaining requests (null for
+    admins, who are not limited)."""
     suggestions: list[str]
     issues: list[WritingCorrectionResult]
     hint_count: int
-    daily_remaining: int
+    daily_remaining: Optional[int]

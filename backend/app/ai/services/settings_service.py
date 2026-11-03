@@ -9,16 +9,18 @@ from app.core.crypto import decrypt_secret, encrypt_secret
 from app.models.setting import SystemSetting
 from app.core.redis import redis_client
 from ..config import (
-    DEFAULT_MODEL_NAME,
+    DEFAULT_ACTION_MODELS,
+    DEFAULT_MODEL_PRICING,
     DEFAULT_TEMPERATURE_EVAL,
     DEFAULT_TEMPERATURE_GEN,
     DEFAULT_COOLDOWN_SECONDS,
+    DEFAULT_THINKING_LEVELS,
     AI_SETTINGS_DB_KEY,
     GEMINI_CONFIG_VERSION_KEY,
 )
 from ..key_pool import gemini_key_pool, get_config_version
 from ..client import gemini_client
-from ..schemas import AdminAISettingsResponse, UpdateAdminAISettingsPayload
+from ..schemas import AdminAISettingsResponse, AIModelPrice, UpdateAdminAISettingsPayload
 
 logger = logging.getLogger("engbattle.ai.settings_service")
 
@@ -39,6 +41,46 @@ def decrypt_api_keys(encrypted_keys: list[str]) -> list[str]:
     return [decrypt_secret(token) for token in encrypted_keys]
 
 
+def resolve_thinking_levels(settings: dict) -> dict[str, str]:
+    """
+    Return the thinking level of every AI action type from stored AI settings.
+
+    Parameters:
+        settings: Raw AI settings dictionary.
+
+    Returns:
+        Thinking level per action type; action types missing from the settings use DEFAULT_THINKING_LEVELS.
+    """
+    return {**DEFAULT_THINKING_LEVELS, **settings.get("thinking_levels", {})}
+
+
+def resolve_action_models(settings: dict) -> dict[str, str]:
+    """
+    Return the Gemini model of every AI action type from stored AI settings.
+
+    Parameters:
+        settings: Raw AI settings dictionary.
+
+    Returns:
+        Model ID per action type; action types missing from the settings use DEFAULT_ACTION_MODELS.
+    """
+    return {**DEFAULT_ACTION_MODELS, **settings.get("models", {})}
+
+
+def resolve_model_pricing(settings: dict) -> dict[str, AIModelPrice]:
+    """
+    Return the per-million-token USD prices of every priced Gemini model from stored AI settings.
+
+    Parameters:
+        settings: Raw AI settings dictionary.
+
+    Returns:
+        Price per model ID; the stored pricing table, or DEFAULT_MODEL_PRICING when none is stored.
+    """
+    raw = settings.get("model_pricing") or DEFAULT_MODEL_PRICING
+    return {model: AIModelPrice.model_validate(price) for model, price in raw.items()}
+
+
 class AISettingsService:
     """Service to persist, retrieve, and synchronize AI model & API keys in the database."""
 
@@ -52,11 +94,13 @@ class AISettingsService:
         if not setting or not isinstance(setting.value, dict):
             # Default structure if not yet initialized in DB
             default_data = {
-                "model_name": DEFAULT_MODEL_NAME,
+                "models": dict(DEFAULT_ACTION_MODELS),
+                "model_pricing": DEFAULT_MODEL_PRICING,
                 "api_keys": [],
                 "temperature_eval": DEFAULT_TEMPERATURE_EVAL,
                 "temperature_gen": DEFAULT_TEMPERATURE_GEN,
                 "cooldown_seconds": DEFAULT_COOLDOWN_SECONDS,
+                "thinking_levels": dict(DEFAULT_THINKING_LEVELS),
                 "updated_at": None,
             }
             return default_data
@@ -74,16 +118,17 @@ class AISettingsService:
         version = await get_config_version()
         settings = await AISettingsService.get_raw_settings(db)
         keys = decrypt_api_keys(settings.get("api_keys", []))
-        model_name = settings.get("model_name", DEFAULT_MODEL_NAME)
+        models = resolve_action_models(settings)
         cooldown = int(settings.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS))
 
         gemini_key_pool.default_cooldown = cooldown
         gemini_key_pool.set_keys(keys, version=version)
-        gemini_client.default_model = model_name
+        gemini_client.models = models
+        gemini_client.thinking_levels = resolve_thinking_levels(settings)
         logger.info(
-            "AI KeyPool synchronized from DB: %d keys loaded, model=%s, cooldown=%ds, version=%d",
+            "AI KeyPool synchronized from DB: %d keys loaded, models=%s, cooldown=%ds, version=%d",
             len(keys),
-            model_name,
+            models,
             cooldown,
             version,
         )
@@ -103,12 +148,14 @@ class AISettingsService:
                 masked.append(f"{key[:6]}***{key[-4:]}")
 
         return AdminAISettingsResponse(
-            model_name=settings.get("model_name", DEFAULT_MODEL_NAME),
+            models=resolve_action_models(settings),
+            model_pricing=resolve_model_pricing(settings),
             key_count=len(keys),
             api_keys_masked=masked,
             temperature_eval=float(settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
             temperature_gen=float(settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
             cooldown_seconds=int(settings.get("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)),
+            thinking_levels=resolve_thinking_levels(settings),
             updated_at=settings.get("updated_at"),
         )
 
@@ -117,7 +164,19 @@ class AISettingsService:
         db: AsyncSession,
         payload: UpdateAdminAISettingsPayload,
     ) -> AdminAISettingsResponse:
-        """Update AI settings in database and immediately apply to active runtime key pool."""
+        """
+        Update AI settings in database and immediately apply them to the active runtime key pool and client.
+
+        Parameters:
+            db: Database session.
+            payload: Fields to update; omitted fields keep their stored value.
+
+        Returns:
+            The updated admin settings view.
+
+        Raises:
+            HTTPException: 422 when a model ID is empty or an action type uses a model without a price.
+        """
         stmt = select(SystemSetting).where(SystemSetting.key == AI_SETTINGS_DB_KEY)
         res = await db.execute(stmt)
         setting = res.scalars().first()
@@ -126,11 +185,31 @@ class AISettingsService:
 
         now_str = datetime.now(timezone.utc).isoformat()
 
-        # Update fields if provided
-        if payload.model_name is not None and payload.model_name.strip():
-            current_data["model_name"] = payload.model_name.strip()
+        current_data.pop("model_name", None)
+        if payload.models is not None:
+            requested_models = {action: model.strip() for action, model in payload.models.items()}
+            if any(not model for model in requested_models.values()):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Tên model của mỗi tác vụ không được để trống.",
+                )
+            current_data["models"] = {**resolve_action_models(current_data), **requested_models}
         else:
-            current_data.setdefault("model_name", DEFAULT_MODEL_NAME)
+            current_data.setdefault("models", dict(DEFAULT_ACTION_MODELS))
+
+        if payload.model_pricing is not None:
+            current_data["model_pricing"] = {
+                model.strip(): price.model_dump() for model, price in payload.model_pricing.items() if model.strip()
+            }
+        else:
+            current_data.setdefault("model_pricing", DEFAULT_MODEL_PRICING)
+
+        unpriced = sorted(set(current_data["models"].values()) - set(current_data["model_pricing"]))
+        if unpriced:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Chưa có đơn giá cho model: {', '.join(unpriced)}. Hãy thêm vào bảng giá trước.",
+            )
 
         if payload.api_keys is not None:
             # Clean and deduplicate keys
@@ -155,6 +234,11 @@ class AISettingsService:
         else:
             current_data.setdefault("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS)
 
+        if payload.thinking_levels is not None:
+            current_data["thinking_levels"] = {**resolve_thinking_levels(current_data), **payload.thinking_levels}
+        else:
+            current_data.setdefault("thinking_levels", dict(DEFAULT_THINKING_LEVELS))
+
         current_data["updated_at"] = now_str
 
         if setting:
@@ -164,7 +248,7 @@ class AISettingsService:
             setting = SystemSetting(
                 key=AI_SETTINGS_DB_KEY,
                 value=current_data,
-                description="Google Gemini AI model name, multi-key pool, and hyperparameters",
+                description="Google Gemini models per task, model pricing, multi-key pool, and hyperparameters",
             )
             db.add(setting)
 
@@ -175,7 +259,8 @@ class AISettingsService:
         # Apply immediately to runtime
         gemini_key_pool.default_cooldown = current_data["cooldown_seconds"]
         gemini_key_pool.set_keys(plain_keys, version=new_version)
-        gemini_client.default_model = current_data["model_name"]
+        gemini_client.models = resolve_action_models(current_data)
+        gemini_client.thinking_levels = resolve_thinking_levels(current_data)
 
         return await AISettingsService.get_admin_settings_view(db)
 
