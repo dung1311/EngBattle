@@ -1,4 +1,5 @@
 import logging
+import math
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
@@ -17,6 +18,7 @@ from app.core.redis import (
     delete_otp,
     get_otp,
     increment_otp_attempts,
+    increment_otp_issue_count,
     REFRESH_TOKEN_ROTATED,
     REFRESH_TOKEN_VALID,
     consume_password_reset_token,
@@ -32,6 +34,7 @@ from app.core.redis import (
 )
 from app.core.security import (
     async_hash_password,
+    async_verify_password,
     async_verify_password_constant_time,
     create_access_token,
     create_password_reset_token,
@@ -55,6 +58,11 @@ from app.schemas.auth import (
 from app.utils.email import EmailDeliveryError, send_forgot_password_otp_email, send_otp_email
 
 logger = logging.getLogger("engbattle.auth")
+REGISTER_OTP_COOLDOWN_MESSAGE = f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi gửi lại mã OTP."
+FORGOT_PASSWORD_OTP_COOLDOWN_MESSAGE = (
+    f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi yêu cầu mã OTP mới."
+)
+REGISTER_PASSWORD_MISMATCH_MESSAGE = "Mật khẩu không khớp với lần đăng ký gần nhất. Vui lòng đăng ký lại."
 
 
 class AuthService:
@@ -90,11 +98,49 @@ class AuthService:
                 detail=EMAIL_DELIVERY_FAILED_MESSAGE,
             )
 
+    @staticmethod
+    async def _start_otp_issue(email: str, purpose: str, cooldown_message: str) -> None:
+        """
+        Enforce the OTP cooldown and the per-email issue limit, then start a new cooldown.
+
+        Parameters:
+            email: Recipient address.
+            purpose: OTP purpose key used in Redis.
+            cooldown_message: Error detail returned while the cooldown is active.
+
+        Raises:
+            HTTPException: 429 while the cooldown is active or when the email reached the issue limit
+                of the current window.
+        """
+        if await is_otp_cooldown_active(email, purpose=purpose):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=cooldown_message)
+        issue_count, window_remaining = await increment_otp_issue_count(
+            email,
+            purpose=purpose,
+            window_seconds=settings.otp_issue_window_seconds,
+        )
+        if issue_count > settings.otp_max_issues_per_window:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    f"Email này đã nhận quá {settings.otp_max_issues_per_window} mã OTP. "
+                    f"Vui lòng thử lại sau {max(1, math.ceil(window_remaining / 60))} phút."
+                ),
+            )
+        await set_otp_cooldown(email, cooldown_seconds=settings.otp_resend_cooldown_seconds, purpose=purpose)
+
     async def register(
         self,
         payload: UserRegisterRequest,
     ) -> MessageResponse:
-        """Register a new user account with email & OTP verification."""
+        """
+        Register a new user account, or update the password of an unverified one, and send a registration OTP.
+
+        Raises:
+            HTTPException: 403 when the account is locked, 400 when the email is already verified, 429 while
+                the OTP cooldown is active or the OTP issue limit is reached, 409 on a concurrent registration,
+                503 when the OTP email cannot be delivered.
+        """
         clean_email = payload.email.lower().strip()
         default_display_name = clean_email.split('@')[0]
 
@@ -115,6 +161,10 @@ class AuthService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Tài khoản email đã được đăng ký. Vui lòng đăng nhập để sử dụng.",
                     )
+
+            await self._start_otp_issue(clean_email, "register", REGISTER_OTP_COOLDOWN_MESSAGE)
+
+            if existing_user:
                 # Update credentials for unverified user
                 if not existing_user.display_name:
                     existing_user.display_name = default_display_name
@@ -150,11 +200,6 @@ class AuthService:
                 expire_seconds=settings.otp_expired_minutes * 60,
                 purpose="register",
             )
-            await set_otp_cooldown(
-                clean_email,
-                cooldown_seconds=settings.otp_resend_cooldown_seconds,
-                purpose="register",
-            )
             await reset_otp_attempts(clean_email, purpose="register")
 
         await self._deliver_otp_email(send_otp_email, clean_email, otp, purpose="register")
@@ -163,61 +208,77 @@ class AuthService:
         )
 
     async def verify_otp(self, payload: VerifyOtpRequest) -> TokenResponse:
-        """Verify OTP, activate user account, and issue token pair."""
+        """
+        Verify a registration OTP together with the registration password, activate the account and issue tokens.
+
+        Raises:
+            HTTPException: 400 when the OTP is wrong, expired or exhausted, or when the password does not match
+                the latest registration; 404 when the account does not exist; 403 when it is locked; 429 while
+                another registration request for the email is being processed.
+        """
         clean_email = payload.email.lower().strip()
 
-        # Increment attempt counter first (atomic INCR on Redis)
-        attempts = await increment_otp_attempts(
-            clean_email,
-            purpose="register",
-            expire_seconds=settings.otp_expired_minutes * 60,
-        )
-        if attempts > settings.otp_max_failed_attempts:
-            await delete_otp(clean_email, purpose="register")
-            await reset_otp_attempts(clean_email, purpose="register")
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+        async with acquire_redis_lock(f"lock:register:{clean_email}", timeout=10):
+            # Increment attempt counter first (atomic INCR on Redis)
+            attempts = await increment_otp_attempts(
+                clean_email,
+                purpose="register",
+                expire_seconds=settings.otp_expired_minutes * 60,
             )
-
-        saved_otp = await get_otp(clean_email, purpose="register")
-        if not saved_otp or str(saved_otp) != payload.otp.strip():
-            if attempts == settings.otp_max_failed_attempts:
+            if attempts > settings.otp_max_failed_attempts:
                 await delete_otp(clean_email, purpose="register")
                 await reset_otp_attempts(clean_email, purpose="register")
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
                 )
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Mã OTP không chính xác hoặc đã hết hạn. Bạn còn {settings.otp_max_failed_attempts - attempts} lần thử.",
-            )
 
-        stmt = select(User).where(User.email == clean_email)
-        result = await self.db.execute(stmt)
-        user = result.scalar_one_or_none()
+            saved_otp = await get_otp(clean_email, purpose="register")
+            if not saved_otp or str(saved_otp) != payload.otp.strip():
+                if attempts == settings.otp_max_failed_attempts:
+                    await delete_otp(clean_email, purpose="register")
+                    await reset_otp_attempts(clean_email, purpose="register")
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Bạn đã nhập sai mã OTP quá {settings.otp_max_failed_attempts} lần. Mã OTP đã bị vô hiệu hóa. Vui lòng yêu cầu gửi lại mã mới.",
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Mã OTP không chính xác hoặc đã hết hạn. Bạn còn {settings.otp_max_failed_attempts - attempts} lần thử.",
+                )
 
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Không tìm thấy tài khoản người dùng.",
-            )
+            stmt = select(User).where(User.email == clean_email)
+            result = await self.db.execute(stmt)
+            user = result.scalar_one_or_none()
 
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
-            )
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Không tìm thấy tài khoản người dùng.",
+                )
 
-        # Mark user as verified
-        user.is_verified = True
-        await self.db.commit()
-        await self.db.refresh(user)
+            if not user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+                )
 
-        # Delete consumed OTP and reset attempt counter
-        await delete_otp(clean_email, purpose="register")
-        await reset_otp_attempts(clean_email, purpose="register")
+            if not await async_verify_password(payload.password, user.hashed_password):
+                await delete_otp(clean_email, purpose="register")
+                await reset_otp_attempts(clean_email, purpose="register")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=REGISTER_PASSWORD_MISMATCH_MESSAGE,
+                )
+
+            # Mark user as verified
+            user.is_verified = True
+            await self.db.commit()
+            await self.db.refresh(user)
+
+            # Delete consumed OTP and reset attempt counter
+            await delete_otp(clean_email, purpose="register")
+            await reset_otp_attempts(clean_email, purpose="register")
 
         # Issue Access Token + Refresh Token
         access_token = create_access_token(str(user.id))
@@ -241,7 +302,8 @@ class AuthService:
         Every request starts the same cooldown and receives the same message whether or not an OTP is sent.
 
         Raises:
-            HTTPException: 429 while the cooldown is active, 503 when the OTP email cannot be delivered.
+            HTTPException: 429 while the cooldown is active or the OTP issue limit is reached, 503 when the
+                OTP email cannot be delivered.
         """
         clean_email = payload.email.lower().strip()
         generic_response = MessageResponse(
@@ -249,16 +311,7 @@ class AuthService:
         )
 
         async with acquire_redis_lock(f"lock:register:{clean_email}", timeout=10):
-            if await is_otp_cooldown_active(clean_email, purpose="register"):
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi gửi lại mã OTP.",
-                )
-            await set_otp_cooldown(
-                clean_email,
-                cooldown_seconds=settings.otp_resend_cooldown_seconds,
-                purpose="register",
-            )
+            await self._start_otp_issue(clean_email, "register", REGISTER_OTP_COOLDOWN_MESSAGE)
 
             stmt = select(User).where(User.email == clean_email)
             result = await self.db.execute(stmt)
@@ -506,18 +559,8 @@ class AuthService:
         )
 
         async with acquire_redis_lock(f"lock:forgot_password:{clean_email}", timeout=10):
-            # Enforce uniform cooldown for all requests regardless of user existence to prevent enumeration
-            if await is_otp_cooldown_active(clean_email, purpose="forgot_password"):
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Vui lòng đợi {settings.otp_resend_cooldown_seconds} giây trước khi yêu cầu mã OTP mới.",
-                )
-
-            await set_otp_cooldown(
-                clean_email,
-                cooldown_seconds=settings.otp_resend_cooldown_seconds,
-                purpose="forgot_password",
-            )
+            # Enforce uniform cooldown and issue limit for all requests regardless of user existence
+            await self._start_otp_issue(clean_email, "forgot_password", FORGOT_PASSWORD_OTP_COOLDOWN_MESSAGE)
 
             # Check if user exists
             stmt = select(User).where(User.email == clean_email)

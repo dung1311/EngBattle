@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -20,6 +21,7 @@ from app.core.constants import (
 )
 from app.core.permissions import release_quota, reserve_writing_quota
 from app.core.queue import enqueue_writing_evaluation
+from app.core.redis import get_redis
 from app.utils.text import count_words
 from app.models.user import User
 from app.models.writing import WritingAnswer, WritingAttempt, WritingPrompt, WritingPromptGuide
@@ -29,6 +31,7 @@ from app.schemas.writing_attempt import SubmitAnswerItem
 ATTEMPT_NOT_FOUND_MESSAGE = "Không tìm thấy bài làm."
 ATTEMPT_CLOSED_MESSAGE = "Bài làm đã kết thúc nên không thể thay đổi."
 DEADLINE_PASSED_MESSAGE = "Đã hết thời gian làm bài thi thử."
+GUIDE_IN_PROGRESS_MESSAGE = "Gợi ý cho đề này đang được tạo, vui lòng thử lại sau ít phút."
 def build_prompt_snapshot(prompt: WritingPrompt) -> dict[str, Any]:
     """
     Freeze the learner-visible content of a prompt.
@@ -68,6 +71,69 @@ async def find_prompt_guide(db: AsyncSession, prompt_id: uuid.UUID, target_level
     return (await db.execute(stmt)).scalars().first()
 
 
+def get_guide_lock_key(prompt_id: uuid.UUID, target_level: str) -> str:
+    """
+    Build the Redis lock key guarding the AI generation of one prompt guide.
+
+    Parameters:
+        prompt_id: Prompt identifier.
+        target_level: Target level.
+
+    Returns:
+        The Redis lock key string.
+    """
+    return f"lock:writing_guide:{prompt_id}:{target_level}"
+
+
+async def find_complete_prompt_guide(
+    db: AsyncSession, prompt_id: uuid.UUID, target_level: str
+) -> Optional[WritingPromptGuide]:
+    """
+    Load the guide of a prompt for a target level when all of its content is present.
+
+    Parameters:
+        db: Database session.
+        prompt_id: Prompt identifier.
+        target_level: Target level.
+
+    Returns:
+        The complete guide, or None when it is missing or incomplete.
+    """
+    guide = await find_prompt_guide(db, prompt_id, target_level)
+    if guide and WritingGuideContent.model_validate(guide, from_attributes=True).is_complete():
+        return guide
+    return None
+
+
+async def wait_for_prompt_guide(db: AsyncSession, prompt_id: uuid.UUID, target_level: str) -> WritingPromptGuide:
+    """
+    Wait until the request holding the guide generation lock releases it, then load the stored guide.
+
+    Parameters:
+        db: Database session.
+        prompt_id: Prompt identifier.
+        target_level: Target level.
+
+    Returns:
+        The complete guide stored by the lock holder.
+
+    Raises:
+        HTTPException: 409 when the lock is still held after the configured wait or no complete guide was stored.
+    """
+    redis = await get_redis()
+    lock_key = get_guide_lock_key(prompt_id, target_level)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + settings.writing_guide_lock_wait_seconds
+    while await redis.exists(lock_key):
+        if loop.time() >= deadline:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=GUIDE_IN_PROGRESS_MESSAGE)
+        await asyncio.sleep(settings.writing_guide_lock_poll_seconds)
+    guide = await find_complete_prompt_guide(db, prompt_id, target_level)
+    if guide is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=GUIDE_IN_PROGRESS_MESSAGE)
+    return guide
+
+
 async def ensure_prompt_guide(
     db: AsyncSession,
     prompt_id: uuid.UUID,
@@ -79,7 +145,8 @@ async def ensure_prompt_guide(
 ) -> WritingPromptGuide:
     """
     Return the complete cached guide of a prompt for a target level, generating it with AI from the prompt snapshot
-    and caching it when missing or incomplete.
+    and caching it when missing or incomplete. Commits the session before waiting or generating, and lets only one
+    request per prompt and level generate while the others wait for it.
 
     Parameters:
         db: Database session.
@@ -94,12 +161,52 @@ async def ensure_prompt_guide(
         A complete guide.
 
     Raises:
+        HTTPException: 409 when another request is generating the guide and does not store it within the wait.
         WritingImageFetchError: When the prompt image cannot be downloaded.
         AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI generation fails.
     """
-    guide = await find_prompt_guide(db, prompt_id, target_level)
-    if guide and WritingGuideContent.model_validate(guide, from_attributes=True).is_complete():
+    guide = await find_complete_prompt_guide(db, prompt_id, target_level)
+    if guide:
         return guide
+    await db.commit()  # Release the pooled connection before waiting or calling AI
+
+    redis = await get_redis()
+    lock_key = get_guide_lock_key(prompt_id, target_level)
+    if not await redis.set(lock_key, "1", nx=True, ex=settings.writing_guide_lock_ttl_seconds):
+        return await wait_for_prompt_guide(db, prompt_id, target_level)
+    try:
+        guide = await find_complete_prompt_guide(db, prompt_id, target_level)
+        if guide:
+            return guide
+        await db.commit()  # Release the pooled connection before the AI call
+        generated = await AIWritingGuideGeneratorService.generate_guide(
+            exam_type=exam_type,
+            task_type=task_type,
+            prompt_text=snapshot["prompt_text"],
+            image_url=snapshot.get("image_url"),
+            required_words=snapshot.get("required_words"),
+            target_level=target_level,
+            temperature=temperature,
+        )
+        guide = await find_prompt_guide(db, prompt_id, target_level)
+        if guide is None:
+            guide = WritingPromptGuide(prompt_id=prompt_id, target_level=target_level)
+            db.add(guide)
+        guide.outline = generated.outline
+        guide.vocabulary = generated.vocabulary
+        guide.structures = generated.structures
+        guide.sample_answer = generated.sample_answer
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            cached = await find_prompt_guide(db, prompt_id, target_level)
+            if cached is None:
+                raise
+            return cached
+        return guide
+    finally:
+        await redis.delete(lock_key)
 
     generated = await AIWritingGuideGeneratorService.generate_guide(
         exam_type=exam_type,

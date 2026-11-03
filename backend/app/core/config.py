@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     otp_expired_minutes: int = 5
     otp_resend_cooldown_seconds: int = 60
     otp_max_failed_attempts: int = 5
+    otp_max_issues_per_window: int = 5
+    otp_issue_window_seconds: int = 3600
 
     # SMTP Email Settings
     smtp_host: str = "smtp.gmail.com"
@@ -112,7 +114,10 @@ class Settings(BaseSettings):
     writing_learner_page_size_max: int = 50
     writing_evaluation_job_timeout_seconds: int = 900
     writing_evaluation_lock_ttl_seconds: int = 960
-    writing_reveal_lock_ttl_seconds: int = 180
+    writing_reveal_lock_ttl_seconds: int = 660
+    writing_guide_lock_ttl_seconds: int = 660
+    writing_guide_lock_wait_seconds: int = 100
+    writing_guide_lock_poll_seconds: float = 2.0
     writing_evaluation_retry_delay_seconds: int = 30
     writing_grading_concurrency: int = 4
     writing_draft_feedback_min_words: int = 20
@@ -132,6 +137,7 @@ class Settings(BaseSettings):
     rate_limit_create_order: str = "10/minute"
     rate_limit_ai_generate_room: str = "5/minute"
     rate_limit_ai_writing_guide: str = "10/minute"
+    rate_limit_ai_task_poll: str = "60/minute"
     rate_limit_writing_learner_guide: str = "10/minute"
     rate_limit_writing_regrade: str = "3/minute"
     rate_limit_writing_draft_feedback: str = "10/minute"
@@ -154,6 +160,7 @@ class Settings(BaseSettings):
     # Database Pool
     db_pool_size: int = 10
     db_max_overflow: int = 5
+    db_pool_timeout_seconds: int = 30
 
     # Avatars
     avatar_url_prefix: str = "https://res.cloudinary.com/dxjwzkk8j/image/upload/"
@@ -164,8 +171,11 @@ class Settings(BaseSettings):
     # Battle & Evaluation Timing
     battle_grace_period_seconds: int = 5
     evaluation_max_attempts: int = 3
-    evaluation_job_timeout_seconds: int = 180
-    evaluation_lock_ttl_seconds: int = 200
+    evaluation_job_timeout_seconds: int = 600
+    evaluation_lock_ttl_seconds: int = 660
+    ai_task_ttl_seconds: int = 3600
+    ai_task_job_timeout_seconds: int = 600
+    worker_max_jobs: int = 20
     stale_room_cron_interval_seconds: int = 180
 
     # Gemini Transient Error Retry

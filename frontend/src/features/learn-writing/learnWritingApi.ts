@@ -1,7 +1,8 @@
 import { apiClient } from "../../lib/apiClient";
+import { waitForAITask, type AITask } from "../../lib/aiTask";
 import { createWritingAttemptApi } from "../writing-shared/writingAttemptApi";
 import type { WritingExamType, WritingTaskType } from "../writing-shared/writingSharedTypes";
-import { LEARN_WRITING_AI_TIMEOUT_MS } from "./learnWritingConstants";
+import { awaitDraftFeedbackTask } from "./draftFeedbackTask";
 import type {
     DraftFeedback,
     LearnAttemptDetail,
@@ -101,15 +102,15 @@ export const learnWritingApi = {
      * @returns Hints without the sample answer
      */
     async getGuide(attemptId: string, targetLevel: string): Promise<LearnGuide> {
-        const response = await apiClient.get<LearnGuide>(`${BASE_PATH}/attempts/${attemptId}/guide`, {
+        const response = await apiClient.get<AITask<LearnGuide>>(`${BASE_PATH}/attempts/${attemptId}/guide`, {
             params: { target_level: targetLevel },
-            timeout: LEARN_WRITING_AI_TIMEOUT_MS,
         });
-        return response.data;
+        return waitForAITask(response.data);
     },
 
     /**
-     * Ask AI for next-step suggestions on the current practice draft; may wait for AI.
+     * Ask AI for next-step suggestions on the current practice draft and wait for the AI task, remembering it in
+     * session storage so it can be resumed after a reload.
      *
      * @param attemptId - Practice attempt identifier
      * @param orderIndex - 1-based answer index
@@ -117,12 +118,11 @@ export const learnWritingApi = {
      * @returns Suggestions, main issues, the answer's used request count and today's remaining requests
      */
     async requestDraftFeedback(attemptId: string, orderIndex: number, content: string): Promise<DraftFeedback> {
-        const response = await apiClient.post<DraftFeedback>(
+        const response = await apiClient.post<AITask<DraftFeedback>>(
             `${BASE_PATH}/attempts/${attemptId}/answers/${orderIndex}/feedback`,
-            { content },
-            { timeout: LEARN_WRITING_AI_TIMEOUT_MS }
+            { content }
         );
-        return response.data;
+        return awaitDraftFeedbackTask(attemptId, orderIndex, response.data);
     },
 
     /**

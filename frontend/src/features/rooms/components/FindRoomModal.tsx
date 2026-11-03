@@ -19,8 +19,9 @@ interface FindRoomModalProps {
     availableRooms?: RoomSummary[];
 }
 
-export const FindRoomModal: React.FC<FindRoomModalProps> = ({
-    isOpen,
+type FindRoomModalDialogProps = Omit<FindRoomModalProps, "isOpen">;
+
+const FindRoomModalDialog: React.FC<FindRoomModalDialogProps> = ({
     onClose,
     onRoomJoined,
     availableRooms = [],
@@ -35,20 +36,13 @@ export const FindRoomModal: React.FC<FindRoomModalProps> = ({
 
     const fullCode = codeDigits.join("").toUpperCase();
 
-    // Reset inputs and focus on first box when modal opens
+    // Focus the first code box after the dialog mounts
     useEffect(() => {
-        if (isOpen) {
-            setCodeDigits(["", "", "", "", "", ""]);
-            setPassword("");
-            setError(null);
-            const timer = setTimeout(() => {
-                inputRefs.current[0]?.focus();
-            }, 60);
-            return () => clearTimeout(timer);
-        }
-    }, [isOpen]);
-
-    if (!isOpen) return null;
+        const timer = setTimeout(() => {
+            inputRefs.current[0]?.focus();
+        }, 60);
+        return () => clearTimeout(timer);
+    }, []);
 
     // Check if the entered code matches an existing public room
     const matchedRoom = availableRooms.find(
@@ -356,4 +350,17 @@ export const FindRoomModal: React.FC<FindRoomModalProps> = ({
             </div>
         </div>
     );
+};
+
+/**
+ * Modal for joining a room by its 6-character code, mounting a fresh dialog each time it opens.
+ *
+ * @param isOpen - Whether the dialog is rendered.
+ * @param onClose - Callback that closes the dialog.
+ * @param onRoomJoined - Callback receiving the joined room.
+ * @param availableRooms - Public rooms used to preview a matching code.
+ */
+export const FindRoomModal: React.FC<FindRoomModalProps> = ({ isOpen, ...dialogProps }) => {
+    if (!isOpen) return null;
+    return <FindRoomModalDialog {...dialogProps} />;
 };

@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import logging
 import traceback
@@ -37,6 +38,7 @@ from app.ai.key_pool import gemini_key_pool
 logger = logging.getLogger("engbattle.battles")
 DEFAULT_PLAYER_NAME = "Player"
 MAX_EVALUATION_ERROR_LENGTH = 500
+EVALUATION_TIMEOUT_MESSAGE = "Job chấm điểm AI bị dừng do vượt quá thời gian cho phép."
 
 
 def ensure_battle_viewer(room: Room, user: User) -> None:
@@ -380,6 +382,28 @@ class BattleService:
         )
 
     @staticmethod
+    async def _persist_evaluation_failure(db: AsyncSession, room_id: uuid.UUID, error_text: str) -> None:
+        """
+        Roll back the session and move a room to pending_evaluation with an evaluation error.
+
+        Parameters:
+            db: Database session used by the failed evaluation.
+            room_id: Identifier of the room whose evaluation failed.
+            error_text: Error stored on the room.
+        """
+        await db.rollback()
+        try:
+            await db.execute(
+                update(Room)
+                .where(Room.id == room_id)
+                .values(status="pending_evaluation", evaluation_error=error_text)
+            )
+            await db.commit()
+        except Exception:
+            logger.exception("Could not persist evaluation failure for room %s.", room_id)
+            await db.rollback()
+
+    @staticmethod
     async def run_evaluation(db: AsyncSession, room_or_id: Room | uuid.UUID) -> None:
         """Runs the 4-criteria AI evaluation for active participants in the finished room."""
         room_id = room_or_id.id if isinstance(room_or_id, Room) else room_or_id
@@ -491,21 +515,13 @@ class BattleService:
             full_room.evaluation_error = None
             await db.commit()
 
-        except Exception as e:
-            await db.rollback()
-            try:
-                err_traceback = traceback.format_exc()
-                stmt_fail = (
-                    update(Room)
-                    .where(Room.id == room_id)
-                    .values(status="pending_evaluation", evaluation_error=err_traceback)
-                )
-                await db.execute(stmt_fail)
-                await db.commit()
-            except Exception:
-                logger.exception("Could not persist evaluation failure for room %s.", room_id)
-                await db.rollback()
-            raise e
+        except asyncio.CancelledError:
+            await BattleService._persist_evaluation_failure(db, room_id, EVALUATION_TIMEOUT_MESSAGE)
+            raise
+
+        except Exception:
+            await BattleService._persist_evaluation_failure(db, room_id, traceback.format_exc())
+            raise
 
         finally:
             try:

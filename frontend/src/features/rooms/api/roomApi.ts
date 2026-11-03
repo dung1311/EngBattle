@@ -1,4 +1,5 @@
 import { apiClient } from "../../../lib/apiClient";
+import { waitForAITask, type AITask } from "../../../lib/aiTask";
 import type {
     RoomSummary,
     CreateRoomPayload,
@@ -32,11 +33,11 @@ export const roomApi = {
      * Create a new battle room.
      */
     createRoom: async (payload: CreateRoomPayload): Promise<RoomDetail> => {
-        const response = await apiClient.post<RoomDetail>(
-            "/rooms",
-            payload,
-            payload.is_ai_generated ? { timeout: 120000 } : undefined
-        );
+        if (payload.is_ai_generated) {
+            const response = await apiClient.post<AITask<RoomDetail>>("/rooms", payload);
+            return waitForAITask(response.data);
+        }
+        const response = await apiClient.post<RoomDetail>("/rooms", payload);
         return response.data;
     },
 

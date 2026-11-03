@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
     Crown,
     Check,
@@ -18,6 +18,8 @@ import type { User } from "../../../types/user";
 import type { PaymentPlan, PaymentOrder, PaymentOrderStatus, TierComparisonRow, UserOrderSummary } from "../types";
 import { paymentApi } from "../api/paymentApi";
 import { getErrorMessage } from "../../../lib/apiClient";
+
+const ORDER_STATUS_POLL_INTERVAL_MS = 5000;
 
 interface UpgradeProModalProps {
     isOpen: boolean;
@@ -58,6 +60,13 @@ const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
     const [remainingSeconds, setRemainingSeconds] = useState<number>(900);
     const [isQrRevealed, setIsQrRevealed] = useState<boolean>(false);
     const [confirmCountdown, setConfirmCountdown] = useState<number>(0);
+    const [isOrderCompleted, setIsOrderCompleted] = useState<boolean>(false);
+    const onUpgradeSuccessRef = useRef(onUpgradeSuccess);
+
+    // Keep the latest upgrade success callback available to the status poller
+    useEffect(() => {
+        onUpgradeSuccessRef.current = onUpgradeSuccess;
+    }, [onUpgradeSuccess]);
 
     /**
      * Loads the plans and the Free vs PRO comparison, selecting the popular plan by default.
@@ -113,25 +122,26 @@ const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
         return () => clearInterval(timer);
     }, [step, order]);
 
+    // Poll the order status until it is completed, then show the activated state and notify the parent once
     useEffect(() => {
-        if (!order || (step !== 3 && step !== 4)) return;
+        if (!order || isOrderCompleted || (step !== 3 && step !== 4)) return;
 
         const timer = setInterval(async () => {
             try {
                 const statusRes: PaymentOrderStatus = await paymentApi.getOrderStatus(order.order_code);
                 if (statusRes.status === "completed") {
                     clearInterval(timer);
-                    if (onUpgradeSuccess) {
-                        onUpgradeSuccess();
-                    }
+                    setIsOrderCompleted(true);
+                    setStep(4);
+                    onUpgradeSuccessRef.current?.();
                 }
             } catch {
                 // Ignore transient polling network errors
             }
-        }, 5000);
+        }, ORDER_STATUS_POLL_INTERVAL_MS);
 
         return () => clearInterval(timer);
-    }, [order, step, onUpgradeSuccess]);
+    }, [order, step, isOrderCompleted]);
 
     useEffect(() => {
         if (confirmCountdown <= 0) return;
@@ -742,13 +752,19 @@ const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
                                         Cảm ơn bạn đã ủng hộ EngBattle!
                                     </h3>
 
-                                    <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-sm font-semibold text-amber-900 leading-relaxed shadow-xs">
-                                        Đơn hàng của bạn sẽ được kiểm tra và duyệt trong vòng{" "}
-                                        <span className="font-extrabold text-amber-950 underline decoration-amber-500">
-                                            12h
-                                        </span>
-                                        .
-                                    </div>
+                                    {isOrderCompleted ? (
+                                        <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200/90 text-sm font-semibold text-emerald-900 leading-relaxed shadow-xs">
+                                            Đơn hàng đã được duyệt. Tài khoản của bạn đã được nâng cấp lên PRO.
+                                        </div>
+                                    ) : (
+                                        <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-sm font-semibold text-amber-900 leading-relaxed shadow-xs">
+                                            Đơn hàng của bạn sẽ được kiểm tra và duyệt trong vòng{" "}
+                                            <span className="font-extrabold text-amber-950 underline decoration-amber-500">
+                                                12h
+                                            </span>
+                                            .
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Order Recap Card */}
@@ -775,10 +791,17 @@ const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
                                     </div>
                                     <div className="flex items-center justify-between text-xs py-1">
                                         <span className="text-gray-500">Trạng thái:</span>
-                                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px] flex items-center gap-1">
-                                            <Clock className="w-3 h-3" />
-                                            <span>Đang chờ Admin duyệt</span>
-                                        </span>
+                                        {isOrderCompleted ? (
+                                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] flex items-center gap-1">
+                                                <CheckCircle2 className="w-3 h-3" />
+                                                <span>Đã kích hoạt PRO</span>
+                                            </span>
+                                        ) : (
+                                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px] flex items-center gap-1">
+                                                <Clock className="w-3 h-3" />
+                                                <span>Đang chờ Admin duyệt</span>
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 

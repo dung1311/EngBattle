@@ -1,8 +1,8 @@
 import logging
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.call_log import ai_usage_scope
@@ -66,6 +66,8 @@ from app.schemas.writing_admin_attempt import (
     ToeicLevelRule,
 )
 from app.schemas.writing_attempt import WritingAnswerFullResult, WritingPromptSnapshot
+from app.schemas.ai_task import AITaskResponse
+from app.services.ai_tasks import AI_TASK_KIND_ADMIN_WRITING_GUIDE, submit_ai_task
 from app.services.cloudinary import build_writing_image_upload_signature
 
 logger = logging.getLogger("engbattle.api.admin.writing")
@@ -233,28 +235,53 @@ async def list_writing_target_levels(
     )
 
 
-@admin_writing_router.post("/prompts/ai-guide", response_model=WritingGuidePayload)
+@admin_writing_router.post(
+    "/prompts/ai-guide", response_model=AITaskResponse, status_code=status.HTTP_202_ACCEPTED
+)
 @limiter.limit(settings.rate_limit_ai_writing_guide)
 async def generate_writing_prompt_guide(
     request: Request,
     payload: GenerateWritingGuidePayload,
-    db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
-) -> WritingGuidePayload:
+) -> AITaskResponse:
     """
-    Generate hints and a sample answer of a writing prompt for one target level without saving them.
+    Submit an AI task generating hints and a sample answer of a writing prompt for one target level without saving
+    them; the task result is a WritingGuidePayload.
 
     Raises:
-        HTTPException: 422 when task-type rules or the target level fail; 502 when the prompt image cannot be
-            downloaded; 500 when AI generation fails.
+        HTTPException: 422 when task-type rules or the target level fail.
     """
     WritingPromptService.validate_task_rules(
         payload.exam_type, payload.task_type, payload.image_url, payload.required_words
     )
     ensure_target_level(payload.exam_type, payload.target_level)
+    return await submit_ai_task(
+        kind=AI_TASK_KIND_ADMIN_WRITING_GUIDE, owner=admin, params=payload.model_dump(mode="json")
+    )
+
+
+async def run_admin_writing_guide(db: AsyncSession, admin: User, params: dict[str, Any]) -> dict[str, Any]:
+    """
+    Generate hints and a sample answer of a writing prompt for one target level; runs in the worker as the admin
+    writing guide task.
+
+    Parameters:
+        db: Database session.
+        admin: Admin who submitted the task.
+        params: GenerateWritingGuidePayload data.
+
+    Returns:
+        The WritingGuidePayload as JSON-compatible data.
+
+    Raises:
+        HTTPException: 502 when the prompt image cannot be downloaded.
+        AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI generation fails.
+    """
+    payload = GenerateWritingGuidePayload.model_validate(params)
     await gemini_key_pool.ensure_synced(db)
+    raw_settings = await AISettingsService.get_raw_settings(db)
+    await db.commit()  # Release the pooled connection before the AI call
     try:
-        raw_settings = await AISettingsService.get_raw_settings(db)
         with ai_usage_scope(admin):
             generated = await AIWritingGuideGeneratorService.generate_guide(
                 exam_type=payload.exam_type,
@@ -268,15 +295,7 @@ async def generate_writing_prompt_guide(
     except WritingImageFetchError as exc:
         logger.warning("Writing prompt image download failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=AI_GUIDE_IMAGE_FAILED_MESSAGE) from exc
-    except (HTTPException, RedisError):
-        raise
-    except Exception as exc:
-        logger.exception("AI writing guide generation failed.")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=AI_GUIDE_FAILED_MESSAGE,
-        ) from exc
-    return WritingGuidePayload(target_level=payload.target_level, **generated.model_dump())
+    return WritingGuidePayload(target_level=payload.target_level, **generated.model_dump()).model_dump(mode="json")
 
 
 @admin_writing_router.get("/topics", response_model=list[WritingTopicItem])

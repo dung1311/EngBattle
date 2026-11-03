@@ -75,6 +75,25 @@ async def increment_otp_attempts(email: str, purpose: str = "register", expire_s
         await redis_client.expire(key, expire_seconds)
     return attempts
 
+async def increment_otp_issue_count(email: str, purpose: str, window_seconds: int) -> tuple[int, int]:
+    """
+    Increment the number of OTPs issued to an email within a fixed time window.
+
+    Parameters:
+        email: Recipient address.
+        purpose: OTP purpose key.
+        window_seconds: Length of the counting window, started by the first issue.
+
+    Returns:
+        Tuple of the issue count in the current window and the remaining window seconds.
+    """
+    key = f"otp_issues:{purpose}:{email}"
+    count = await redis_client.incr(key)
+    if count == 1:
+        await redis_client.expire(key, window_seconds)
+    ttl = await redis_client.ttl(key)
+    return count, max(ttl, 0)
+
 async def reset_otp_attempts(email: str, purpose: str = "register") -> None:
     """Delete failed OTP attempt counter."""
     await redis_client.delete(f"otp_attempts:{purpose}:{email}")

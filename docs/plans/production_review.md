@@ -1,0 +1,246 @@
+# Plan — Sửa lỗi rà soát production
+
+Danh sách lỗi chi tiết: `docs/bugs/production_review.md`.
+
+Trạng thái: **đề xuất, chưa triển khai.**
+- Mỗi mục làm riêng một lượt: chốt thiết kế với người dùng trước, sửa xong thì gửi Production Readiness Report rồi chờ duyệt.
+- Thứ tự dưới đây xếp theo mức nguy hiểm và theo phụ thuộc giữa các mục.
+
+---
+
+## Đợt 1 — Chống sập và mất dữ liệu (làm trước)
+
+### P1. Nhả kết nối DB trước khi gọi AI — sửa BUG-01 — ✅ Đã làm
+- **Đã chốt:**
+  - Không thêm semaphore.
+  - Thêm Redis lock cho gợi ý đề: các request đến sau sẽ chờ. Nếu chờ hết thời gian, hoặc request đầu lỗi nên không lưu được, thì trả 409.
+  - Giữ pool 10 + 5 (VPS 1 core, 2 GB RAM) và khai báo `db_pool_timeout_seconds = 30`.
+- **Đã làm:**
+  - Gọi `await db.commit()` ngay trước khi gọi AI ở các luồng: tạo đề AI phía user, tạo phòng có đề AI, tạo đề AI phía admin, sinh gợi ý phía admin, viết lại bài.
+  - Nhận xét bản nháp đã commit từ trước nên không sửa.
+  - Viết lại bài: gọi `db.refresh(answer)` trước khi ghi `ai_result`, để không ghi đè bài mẫu vừa được lưu cùng lúc.
+  - `ensure_prompt_guide` dùng cho cả gợi ý phía learner và bài mẫu:
+    1. Commit trước khi chờ hoặc gọi AI.
+    2. Giữ lock `lock:writing_guide:{prompt_id}:{level}`.
+    3. Kiểm tra lại cache sau khi lấy được lock.
+    4. Các request khác chờ qua `wait_for_prompt_guide`.
+  - Config mới: `db_pool_timeout_seconds`, `writing_guide_lock_ttl_seconds` (300), `writing_guide_lock_wait_seconds` (100), `writing_guide_lock_poll_seconds` (2).
+- **File:** `backend/app/core/config.py`, `backend/app/core/database.py`, `backend/app/api/exams/exams.py`, `backend/app/api/rooms/services.py`, `backend/app/api/admin/admin.py`, `backend/app/api/admin/writing.py`, `backend/app/api/writing/reveal_services.py`, `backend/app/api/writing/attempt_services.py`.
+
+### P2. Chuyển mọi lần gọi AI đồng bộ sang job ARQ + poll — sửa BUG-04, BUG-11 (một phần) — ✅ Đã làm
+**Đã chốt:**
+- Áp dụng cho mọi endpoint AI, phía người dùng lẫn admin.
+- Trạng thái task lưu trong Redis và tự xóa sau 1 giờ.
+- Tạo phòng có đề AI chỉ dùng một task, làm cả việc tạo đề lẫn tạo phòng.
+- Tăng `max_jobs` của worker và đặt giá trị này trong config.
+- Xóa `POST /exams/generate` phía người dùng: endpoint này không được frontend dùng.
+- Frontend lưu `task_id` của nhận xét bản nháp để chờ tiếp sau khi tải lại trang.
+
+**Thiết kế:**
+- **Kho task.** Key Redis `ai_task:{task_id}` chứa JSON với các trường:
+  - `kind`, `owner_id`, `params`;
+  - `status`: một trong `queued`, `running`, `succeeded`, `failed`;
+  - `result`;
+  - `error` dạng `{status_code, detail}`.
+  
+  TTL lấy từ `ai_task_ttl_seconds` (3600).
+- **API chung.** `GET /api/v1/ai-tasks/{task_id}` trả về `{task_id, kind, status, result, error}`.
+  - Trả 404 khi task không tồn tại hoặc thuộc về người khác.
+  - Rate limit riêng cho việc poll.
+- **Endpoint AI.** Mỗi endpoint giữ nguyên đường dẫn và làm 4 bước:
+  1. Kiểm tra quyền và dữ liệu đầu vào ngay trong request (403, 404, 409, 422, 429 như hiện tại).
+  2. Trừ quota.
+  3. Tạo task và enqueue job.
+  4. Trả về `AITaskResponse`.
+  
+  Nếu kết quả đã có sẵn (gợi ý đã cache, bài viết lại hoặc bài mẫu đã lưu), endpoint trả luôn `status = succeeded` kèm `result` mà không tạo job.
+- **Job `run_ai_task_job(task_id)`:**
+  - Đánh dấu task `running`, rồi gọi handler theo `kind`.
+  - Thành công thì ghi `succeeded` kèm `result`.
+  - Thất bại thì ghi `failed` kèm `error`, giữ đúng mã lỗi và thông báo như các endpoint hiện nay: 422 khi chủ đề bị từ chối, 502 khi lỗi tải ảnh, 409 khi đang tạo dở, 500 khi AI lỗi.
+  - Quota và lượt xin gợi ý được hoàn ngay trong job khi thất bại.
+  - Khi job bị hủy do timeout (`CancelledError`), job ghi `failed`, hoàn quota, rồi ném lại lỗi.
+- **Cấu hình worker:**
+  - `ai_task_job_timeout_seconds` (600), `max_tries = 1`.
+  - `worker_max_jobs` (20).
+  - `writing_reveal_lock_ttl_seconds` phải lớn hơn timeout của job.
+- **Các loại task (`kind`):**
+
+  | kind | Endpoint | Kết quả |
+  |---|---|---|
+  | `room_create` | `POST /rooms` (`is_ai_generated = true`) | Phòng (`RoomDetail`) |
+  | `admin_exam_generate` | `POST /v1/admin/exams/generate` | Như response hiện tại |
+  | `admin_writing_guide` | `POST /v1/admin/writing/prompts/ai-guide` | `WritingGuidePayload` |
+  | `learn_guide` | `GET /learn-writing/attempts/{id}/guide` | `LearnGuideResponse` |
+  | `writing_rewrite` | `POST .../rewrite` (learn và mock) | `WritingRewriteResponse` |
+  | `writing_sample_answer` | `POST .../sample-answer` (learn và mock) | `WritingSampleAnswerResponse` |
+  | `writing_draft_feedback` | `POST .../feedback` | `DraftFeedbackResponse` |
+
+  Tạo phòng không dùng đề AI vẫn chạy đồng bộ như cũ.
+- **Frontend:**
+  - Thêm `aiTaskApi` và hàm `waitForAITask`.
+  - Poll mỗi 2 giây, chờ tối đa bằng timeout của job cộng thêm một khoảng dự phòng.
+  - Các hàm API hiện có vẫn trả về `Promise` với kết quả cũ, nên component gần như không phải sửa.
+  - Nhận xét bản nháp: `task_id` được lưu trong `sessionStorage` theo `(attempt, câu)`, mở lại trang thì poll tiếp.
+- **Sau P2:** timeout của nginx và các timeout 120 giây của frontend không còn ảnh hưởng đến luồng AI.
+
+**Chia bước triển khai (mỗi bước có Production Readiness Report riêng):**
+1. **P2.1:** hạ tầng task (kho Redis, job, API poll, config worker), `room_create`, `admin_exam_generate`, xóa `/exams/generate` phía người dùng, cùng phần frontend tương ứng. — ✅ Đã làm
+   - **Backend:**
+     - `app/schemas/ai_task.py`, `app/services/ai_tasks.py` (kho task, `submit_ai_task`, `run_ai_task`), `app/api/ai_tasks/router.py`.
+     - `enqueue_ai_task` trong `app/core/queue.py`; `run_ai_task_job` và `AI_TASK_HANDLERS` trong `app/worker.py`.
+     - Config mới: `ai_task_ttl_seconds`, `ai_task_job_timeout_seconds`, `worker_max_jobs`, `rate_limit_ai_task_poll`.
+   - **Tạo phòng:** `RoomService` được tách thành `validate_room_request`, `insert_room`, `hash_room_password`, `create_room` (không AI), `submit_ai_room_creation` và `run_ai_room_creation`. `POST /rooms` khi tạo đề AI trả 202 kèm task. Mật khẩu phòng được hash trước khi lưu vào task.
+   - **Admin:** `POST /v1/admin/exams/generate` trả 202 kèm task; `run_admin_exam_generation` chạy trong worker.
+   - **Đã xóa:** `POST /exams/generate` phía người dùng.
+   - **Frontend:** `src/lib/aiTask.ts` (`waitForAITask`), `src/constants/aiTask.ts`; `roomApi.createRoom` và `adminApi.generateExam` chờ task.
+2. **P2.2:** `learn_guide`, `writing_rewrite`, `writing_sample_answer`, `admin_writing_guide`, cùng phần frontend. — ✅ Đã làm
+   - **Backend:**
+     - `WritingRevealService` thay `reveal_*` bằng `submit_rewrite` / `run_rewrite` và `submit_sample_answer` / `run_sample_answer`. Lock của mỗi câu được giữ khi submit và được worker nhả sau khi chạy xong.
+     - `LearnWritingService` thay `get_guide` bằng `submit_guide` / `run_guide` / `build_guide_response`.
+     - `run_admin_writing_guide` nằm trong `app/api/admin/writing.py`.
+     - Kết quả đã có sẵn thì trả task `succeeded` ngay mà không tạo job.
+     - Task có `kind` mà worker không có handler sẽ bị ghi lỗi 500, không bị kẹt.
+     - `writing_reveal_lock_ttl_seconds` và `writing_guide_lock_ttl_seconds` tăng lên 660, lớn hơn timeout của job.
+   - **Frontend:** `learnWritingApi.getGuide`, `revealRewrite`, `revealSampleAnswer` và `writingApi` (ai-guide) chờ task. Đã xóa hai hằng số không còn dùng là `WRITING_REVEAL_TIMEOUT_MS` và `WRITING_AI_GUIDE_TIMEOUT_MS`.
+3. **P2.3:** `writing_draft_feedback`, kèm việc frontend nhớ task đang chờ. — ✅ Đã làm
+   - **Backend:** `LearnWritingService` thay `request_draft_feedback` bằng ba hàm:
+     - `submit_draft_feedback`: giữ trước lượt gợi ý của câu và quota trong ngày. Nếu không submit được thì trả lại cả hai.
+     - `run_draft_feedback`.
+     - `release_draft_feedback`: trả lại lượt gợi ý khi task lỗi hoặc job bị hủy.
+   - **Frontend:** `features/learn-writing/draftFeedbackTask.ts` lưu `{taskId, orderIndex}` vào `sessionStorage` theo từng bài làm. `LearnWritingWorkspacePage` tiếp tục chờ task sau khi trang được tải lại. Đã xóa hằng số không còn dùng `LEARN_WRITING_AI_TIMEOUT_MS`.
+   - **Sửa thêm lỗi sót ở P2.2:** annotation kiểu trả về của 4 route reveal (`AITaskResponse`).
+
+### P3. Job chấm battle không bị cắt ngang — sửa BUG-03 — ✅ Đã làm
+- **Đã chốt:**
+  - `evaluation_job_timeout_seconds = 600` và `evaluation_lock_ttl_seconds = 660`, cao hơn thời gian xấu nhất của một lần gọi AI (khoảng 6 phút 10 giây).
+  - BUG-13 không phải bug: `ExamService.delete_exam` khóa đề bằng `FOR UPDATE` và trả 409 khi đề còn được phòng nào dùng, nên qua ứng dụng không thể xóa đề giữa trận. Không sửa code.
+- **Đã làm:**
+  - `BattleService.run_evaluation` bắt `asyncio.CancelledError`, đưa phòng về `pending_evaluation` với lỗi `EVALUATION_TIMEOUT_MESSAGE`, rồi ném lại lỗi đó.
+  - Phần ghi lỗi dùng chung được tách thành `BattleService._persist_evaluation_failure`. Hàm này rollback session rồi ghi trạng thái và lỗi.
+  - Phòng bị hủy vẫn được cron chấm lại như cũ, theo giới hạn `evaluation_max_attempts`.
+- **File:** `backend/app/core/config.py`, `backend/app/api/battles/services.py`.
+
+### P4. Rời phòng không làm hỏng trận đã kết thúc — sửa BUG-02, BUG-12 — ✅ Đã làm
+- **Đã chốt:** không viết script sửa dữ liệu cũ. DB local không có phòng nào bị hủy sai.
+- **Đã làm:**
+  - `leave_room` khóa dòng phòng (`lock=True`).
+  - Khi phòng ở `ROOM_ENDED_STATUSES` (`evaluating`, `pending_evaluation`, `finished`), `leave_room` chỉ xóa heartbeat. Trạng thái người chơi và phòng giữ nguyên, nên trận vẫn có trong lịch sử và người rời vẫn được chấm.
+  - `toggle_ready` và `update_room_settings` khóa dòng phòng. `kick_player` đã khóa từ trước.
+- **File:** `backend/app/api/rooms/services.py`.
+
+### P5. Chặn spam OTP và chiếm tài khoản chưa xác minh — sửa BUG-07, BUG-24 — ✅ Đã làm
+- **Đã chốt:**
+  - Khi đang trong cooldown, `register` trả 429 giống `resend_otp`, không đổi mật khẩu và không tạo OTP.
+  - Mỗi email nhận tối đa 5 OTP mỗi giờ. Đăng ký (`register` + `resend_otp`) và quên mật khẩu được đếm riêng.
+  - Xử lý BUG-24 (pre-hijacking) bằng cách bắt xác minh OTP kèm mật khẩu.
+- **Đã làm:**
+  - `AuthService._start_otp_issue` gom phần kiểm tra cooldown, giới hạn số OTP (`increment_otp_issue_count`, key `otp_issues:{purpose}:{email}`) và việc bắt đầu cooldown mới. Hàm này được dùng ở `register`, `resend_otp` và `forgot_password`.
+  - Config mới: `otp_max_issues_per_window = 5` và `otp_issue_window_seconds = 3600`.
+  - `VerifyOtpRequest` nhận thêm `password`. `verify_otp` chạy trong lock `lock:register:{email}` và kiểm tra mật khẩu sau khi OTP đúng. Nếu mật khẩu không khớp, hàm xóa OTP và trả 400 `REGISTER_PASSWORD_MISMATCH_MESSAGE`.
+  - Frontend: `useRegister` trả về `PendingRegistration {email, password}`. `App` giữ object này trong state rồi truyền vào `OtpVerificationModal` → `useOtpVerification`. Mật khẩu chỉ nằm trong bộ nhớ, không ghi vào storage.
+- **File:** `backend/app/api/auth/services.py`, `backend/app/core/redis.py`, `backend/app/core/config.py`, `backend/app/schemas/auth.py`, `frontend/src/App.tsx`, `frontend/src/features/auth/{types/index.ts,hooks/useRegister.ts,hooks/useOtpVerification.ts,components/OtpVerificationModal.tsx}`.
+
+---
+
+## Đợt 2 — Frontend ổn định
+
+### P6. Xử lý phiên hết hạn — sửa BUG-05 — ✅ Đã xử lý
+- **Kết quả:**
+  - `apiClient` chỉ coi là hết phiên khi `/auth/refresh` trả 401 hoặc 403. Khi đó nó xóa token, xóa user và phát sự kiện `auth:expired`.
+  - Mất mạng, timeout hay lỗi 5xx khi refresh chỉ làm request đó lỗi, phiên được giữ nguyên.
+  - Khi đang có `currentUser`, `App` lắng nghe `auth:expired`, gọi `resetSession` (dùng chung với `handleLogout`) và hiện banner vàng "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." trên form đăng nhập. Banner tự tắt sau 3 giây (dùng `useAutoDismissNotice`, nay nhận thêm tham số thời gian).
+- **Đề xuất:**
+  - Khi refresh thất bại, `apiClient` phát một sự kiện `auth:expired`.
+  - `App` lắng nghe sự kiện này, chạy reset state giống `handleLogout`, rồi chuyển về màn đăng nhập kèm thông báo.
+- **File:** `frontend/src/lib/apiClient.ts`, `frontend/src/App.tsx`.
+
+### P7. Ổn định callback của BattlePage và UpgradeProModal — sửa BUG-06, BUG-08 — ✅ Đã xử lý
+- **Kết quả:**
+  - BattlePage: xóa prop `onBattleFinished` (App chỉ truyền hàm rỗng), cùng 3 chỗ gọi và 3 chỗ nằm trong deps. Effect tải đề và vòng poll không còn chạy lại khi App render lại.
+  - UpgradeProModal: callback `onUpgradeSuccess` được giữ trong ref và bỏ khỏi deps. Khi đơn `completed`, modal dừng poll, chuyển sang bước 4, đổi badge thành "Đã kích hoạt PRO" màu xanh kèm câu xác nhận, và gọi `onUpgradeSuccess` đúng một lần.
+- **Đề xuất:**
+  - Bọc `onBattleFinished` và `onUpgradeSuccess` trong `useCallback` ở `App`, hoặc giữ chúng trong ref ở component con để không nằm trong deps.
+  - `UpgradeProModal`: khi đơn `completed` thì dừng poll và chuyển sang bước thành công.
+- **File:** `frontend/src/App.tsx`, `BattlePage.tsx`, `UpgradeProModal.tsx`.
+
+### P8. ErrorBoundary — sửa BUG-10 — ✅ Đã xử lý
+- **Kết quả:** thêm `components/ui/AppErrorBoundary.tsx` bọc toàn bộ app trong `main.tsx`. Khi một component lỗi lúc render, toàn màn hình hiện thẻ "Đã xảy ra lỗi hiển thị" kèm nút "Tải lại trang". Lỗi vẫn được React 19 ghi ra console qua `onCaughtError` mặc định.
+- **Đề xuất:** thêm một ErrorBoundary cấp gốc, có thông báo và nút tải lại trang.
+- **Cần chốt:** cách hiển thị khi lỗi. Đây là UI cho trạng thái lỗi nên cần người dùng duyệt theo quy định fallback.
+- **File:** `frontend/src/main.tsx`, component mới.
+
+### P9. Hoàn quota khi request bị hủy — sửa BUG-11 — ✅ Đã xử lý trong P2
+- **Kết quả:** request chỉ còn bước giữ quota rồi submit task. `submit_ai_task` và `submit_draft_feedback` hoàn lại quota trong khối `except BaseException`. Runner hoàn lại quota cả khi job bị hủy.
+- **Đề xuất:** đổi các khối hoàn quota sang `try/finally` dùng cờ `succeeded`, để vẫn hoàn quota khi gặp `CancelledError`.
+- **File:** `backend/app/api/exams/exams.py`, `backend/app/api/rooms/services.py`, `backend/app/api/learn_writing/services.py`.
+
+---
+
+## Đợt 3 — Hạ tầng
+
+### P10. Header bảo mật nginx — sửa BUG-09, BUG-23 — ✅ Đã xử lý
+- **Kết quả:**
+  - Header bảo mật chuyển vào `nginx/snippets/engbattle-security-headers.conf`, được `include` ở cấp server và trong `/assets/`, location file tĩnh và `/`.
+  - Thêm `Content-Security-Policy-Report-Only` với các nguồn: Google GIS (`gsi/client`, `gsi/style`, `gsi/`), Google Fonts, Cloudinary (`res.cloudinary.com`, `api.cloudinary.com`), VietQR (`img.vietqr.io`, `data:`).
+  - `backend/Dockerfile` đặt `FORWARDED_ALLOW_IPS="*"`. Port backend chỉ bind `127.0.0.1:8080`.
+  - `nginx/README.md` thêm bước copy snippet và cách chuyển CSP sang chế độ chặn.
+- **Việc còn lại:** sau khi kiểm tra không có vi phạm CSP trên production, đổi header sang `Content-Security-Policy`.
+- **Đề xuất:**
+  - Đưa các header bảo mật vào một snippet và `include` vào mọi `location` có `add_header`.
+  - Thêm Content-Security-Policy, cần chốt danh sách nguồn: Google GIS, Cloudinary, VietQR.
+  - Thêm `--forwarded-allow-ips` cho Uvicorn.
+- **File:** `nginx/engbattle.site.conf`, `backend/Dockerfile`.
+
+### P11. Backup an toàn — sửa BUG-14
+- **Đề xuất:**
+  - Mã hóa bản dump bằng `gpg` hoặc rclone `crypt` trước khi upload.
+  - Ghi vào tài liệu yêu cầu lưu `.env` (có `SETTINGS_ENCRYPTION_KEY`) ở nơi an toàn riêng.
+- **File:** `backup/backup_postgres.sh`, `backup/backup.env.example`, tài liệu backup.
+
+### P12. Tài liệu VPS — sửa BUG-15, BUG-16, BUG-22
+- **Đề xuất:**
+  - Thêm deploy hook cho certbot để reload nginx.
+  - Thêm `real_ip` cho Cloudflare. Nếu không dùng proxy Cloudflare thì ghi rõ trong tài liệu.
+  - Thêm `-e RUN_MIGRATIONS=false` vào các lệnh `docker compose run`.
+- **File:** `deploy/VPS_SETUP.md`, `nginx/engbattle.site.conf`.
+
+### P13. Redis — sửa BUG-20
+- **Đề xuất:**
+  - Tăng giới hạn bộ nhớ.
+  - Đặt `keep_result` hoặc TTL cho kết quả ARQ.
+  - Cân nhắc tách DB Redis riêng cho limiter.
+- **File:** `docker-compose.prod.yml`, `backend/app/worker.py`.
+
+---
+
+## Đợt 4 — Dọn dẹp
+
+### P14. Lint, code splitting, config chết — sửa BUG-17, BUG-18, BUG-19 — ✅ Đã xử lý
+- **Kết quả:**
+  - Lint: `npm run lint` sạch (trước là 8 lỗi, 2 cảnh báo).
+    - `App.tsx`: guard admin và mở hồ sơ bắt buộc chuyển sang điều chỉnh state lúc render; đổi URL `/admin` được tách vào effect riêng. Effect khôi phục phòng và effect tải quota dùng các giá trị dẫn xuất làm deps; nhánh `setQuotas(null)` bị bỏ vì `resetSession` đã làm.
+    - `BattlePage`: lần poll đầu chạy qua `setTimeout(pollProgress, 0)` và được dọn trong cleanup.
+    - `FindRoomModal`: tách dialog con, mount mới mỗi lần mở thay cho effect reset state.
+    - `RoomExitConfirmModal`: chọn nội dung bằng một biểu thức `const`, bỏ các giá trị mặc định không dùng.
+  - Code splitting: `React.lazy` cho `AdminDashboardPage`, `BattlePage`, `BattleHistoryPage`, `LearnWritingPage`, `MockWritingPage`, kèm `Suspense` hiện `PageLoadingSpinner`. Chunk chính giảm từ 843 kB xuống 474 kB.
+  - `vite.config.ts` dừng dev server và build khi thiếu `VITE_API_URL`; `apiClient` bỏ fallback localhost. Đã xóa `src/config/env.ts`.
+- **Đề xuất:**
+  - Sửa 8 lỗi lint.
+  - Dùng `React.lazy` cho các trang admin, mock-writing, learn-writing và battle.
+  - Bỏ fallback localhost: báo lỗi khi thiếu `VITE_API_URL`.
+  - Xóa `config/env.ts`.
+
+### P15. Thu hồi token sau khi đặt lại mật khẩu — sửa BUG-21
+- **Đề xuất:**
+  - Lưu `password_changed_at` (hoặc `token_version`) trên user.
+  - `get_current_user` từ chối mọi token phát hành trước thời điểm đó.
+- **Ghi chú:** cần migration.
+
+### P16. Không lưu object user vào storage — sửa BUG-25
+- **Đề xuất:**
+  - Chỉ giữ `currentUser` trong bộ nhớ React. Storage chỉ còn `access_token`.
+  - Khi tải trang mà có token, gọi `/me` để lấy user. Trong lúc chờ, hiện spinner toàn màn hình.
+  - Bỏ `getStoredUser` và các lệnh `setItem("user", ...)`.
+- **Đánh đổi:** mỗi lần tải lại trang phải chờ thêm một request trước khi giao diện hiện ra.
+- **File:** `useLogin.ts`, `useGoogleAuth.ts`, `useOtpVerification.ts`, `App.tsx`.

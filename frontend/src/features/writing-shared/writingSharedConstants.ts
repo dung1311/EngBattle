@@ -51,8 +51,6 @@ export const WRITING_STATUS_META: Record<WritingAttemptStatus, WritingStatusMeta
 
 export const WRITING_GRADING_POLL_INTERVAL_MS = 5000;
 
-export const WRITING_REVEAL_TIMEOUT_MS = 120000;
-
 export const TOEIC_LEVEL_RANGES: Array<{ min: number; max: number }> = [
     { min: 200, max: 200 },
     { min: 170, max: 190 },

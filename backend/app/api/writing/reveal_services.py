@@ -1,6 +1,6 @@
 import logging
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,14 @@ from app.core.constants import WRITING_ATTEMPT_GRADED
 from app.core.redis import get_redis
 from app.models.user import User
 from app.models.writing import WritingAnswer, WritingAttempt
+from app.schemas.ai_task import AITaskResponse
 from app.schemas.writing_attempt import WritingRewriteResponse, WritingSampleAnswerResponse
+from app.services.ai_tasks import (
+    AI_TASK_KIND_WRITING_REWRITE,
+    AI_TASK_KIND_WRITING_SAMPLE_ANSWER,
+    build_succeeded_ai_task,
+    submit_ai_task,
+)
 from .attempt_services import WritingAttemptService, ensure_prompt_guide
 
 logger = logging.getLogger(__name__)
@@ -104,12 +111,51 @@ class WritingRevealService:
         return lock_key
 
     @staticmethod
-    async def reveal_rewrite(
-        db: AsyncSession, user: User, attempt_id: uuid.UUID, mode: str, order_index: int
-    ) -> WritingRewriteResponse:
+    async def _submit_locked_task(
+        user: User, attempt_id: uuid.UUID, mode: str, order_index: int, reveal_kind: str, task_kind: str
+    ) -> AITaskResponse:
         """
-        Return the stored rewrite of a graded answer at the feedback level, generating and storing it with AI when
-        missing; available to Pro learners only.
+        Acquire the reveal lock of an answer and submit the AI task generating it; the lock is released by the task
+        or, when the submission fails, immediately.
+
+        Parameters:
+            user: Learner.
+            attempt_id: Attempt identifier.
+            mode: Attempt mode the attempt must have.
+            order_index: 1-based answer index.
+            reveal_kind: REVEAL_KIND_REWRITE or REVEAL_KIND_SAMPLE_ANSWER.
+            task_kind: AI task kind.
+
+        Returns:
+            The queued task state.
+
+        Raises:
+            HTTPException: 409 when the same content is already being generated.
+        """
+        lock_key = await WritingRevealService._acquire_lock(attempt_id, order_index, reveal_kind)
+        try:
+            return await submit_ai_task(
+                kind=task_kind,
+                owner=user,
+                params={
+                    "attempt_id": str(attempt_id),
+                    "mode": mode,
+                    "order_index": order_index,
+                    "lock_key": lock_key,
+                },
+            )
+        except BaseException:
+            redis = await get_redis()
+            await redis.delete(lock_key)
+            raise
+
+    @staticmethod
+    async def submit_rewrite(
+        db: AsyncSession, user: User, attempt_id: uuid.UUID, mode: str, order_index: int
+    ) -> AITaskResponse:
+        """
+        Return the stored rewrite of a graded answer as a succeeded task, or submit the AI task generating it;
+        available to Pro learners only.
 
         Parameters:
             db: Database session.
@@ -119,33 +165,66 @@ class WritingRevealService:
             order_index: 1-based answer index.
 
         Returns:
-            The rewrite and its level.
+            The task state; its result is a WritingRewriteResponse.
 
         Raises:
-            HTTPException: 403 for non-Pro learners; 404 when the attempt or answer is not found; 409 when the attempt
-                is not graded, the answer is empty or a generation is running; 502 when the prompt image cannot be
-                downloaded; 500 when AI fails.
+            HTTPException: 403 for non-Pro learners; 404 when the attempt or answer is not found; 409 when the
+                attempt is not graded, the answer is empty or a generation is running.
         """
         if not user.is_pro:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=REWRITE_PRO_ONLY_MESSAGE)
-        attempt, answer, level = await WritingRevealService._load_graded_answer(db, user, attempt_id, mode, order_index)
+        _, answer, level = await WritingRevealService._load_graded_answer(db, user, attempt_id, mode, order_index)
         stored: Optional[str] = answer.ai_result.get(REVEAL_KIND_REWRITE)
         if stored:
-            return WritingRewriteResponse(rewrite=stored, level=level)
+            return build_succeeded_ai_task(
+                AI_TASK_KIND_WRITING_REWRITE, WritingRewriteResponse(rewrite=stored, level=level).model_dump(mode="json")
+            )
+        return await WritingRevealService._submit_locked_task(
+            user, attempt_id, mode, order_index, REVEAL_KIND_REWRITE, AI_TASK_KIND_WRITING_REWRITE
+        )
 
-        lock_key = await WritingRevealService._acquire_lock(attempt_id, order_index, REVEAL_KIND_REWRITE)
+    @staticmethod
+    async def run_rewrite(db: AsyncSession, user: User, params: dict[str, Any]) -> dict[str, Any]:
+        """
+        Generate and store the rewrite of a graded answer at the feedback level; runs in the worker as the rewrite
+        task and releases the reveal lock when done.
+
+        Parameters:
+            db: Database session.
+            user: Learner.
+            params: Task parameters stored by submit_rewrite.
+
+        Returns:
+            The WritingRewriteResponse as JSON-compatible data.
+
+        Raises:
+            HTTPException: 403, 404 or 409 from the reveal checks; 502 when the prompt image cannot be downloaded.
+            AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI fails.
+        """
         redis = await get_redis()
         try:
+            attempt, answer, level = await WritingRevealService._load_graded_answer(
+                db, user, uuid.UUID(params["attempt_id"]), params["mode"], params["order_index"]
+            )
+            stored: Optional[str] = answer.ai_result.get(REVEAL_KIND_REWRITE)
+            if stored:
+                return WritingRewriteResponse(rewrite=stored, level=level).model_dump(mode="json")
             await gemini_key_pool.ensure_synced(db)
             raw_settings = await AISettingsService.get_raw_settings(db)
+            await db.commit()  # Release the pooled connection before the AI call
             snapshot = answer.prompt_snapshot
             image_url = snapshot.get("image_url")
+            try:
+                image = await fetch_writing_image(image_url) if image_url else None
+            except WritingImageFetchError as exc:
+                logger.warning("Writing prompt image download failed for rewrite: %s", exc)
+                raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=IMAGE_FAILED_MESSAGE) from exc
             with ai_usage_scope(user):
                 rewrite = await AIWritingGraderService.rewrite_answer(
                     task_type=answer.task_type,
                     prompt_text=snapshot["prompt_text"],
                     required_words=snapshot.get("required_words"),
-                    image=await fetch_writing_image(image_url) if image_url else None,
+                    image=image,
                     answer_text=answer.content,
                     min_words=settings.writing_task_min_words.get(answer.task_type),
                     rewrite_level_label=format_target_level(attempt.exam_type, level),
@@ -158,27 +237,20 @@ class WritingRevealService:
                     ],
                     temperature=float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
                 )
+            await db.refresh(answer)
             answer.ai_result = {**answer.ai_result, REVEAL_KIND_REWRITE: rewrite}
             await db.commit()
-        except HTTPException:
-            raise
-        except WritingImageFetchError as exc:
-            logger.warning("Writing prompt image download failed for rewrite: %s", exc)
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=IMAGE_FAILED_MESSAGE) from exc
-        except Exception as exc:
-            logger.exception("Writing rewrite generation failed for attempt %s.", attempt_id)
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=REWRITE_FAILED_MESSAGE) from exc
+            return WritingRewriteResponse(rewrite=rewrite, level=level).model_dump(mode="json")
         finally:
-            await redis.delete(lock_key)
-        return WritingRewriteResponse(rewrite=rewrite, level=level)
+            await redis.delete(params["lock_key"])
 
     @staticmethod
-    async def reveal_sample_answer(
+    async def submit_sample_answer(
         db: AsyncSession, user: User, attempt_id: uuid.UUID, mode: str, order_index: int
-    ) -> WritingSampleAnswerResponse:
+    ) -> AITaskResponse:
         """
-        Return the stored sample answer of a graded answer at the feedback level, taking it from the prompt guide
-        (generated and cached with AI when missing) and storing it on the answer.
+        Return the stored sample answer of a graded answer as a succeeded task, or submit the AI task taking it from
+        the prompt guide (generated and cached with AI when missing).
 
         Parameters:
             db: Database session.
@@ -188,49 +260,75 @@ class WritingRevealService:
             order_index: 1-based answer index.
 
         Returns:
-            The sample answer and its level.
+            The task state; its result is a WritingSampleAnswerResponse.
 
         Raises:
             HTTPException: 404 when the attempt or answer is not found; 409 when the attempt is not graded, the answer
-                is empty, its prompt was deleted or a generation is running; 502 when the prompt image cannot be
-                downloaded; 500 when AI fails.
+                is empty, its prompt was deleted or a generation is running.
         """
-        attempt, answer, level = await WritingRevealService._load_graded_answer(db, user, attempt_id, mode, order_index)
+        _, answer, level = await WritingRevealService._load_graded_answer(db, user, attempt_id, mode, order_index)
         stored: Optional[str] = answer.ai_result.get(REVEAL_KIND_SAMPLE_ANSWER)
         if stored:
-            return WritingSampleAnswerResponse(sample_answer=stored, level=level)
+            return build_succeeded_ai_task(
+                AI_TASK_KIND_WRITING_SAMPLE_ANSWER,
+                WritingSampleAnswerResponse(sample_answer=stored, level=level).model_dump(mode="json"),
+            )
         if answer.prompt_id is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PROMPT_REMOVED_MESSAGE)
+        return await WritingRevealService._submit_locked_task(
+            user, attempt_id, mode, order_index, REVEAL_KIND_SAMPLE_ANSWER, AI_TASK_KIND_WRITING_SAMPLE_ANSWER
+        )
 
-        lock_key = await WritingRevealService._acquire_lock(attempt_id, order_index, REVEAL_KIND_SAMPLE_ANSWER)
+    @staticmethod
+    async def run_sample_answer(db: AsyncSession, user: User, params: dict[str, Any]) -> dict[str, Any]:
+        """
+        Take the sample answer of a graded answer from the prompt guide at the feedback level, generating the guide
+        with AI when missing, and store it on the answer; runs in the worker as the sample answer task and releases
+        the reveal lock when done.
+
+        Parameters:
+            db: Database session.
+            user: Learner.
+            params: Task parameters stored by submit_sample_answer.
+
+        Returns:
+            The WritingSampleAnswerResponse as JSON-compatible data.
+
+        Raises:
+            HTTPException: 404 or 409 from the reveal checks or the guide lock; 502 when the prompt image cannot be
+                downloaded.
+            AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI fails.
+        """
         redis = await get_redis()
         try:
+            attempt, answer, level = await WritingRevealService._load_graded_answer(
+                db, user, uuid.UUID(params["attempt_id"]), params["mode"], params["order_index"]
+            )
+            stored: Optional[str] = answer.ai_result.get(REVEAL_KIND_SAMPLE_ANSWER)
+            if stored:
+                return WritingSampleAnswerResponse(sample_answer=stored, level=level).model_dump(mode="json")
+            if answer.prompt_id is None:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PROMPT_REMOVED_MESSAGE)
             await gemini_key_pool.ensure_synced(db)
             raw_settings = await AISettingsService.get_raw_settings(db)
-            with ai_usage_scope(user):
-                guide = await ensure_prompt_guide(
-                    db=db,
-                    prompt_id=answer.prompt_id,
-                    exam_type=attempt.exam_type,
-                    task_type=answer.task_type,
-                    snapshot=answer.prompt_snapshot,
-                    target_level=level,
-                    temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
-                )
+            try:
+                with ai_usage_scope(user):
+                    guide = await ensure_prompt_guide(
+                        db=db,
+                        prompt_id=answer.prompt_id,
+                        exam_type=attempt.exam_type,
+                        task_type=answer.task_type,
+                        snapshot=answer.prompt_snapshot,
+                        target_level=level,
+                        temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
+                    )
+            except WritingImageFetchError as exc:
+                logger.warning("Writing prompt image download failed for sample answer: %s", exc)
+                raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=IMAGE_FAILED_MESSAGE) from exc
             sample_answer = guide.sample_answer
             await db.refresh(answer)
             answer.ai_result = {**answer.ai_result, REVEAL_KIND_SAMPLE_ANSWER: sample_answer}
             await db.commit()
-        except HTTPException:
-            raise
-        except WritingImageFetchError as exc:
-            logger.warning("Writing prompt image download failed for sample answer: %s", exc)
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=IMAGE_FAILED_MESSAGE) from exc
-        except Exception as exc:
-            logger.exception("Writing sample answer generation failed for attempt %s.", attempt_id)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=SAMPLE_ANSWER_FAILED_MESSAGE
-            ) from exc
+            return WritingSampleAnswerResponse(sample_answer=sample_answer, level=level).model_dump(mode="json")
         finally:
-            await redis.delete(lock_key)
-        return WritingSampleAnswerResponse(sample_answer=sample_answer, level=level)
+            await redis.delete(params["lock_key"])

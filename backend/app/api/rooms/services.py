@@ -1,19 +1,20 @@
 import uuid
 import secrets
 import datetime
+from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_
 
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException, status
-from redis.exceptions import RedisError
 
 import logging
 from app.ai.call_log import ai_usage_scope
+from app.ai.config import DEFAULT_TEMPERATURE_GEN
 from app.services.plan_settings import get_plan_settings
 from app.core.config import settings
 from app.core.constants import EXAM_DIFFICULTY_SENTENCE_COUNTS
-from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE, format_exam_topic_rejected_message
+from app.core.exceptions import format_exam_topic_rejected_message
 from app.core.queue import enqueue_evaluation
 from app.core.redis import get_redis
 from app.core.security import async_hash_password, async_verify_password
@@ -36,6 +37,8 @@ from app.schemas.room import (
     RoomDetailResponse,
 )
 from app.schemas.exam import ExamSummary
+from app.schemas.ai_task import AITaskResponse
+from app.services.ai_tasks import AI_TASK_KIND_ROOM_CREATE, submit_ai_task
 from app.api.exams.services import ExamService, exam_source_for_creator
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
@@ -45,6 +48,7 @@ logger = logging.getLogger("engbattle.rooms")
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
 LOBBY_PARTICIPANT_STATUSES = ("joined", "ready")
+ROOM_ENDED_STATUSES = ("evaluating", "pending_evaluation", "finished")
 
 
 def get_room_heartbeat_key(room_code: str, user_id: uuid.UUID) -> str:
@@ -211,12 +215,18 @@ class RoomService:
         return cancelled_count
 
     @staticmethod
-    async def create_room(
-        db: AsyncSession,
-        user: User,
-        payload: CreateRoomRequest,
-    ) -> Room:
-        # 1. Room size check against the tier's configured limit
+    async def validate_room_request(user: User, payload: CreateRoomRequest) -> None:
+        """
+        Check the room size against the host tier and the host's daily match quota.
+
+        Parameters:
+            user: Host creating the room.
+            payload: Room creation request.
+
+        Raises:
+            HTTPException: 403 when a multi-player room requires Pro; 422 when the room exceeds the maximum size;
+                429 when the daily match quota is reached.
+        """
         plan = await get_plan_settings()
         if payload.max_players > plan.room_free_max_players and not user.is_pro:
             raise HTTPException(
@@ -228,87 +238,49 @@ class RoomService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Phòng thi đấu tối đa {plan.room_pro_max_players} người chơi.",
             )
-
-        # 2. Daily match quota check for host
         await check_user_match_quota(user)
 
-        # 3. Resolve Exam
-        if payload.is_ai_generated:
-            ai_topic = (payload.topic or "").strip()
-            if not ai_topic:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Vui lòng nhập chủ đề để AI biên soạn đề thi.",
-                )
+    @staticmethod
+    async def insert_room(
+        db: AsyncSession,
+        user: User,
+        exam: Exam,
+        name: str,
+        max_players: int,
+        match_duration_minutes: int,
+        password_hash: str | None,
+    ) -> Room:
+        """
+        Create a waiting room for an exam with the host as its first ready participant.
 
-            # Reserve one AI generation from the user's daily quota
-            quota_key = await reserve_ai_exam_quota(user)
+        Parameters:
+            db: Database session.
+            user: Host.
+            exam: Exam of the room.
+            name: Room name.
+            max_players: Maximum number of participants.
+            match_duration_minutes: Match duration in minutes.
+            password_hash: Hash of the room password, or None for a public room.
 
-            try:
-                await gemini_key_pool.ensure_synced(db)
-                raw_settings = await AISettingsService.get_raw_settings(db)
-                temp_gen = float(raw_settings.get("temperature_gen", 0.7))
-
-                with ai_usage_scope(user):
-                    generated = await AIExamGeneratorService.generate_exam(
-                        topic=ai_topic,
-                        difficulty=payload.difficulty,
-                        sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[payload.difficulty],
-                        temperature=temp_gen,
-                    )
-
-                exam = await AIExamGeneratorService.save_exam_to_db(
-                    db=db,
-                    generated=generated,
-                    difficulty=payload.difficulty,
-                    source=exam_source_for_creator(user),
-                    creator_id=user.id,
-                )
-            except Exception as exc:
-                await release_quota([quota_key])
-                if isinstance(exc, (HTTPException, RedisError)):
-                    raise
-                if isinstance(exc, ExamTopicRejectedError):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail=format_exam_topic_rejected_message(exc.reason),
-                    ) from exc
-                logger.exception("AI exam generation failed during room creation.")
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=AI_GENERATION_FAILED_MESSAGE,
-                ) from exc
-        elif payload.exam_id:
-            exam = await ExamService.get_exam_with_sentences(db, payload.exam_id, published_only=True)
-        else:
-            exam = await ExamService.get_random_exam(
-                db=db,
-                topic=payload.topic,
-                difficulty=payload.difficulty,
-            )
-
-        # 4. Generate Code & Password Hash
+        Returns:
+            The created room with participants loaded.
+        """
         room_code = await RoomService.generate_unique_room_code(db)
-        clean_password = payload.password.strip() if payload.password else None
-        pwd_hash = await async_hash_password(clean_password) if clean_password else None
-
-        # 5. Create Room instance
         room = Room(
             room_code=room_code,
-            name=payload.name.strip(),
+            name=name.strip(),
             host_id=user.id,
             exam_id=exam.id,
             sentence_count=exam.sentence_count,
-            max_players=payload.max_players,
-            has_password=bool(payload.password),
-            password_hash=pwd_hash,
+            max_players=max_players,
+            has_password=password_hash is not None,
+            password_hash=password_hash,
             status="waiting",
-            match_duration_minutes=payload.match_duration_minutes,
+            match_duration_minutes=match_duration_minutes,
         )
         db.add(room)
         await db.flush()
 
-        # Add Host as first participant
         host_participant = RoomParticipant(
             room_id=room.id,
             user_id=user.id,
@@ -323,6 +295,148 @@ class RoomService:
         await touch_room_heartbeat(room_code, user.id)
 
         return await RoomService.get_room_by_code(db, room_code)
+
+    @staticmethod
+    async def hash_room_password(password: str | None) -> str | None:
+        """
+        Hash a normalized room password.
+
+        Parameters:
+            password: Room password, or None for a public room.
+
+        Returns:
+            The password hash, or None when no password is given.
+        """
+        return await async_hash_password(password) if password else None
+
+    @staticmethod
+    async def create_room(
+        db: AsyncSession,
+        user: User,
+        payload: CreateRoomRequest,
+    ) -> Room:
+        """
+        Create a room from a chosen exam or a random published exam matching the topic and difficulty.
+
+        Parameters:
+            db: Database session.
+            user: Host.
+            payload: Room creation request without AI generation.
+
+        Returns:
+            The created room.
+
+        Raises:
+            HTTPException: 403, 422 or 429 from the room checks; 404 when no matching exam exists.
+        """
+        await RoomService.validate_room_request(user, payload)
+        if payload.exam_id:
+            exam = await ExamService.get_exam_with_sentences(db, payload.exam_id, published_only=True)
+        else:
+            exam = await ExamService.get_random_exam(
+                db=db,
+                topic=payload.topic,
+                difficulty=payload.difficulty,
+            )
+        return await RoomService.insert_room(
+            db=db,
+            user=user,
+            exam=exam,
+            name=payload.name,
+            max_players=payload.max_players,
+            match_duration_minutes=payload.match_duration_minutes,
+            password_hash=await RoomService.hash_room_password(payload.password),
+        )
+
+    @staticmethod
+    async def submit_ai_room_creation(user: User, payload: CreateRoomRequest) -> AITaskResponse:
+        """
+        Check the room request, reserve one AI exam generation and submit the task creating the AI exam and the
+        room.
+
+        Parameters:
+            user: Host.
+            payload: Room creation request with AI generation.
+
+        Returns:
+            The queued task state; its result is the room detail.
+
+        Raises:
+            HTTPException: 400 when the topic is empty; 403, 422 or 429 from the room checks or the AI exam quota.
+        """
+        await RoomService.validate_room_request(user, payload)
+        ai_topic = (payload.topic or "").strip()
+        if not ai_topic:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Vui lòng nhập chủ đề để AI biên soạn đề thi.",
+            )
+        password_hash = await RoomService.hash_room_password(payload.password)
+        quota_key = await reserve_ai_exam_quota(user)
+        return await submit_ai_task(
+            kind=AI_TASK_KIND_ROOM_CREATE,
+            owner=user,
+            params={
+                "name": payload.name,
+                "topic": ai_topic,
+                "difficulty": payload.difficulty,
+                "max_players": payload.max_players,
+                "match_duration_minutes": payload.match_duration_minutes,
+                "password_hash": password_hash,
+            },
+            quota_keys=[quota_key],
+        )
+
+    @staticmethod
+    async def run_ai_room_creation(db: AsyncSession, user: User, params: dict[str, Any]) -> dict[str, Any]:
+        """
+        Generate an AI exam and create a room for it; runs in the worker as the room creation task.
+
+        Parameters:
+            db: Database session.
+            user: Host.
+            params: Task parameters stored by submit_ai_room_creation.
+
+        Returns:
+            The room detail as JSON-compatible data.
+
+        Raises:
+            HTTPException: 422 when the topic is rejected by moderation.
+            AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI generation fails.
+        """
+        await gemini_key_pool.ensure_synced(db)
+        raw_settings = await AISettingsService.get_raw_settings(db)
+        await db.commit()  # Release the pooled connection before the AI call
+        try:
+            with ai_usage_scope(user):
+                generated = await AIExamGeneratorService.generate_exam(
+                    topic=params["topic"],
+                    difficulty=params["difficulty"],
+                    sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[params["difficulty"]],
+                    temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
+                )
+        except ExamTopicRejectedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=format_exam_topic_rejected_message(exc.reason),
+            ) from exc
+        exam = await AIExamGeneratorService.save_exam_to_db(
+            db=db,
+            generated=generated,
+            difficulty=params["difficulty"],
+            source=exam_source_for_creator(user),
+            creator_id=user.id,
+        )
+        room = await RoomService.insert_room(
+            db=db,
+            user=user,
+            exam=exam,
+            name=params["name"],
+            max_players=params["max_players"],
+            match_duration_minutes=params["match_duration_minutes"],
+            password_hash=params["password_hash"],
+        )
+        return RoomService.build_room_detail_response(room).model_dump(mode="json")
 
     @staticmethod
     async def get_waiting_rooms(
@@ -529,7 +643,7 @@ class RoomService:
         room_code: str,
         is_ready: bool,
     ) -> Room:
-        room = await RoomService.get_room_by_code(db, room_code)
+        room = await RoomService.get_room_by_code(db, room_code, lock=True)
         if room.status != "waiting":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -627,18 +741,45 @@ class RoomService:
         user: User,
         room_code: str,
     ) -> dict[str, str | bool]:
-        """Process user exit from room. Triggers evaluation when all remaining players have submitted."""
+        """
+        Process user exit from a locked room row.
+
+        Waiting and in-progress rooms update participant and room statuses and trigger evaluation when all
+        remaining players have submitted. Rooms that are evaluating, pending evaluation or finished only
+        clear the presence heartbeat of the user.
+
+        Parameters:
+            db: Active database session.
+            user: Leaving user.
+            room_code: 6-character room code.
+
+        Returns:
+            Dictionary with success flag, room_cancelled flag and a message.
+
+        Raises:
+            HTTPException: 404 when the room does not exist, 410 when it is cancelled.
+        """
         code = room_code.strip().upper()
-        room = await RoomService.get_room_by_code(db, code)
+        room = await RoomService.get_room_by_code(db, code, lock=True)
 
         participant = next((p for p in room.participants if p.user_id == user.id), None)
         if not participant:
             return {"success": True, "message": "Bạn không ở trong phòng này."}
 
+        is_host = room.host_id == user.id
+        if room.status in ROOM_ENDED_STATUSES:
+            await db.commit()
+            await clear_room_heartbeat(code, user.id)
+            return {
+                "success": True,
+                "room_cancelled": False,
+                "message": "Chủ phòng đã rời trận đấu." if is_host else "Bạn đã rời khỏi phòng đấu.",
+            }
+
         now = datetime.datetime.now(datetime.timezone.utc)
 
         # Handle host departure
-        if room.host_id == user.id:
+        if is_host:
             room_was_deleted = False
 
             if room.started_at is None:
@@ -659,9 +800,6 @@ class RoomService:
                 room.finished_at = now
                 await db.commit()
                 await enqueue_evaluation(room.id)
-            elif room.status in ("evaluating", "pending_evaluation", "finished"):
-                participant.status = "left"
-                await db.commit()
             else:
                 room.status = "cancelled"
                 for p in room.participants:
@@ -792,7 +930,7 @@ class RoomService:
         payload: UpdateRoomSettingsRequest,
     ) -> Room:
         code = room_code.strip().upper()
-        room = await RoomService.get_room_by_code(db, code)
+        room = await RoomService.get_room_by_code(db, code, lock=True)
 
         if room.host_id != user.id:
             raise HTTPException(

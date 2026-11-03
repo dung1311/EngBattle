@@ -5,12 +5,14 @@ import type { TokenResponse } from "../types";
 
 interface OtpVerificationModalProps {
     email: string;
+    password: string;
     onSuccess: (response: TokenResponse) => void;
     onCancel: () => void;
 }
 
 export const OtpVerificationModal: React.FC<OtpVerificationModalProps> = ({
     email,
+    password,
     onSuccess,
     onCancel,
 }) => {
@@ -27,6 +29,7 @@ export const OtpVerificationModal: React.FC<OtpVerificationModalProps> = ({
         clearError,
     } = useOtpVerification({
         email,
+        password,
         onSuccess,
     });
 

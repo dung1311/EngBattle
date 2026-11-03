@@ -107,8 +107,6 @@ export const ADMIN_WRITING_PAGE_SIZE = 20;
 
 export const WRITING_IMAGE_UPLOAD_TIMEOUT_MS = 60000;
 
-export const WRITING_AI_GUIDE_TIMEOUT_MS = 120000;
-
 /**
  * Returns the task types of one exam type.
  *

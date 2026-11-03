@@ -1,5 +1,5 @@
 import { apiClient } from "../../lib/apiClient";
-import { WRITING_REVEAL_TIMEOUT_MS } from "./writingSharedConstants";
+import { waitForAITask, type AITask } from "../../lib/aiTask";
 import type {
     WritingAttemptAnswer,
     WritingAttemptDetailBase,
@@ -92,12 +92,10 @@ export function createWritingAttemptApi<TDetail extends WritingAttemptDetailBase
          * @returns Rewrite and its level
          */
         async revealRewrite(attemptId: string, orderIndex: number): Promise<WritingRewriteReveal> {
-            const response = await apiClient.post<WritingRewriteReveal>(
-                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/rewrite`,
-                undefined,
-                { timeout: WRITING_REVEAL_TIMEOUT_MS }
+            const response = await apiClient.post<AITask<WritingRewriteReveal>>(
+                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/rewrite`
             );
-            return response.data;
+            return waitForAITask(response.data);
         },
 
         /**
@@ -108,12 +106,10 @@ export function createWritingAttemptApi<TDetail extends WritingAttemptDetailBase
          * @returns Sample answer and its level
          */
         async revealSampleAnswer(attemptId: string, orderIndex: number): Promise<WritingSampleAnswerReveal> {
-            const response = await apiClient.post<WritingSampleAnswerReveal>(
-                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/sample-answer`,
-                undefined,
-                { timeout: WRITING_REVEAL_TIMEOUT_MS }
+            const response = await apiClient.post<AITask<WritingSampleAnswerReveal>>(
+                `${basePath}/attempts/${attemptId}/answers/${orderIndex}/sample-answer`
             );
-            return response.data;
+            return waitForAITask(response.data);
         },
     };
 }

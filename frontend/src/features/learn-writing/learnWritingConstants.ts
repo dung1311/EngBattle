@@ -14,8 +14,6 @@ export const LEARN_WRITING_DATE_RANGE_OPTIONS: LearnWritingDateRangeOption[] = [
     { value: "all", label: "Toàn bộ thời gian", days: null },
 ];
 
-export const LEARN_WRITING_AI_TIMEOUT_MS = 120000;
-
 export const LEARN_WRITING_HISTORY_PAGE_SIZE = 20;
 
 export const LEARN_WRITING_BANK_PAGE_SIZE = 12;

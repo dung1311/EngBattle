@@ -61,14 +61,18 @@ Certbot có plugin `--nginx` có thể tự động đọc cấu hình HTTP, l�
    * Đồng ý điều khoản dịch vụ (chọn `Y`).
    * Chọn tự động chuyển hướng HTTP sang HTTPS (chọn option `2: Redirect`).
 
+6. **Chuyển sang cấu hình đầy đủ:** file bootstrap không có header bảo mật. Sau khi đã có chứng chỉ, làm tiếp các bước của **Trường hợp B**.
+
 ---
 
 ### Trường hợp B: Tự cấu hình thủ công với file `engbattle.site.conf`
 Nếu bạn đã có sẵn chứng chỉ Let's Encrypt từ trước (tại `/etc/letsencrypt/live/engbattle.site/`):
 
-1. **Sao chép file cấu hình hoàn chỉnh có SSL:**
+1. **Sao chép file cấu hình hoàn chỉnh có SSL và snippet header bảo mật:**
    ```bash
    sudo cp /var/www/engbattle/nginx/engbattle.site.conf /etc/nginx/sites-available/engbattle.site
+   sudo mkdir -p /etc/nginx/snippets
+   sudo cp /var/www/engbattle/nginx/snippets/engbattle-security-headers.conf /etc/nginx/snippets/
    ```
 
 2. **Kích hoạt site:**
@@ -92,7 +96,12 @@ Nếu bạn đã có sẵn chứng chỉ Let's Encrypt từ trước (tại `/et
 2. **Cổng chạy Backend FastAPI:**
    Upstream mặc định trỏ về `127.0.0.1:8080`. Hãy đảm bảo Uvicorn backend đang chạy trên VPS ở cổng này (thông qua `systemd service`, `screen`, `tmux` hoặc `supervisor`).
 
-3. **Tự động gia hạn chứng chỉ:**
+3. **Header bảo mật và Content-Security-Policy:**
+   * Mọi header bảo mật nằm trong `nginx/snippets/engbattle-security-headers.conf`. Snippet này được `include` ở cấp server và trong từng `location` có `add_header` riêng.
+   * CSP đang ở chế độ `Content-Security-Policy-Report-Only`: trình duyệt chỉ báo vi phạm trong console, không chặn. Sau khi dùng thử các luồng chính (đăng nhập Google, upload ảnh, thanh toán VietQR) mà console không còn báo vi phạm, đổi tên header thành `Content-Security-Policy` trong snippet rồi chạy `sudo nginx -t && sudo systemctl reload nginx`.
+   * Khi thêm dịch vụ bên ngoài mới (script, ảnh, API gọi từ trình duyệt), cần thêm nguồn đó vào CSP.
+
+4. **Tự động gia hạn chứng chỉ:**
    Certbot tự động tạo cronjob gia hạn mỗi 60-90 ngày. Bạn có thể kiểm tra thử cơ chế gia hạn tự động bằng lệnh:
    ```bash
    sudo certbot renew --dry-run

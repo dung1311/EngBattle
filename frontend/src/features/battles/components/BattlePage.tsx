@@ -38,14 +38,12 @@ interface BattlePageProps {
     room: RoomDetail;
     currentUser: User;
     onLeaveBattle: () => void;
-    onBattleFinished?: (result: BattleResult) => void;
 }
 
 export const BattlePage: React.FC<BattlePageProps> = ({
     room,
     currentUser,
     onLeaveBattle,
-    onBattleFinished,
 }) => {
     // Exam Data
     const [exam, setExam] = useState<BattleExam | null>(null);
@@ -133,9 +131,6 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                                     setBattleResult(res);
                                     setViewMode("result");
                                     setIsWaitingForResults(false);
-                                    if (onBattleFinished) {
-                                        onBattleFinished(res);
-                                    }
                                 }
                             })
                             .catch(() => {});
@@ -170,7 +165,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         return () => {
             isMounted = false;
         };
-    }, [room.room_code, totalMatchSeconds, room.status, onBattleFinished]);
+    }, [room.room_code, totalMatchSeconds, room.status]);
 
     // Focus textarea on sentence change
     useEffect(() => {
@@ -237,9 +232,6 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                         setBattleResult(res);
                         setViewMode("result");
                         setIsWaitingForResults(false);
-                        if (onBattleFinished) {
-                            onBattleFinished(res);
-                        }
                     }
                 } catch {
                     try {
@@ -256,13 +248,16 @@ export const BattlePage: React.FC<BattlePageProps> = ({
         } catch {
             // Background polling error ignored
         }
-    }, [room.room_code, onBattleFinished, viewMode, battleResult, isPendingEvaluation, currentUser.id]);
+    }, [room.room_code, viewMode, battleResult, isPendingEvaluation, currentUser.id]);
 
     useEffect(() => {
         if (viewMode === "result" || battleResult || isPendingEvaluation) return;
-        pollProgress();
+        const initialPoll = setTimeout(pollProgress, 0);
         const interval = setInterval(pollProgress, PROGRESS_POLL_INTERVAL_MS);
-        return () => clearInterval(interval);
+        return () => {
+            clearTimeout(initialPoll);
+            clearInterval(interval);
+        };
     }, [pollProgress, viewMode, battleResult, isPendingEvaluation]);
 
     // Handle tab visibility and focus change to immediately resync clock
@@ -320,9 +315,6 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                             setBattleResult(res);
                             setViewMode("result");
                             setIsWaitingForResults(false);
-                            if (onBattleFinished) {
-                                onBattleFinished(res);
-                            }
                         }
                     } catch {
                         try {
@@ -343,7 +335,7 @@ export const BattlePage: React.FC<BattlePageProps> = ({
                 }
             }
         },
-        [exam, room.room_code, onBattleFinished, viewMode, battleResult]
+        [exam, room.room_code, viewMode, battleResult]
     );
 
     // Timeout when whole match ends

@@ -1,6 +1,7 @@
 import axios from "axios";
 import { apiClient } from "../../../lib/apiClient";
-import { WRITING_AI_GUIDE_TIMEOUT_MS, WRITING_IMAGE_UPLOAD_TIMEOUT_MS } from "./writingConstants";
+import { waitForAITask, type AITask } from "../../../lib/aiTask";
+import { WRITING_IMAGE_UPLOAD_TIMEOUT_MS } from "./writingConstants";
 import type {
     AdminRegradeFailedResult,
     AdminWritingAttemptDetail,
@@ -52,10 +53,8 @@ export const writingAdminApi = {
      * @returns Generated guide
      */
     async generateGuide(payload: GenerateWritingGuidePayload): Promise<WritingGuide> {
-        const response = await apiClient.post<WritingGuide>(`${BASE_PATH}/prompts/ai-guide`, payload, {
-            timeout: WRITING_AI_GUIDE_TIMEOUT_MS,
-        });
-        return response.data;
+        const response = await apiClient.post<AITask<WritingGuide>>(`${BASE_PATH}/prompts/ai-guide`, payload);
+        return waitForAITask(response.data);
     },
 
     /**

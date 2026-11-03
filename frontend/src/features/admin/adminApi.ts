@@ -1,4 +1,5 @@
 import { apiClient } from "../../lib/apiClient";
+import { waitForAITask, type AITask } from "../../lib/aiTask";
 import type {
     AdminAIStats,
     AdminExamDetail,
@@ -89,7 +90,7 @@ export const adminApi = {
         difficulty: string;
         save_to_db: boolean;
     }): Promise<GenerateExamResponse> {
-        const response = await apiClient.post<GenerateExamResponse>(
+        const response = await apiClient.post<AITask<GenerateExamResponse>>(
             "/v1/admin/exams/generate",
             null,
             {
@@ -98,10 +99,9 @@ export const adminApi = {
                     difficulty: params.difficulty,
                     save_to_db: params.save_to_db,
                 },
-                timeout: 120000,
             }
         );
-        return response.data;
+        return waitForAITask(response.data);
     },
 
     /**

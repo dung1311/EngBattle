@@ -1,14 +1,9 @@
-import logging
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from redis.exceptions import RedisError
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.config import DEFAULT_TEMPERATURE_EVAL, DEFAULT_TEMPERATURE_GEN
-from app.ai.key_pool import gemini_key_pool
-from app.ai.services import AISettingsService, WritingImageFetchError
 from app.api.writing.attempt_responses import attempt_detail_fields, attempt_item_fields, build_attempt_answer
 from app.api.writing.attempt_services import WritingAttemptService
 from app.api.writing.reveal_services import WritingRevealService
@@ -27,11 +22,9 @@ from app.models.user import User
 from app.models.writing import WritingAttempt, WritingPrompt
 from app.schemas.learn_writing import (
     DraftFeedbackPayload,
-    DraftFeedbackResponse,
     LearnAttemptDetail,
     LearnAttemptItem,
     LearnAttemptListResponse,
-    LearnGuideResponse,
     LearnPromptItem,
     LearnPromptListResponse,
     LearnTopicItem,
@@ -40,23 +33,17 @@ from app.schemas.learn_writing import (
     UpdateAttemptLevelPayload,
 )
 from app.schemas.writing import WritingTopicRef
+from app.schemas.ai_task import AITaskResponse
 from app.schemas.writing_attempt import (
     SaveAnswerPayload,
     SubmitAttemptPayload,
     WritingAttemptAnswer,
-    WritingCorrectionResult,
-    WritingRewriteResponse,
-    WritingSampleAnswerResponse,
 )
 from .services import LearnWritingService
 
-logger = logging.getLogger("engbattle.api.learn_writing")
 
 learn_writing_router = APIRouter(prefix="/v1/learn-writing", tags=["Learn Writing"])
 
-GUIDE_FAILED_MESSAGE = "AI chưa soạn được gợi ý. Vui lòng thử lại sau."
-GUIDE_IMAGE_FAILED_MESSAGE = "Không tải được ảnh của đề để soạn gợi ý. Vui lòng thử lại sau."
-DRAFT_FEEDBACK_FAILED_MESSAGE = "AI chưa nhận xét được bản nháp. Lượt gợi ý chưa bị trừ, vui lòng thử lại sau."
 
 
 def _build_prompt_item(prompt: WritingPrompt, is_done: bool) -> LearnPromptItem:
@@ -267,7 +254,7 @@ async def update_learn_attempt_target_level(
     return await _build_attempt_detail(attempt, current_user)
 
 
-@learn_writing_router.get("/attempts/{attempt_id}/guide", response_model=LearnGuideResponse)
+@learn_writing_router.get("/attempts/{attempt_id}/guide", response_model=AITaskResponse)
 @limiter.limit(settings.rate_limit_writing_learner_guide)
 async def get_learn_attempt_guide(
     request: Request,
@@ -275,39 +262,16 @@ async def get_learn_attempt_guide(
     target_level: str = Query(..., min_length=1, max_length=10),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> LearnGuideResponse:
+) -> AITaskResponse:
     """
-    Return the practice hints of the attempt prompt for a target level, generating and caching them with AI when
-    missing.
+    Return the cached practice hints of the attempt prompt for a target level as a succeeded AI task, or submit the
+    AI task generating and caching them.
 
     Raises:
         HTTPException: 404 when the practice attempt is not found; 409 when its prompt was removed; 422 when the
-            target level is invalid; 502 when the prompt image cannot be downloaded; 500 when AI generation fails.
+            target level is invalid.
     """
-    await gemini_key_pool.ensure_synced(db)
-    raw_settings = await AISettingsService.get_raw_settings(db)
-    try:
-        guide = await LearnWritingService.get_guide(
-            db=db,
-            user=current_user,
-            attempt_id=attempt_id,
-            target_level=target_level,
-            temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
-        )
-    except WritingImageFetchError as exc:
-        logger.warning("Writing prompt image download failed for learner guide: %s", exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=GUIDE_IMAGE_FAILED_MESSAGE) from exc
-    except (HTTPException, RedisError):
-        raise
-    except Exception as exc:
-        logger.exception("Learner writing guide generation failed.")
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=GUIDE_FAILED_MESSAGE) from exc
-    return LearnGuideResponse(
-        target_level=guide.target_level,
-        outline=guide.outline,
-        vocabulary=guide.vocabulary,
-        structures=guide.structures,
-    )
+    return await LearnWritingService.submit_guide(db, current_user, attempt_id, target_level)
 
 
 @learn_writing_router.put("/attempts/{attempt_id}/answers/{order_index}", response_model=WritingAttemptAnswer)
@@ -331,7 +295,11 @@ async def save_learn_answer(
     return build_attempt_answer(answer)
 
 
-@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/feedback", response_model=DraftFeedbackResponse)
+@learn_writing_router.post(
+    "/attempts/{attempt_id}/answers/{order_index}/feedback",
+    response_model=AITaskResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 @limiter.limit(settings.rate_limit_writing_draft_feedback)
 async def request_learn_draft_feedback(
     request: Request,
@@ -340,40 +308,22 @@ async def request_learn_draft_feedback(
     payload: DraftFeedbackPayload,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> DraftFeedbackResponse:
+) -> AITaskResponse:
     """
-    Give AI next-step suggestions and the main errors of a practice draft, consuming one of the answer's requests
-    and one of the user's daily requests.
+    Reserve one of the answer's draft feedback requests and one of the user's daily requests, then submit the AI
+    task giving next-step suggestions and the main errors of the practice draft; the task result is a
+    DraftFeedbackResponse.
 
     Raises:
         HTTPException: 404 when the practice attempt or answer is not found; 409 when it is not in progress;
-            422 when the draft is too short; 429 when the request limit is reached; 502 when the prompt image cannot
-            be downloaded; 500 when AI fails.
+            422 when the draft is too short; 429 when the request limit is reached.
     """
-    await gemini_key_pool.ensure_synced(db)
-    raw_settings = await AISettingsService.get_raw_settings(db)
-    try:
-        feedback, hint_count, daily_remaining = await LearnWritingService.request_draft_feedback(
-            db=db,
-            user=current_user,
-            attempt_id=attempt_id,
-            order_index=order_index,
-            content=payload.content,
-            temperature=float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL)),
-        )
-    except WritingImageFetchError as exc:
-        logger.warning("Writing prompt image download failed for draft feedback: %s", exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=GUIDE_IMAGE_FAILED_MESSAGE) from exc
-    except (HTTPException, RedisError):
-        raise
-    except Exception as exc:
-        logger.exception("Writing draft feedback failed.")
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=DRAFT_FEEDBACK_FAILED_MESSAGE) from exc
-    return DraftFeedbackResponse(
-        suggestions=feedback.suggestions,
-        issues=[WritingCorrectionResult.model_validate(issue.model_dump()) for issue in feedback.issues],
-        hint_count=hint_count,
-        daily_remaining=daily_remaining,
+    return await LearnWritingService.submit_draft_feedback(
+        db=db,
+        user=current_user,
+        attempt_id=attempt_id,
+        order_index=order_index,
+        content=payload.content,
     )
 
 
@@ -430,7 +380,7 @@ async def abandon_learn_attempt(
     await WritingAttemptService.abandon_attempt(db, current_user, attempt_id, WRITING_MODE_PRACTICE)
 
 
-@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/rewrite", response_model=WritingRewriteResponse)
+@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/rewrite", response_model=AITaskResponse)
 @limiter.limit(settings.rate_limit_writing_reveal)
 async def reveal_learn_rewrite(
     request: Request,
@@ -438,20 +388,19 @@ async def reveal_learn_rewrite(
     order_index: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> WritingRewriteResponse:
+) -> AITaskResponse:
     """
-    Return the rewrite of a graded practice answer at the feedback level, generating it with AI on first request;
-    available to Pro learners only.
+    Return the stored rewrite of a graded practice answer as a succeeded AI task, or submit the AI task generating it
+    at the feedback level; available to Pro learners only.
 
     Raises:
         HTTPException: 403 for non-Pro learners; 404 when the practice attempt or answer is not found; 409 when the
-            attempt is not graded, the answer is empty or a generation is running; 502 when the prompt image cannot
-            be downloaded; 500 when AI fails.
+            attempt is not graded, the answer is empty or a generation is running.
     """
-    return await WritingRevealService.reveal_rewrite(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)
+    return await WritingRevealService.submit_rewrite(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)
 
 
-@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/sample-answer", response_model=WritingSampleAnswerResponse)
+@learn_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/sample-answer", response_model=AITaskResponse)
 @limiter.limit(settings.rate_limit_writing_reveal)
 async def reveal_learn_sample_answer(
     request: Request,
@@ -459,14 +408,13 @@ async def reveal_learn_sample_answer(
     order_index: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> WritingSampleAnswerResponse:
+) -> AITaskResponse:
     """
-    Return the sample answer of a graded practice answer prompt at the feedback level, generating it with AI when the
-    prompt guide has none.
+    Return the stored sample answer of a graded practice answer as a succeeded AI task, or submit the AI task taking
+    it from the prompt guide at the feedback level.
 
     Raises:
         HTTPException: 404 when the practice attempt or answer is not found; 409 when the attempt is not graded, the
-            answer is empty, its prompt was deleted or a generation is running; 502 when the prompt image cannot be
-            downloaded; 500 when AI fails.
+            answer is empty, its prompt was deleted or a generation is running.
     """
-    return await WritingRevealService.reveal_sample_answer(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)
+    return await WritingRevealService.submit_sample_answer(db, current_user, attempt_id, WRITING_MODE_PRACTICE, order_index)

@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.battles.services import BattleService, get_evaluation_lock_key
 from app.ai.client import gemini_client
+from app.api.admin.admin import run_admin_exam_generation
+from app.api.admin.writing import AI_GUIDE_FAILED_MESSAGE, run_admin_writing_guide
+from app.api.learn_writing.services import DRAFT_FEEDBACK_FAILED_MESSAGE, GUIDE_FAILED_MESSAGE, LearnWritingService
+from app.api.writing.reveal_services import REWRITE_FAILED_MESSAGE, SAMPLE_ANSWER_FAILED_MESSAGE, WritingRevealService
 from app.api.rooms.services import RoomService
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
@@ -17,16 +21,51 @@ from app.api.writing.grading_service import WritingGradingService
 from app.core.queue import (
     EVALUATE_BATTLE_JOB_NAME,
     EVALUATE_WRITING_JOB_NAME,
+    RUN_AI_TASK_JOB_NAME,
     enqueue_evaluation,
     get_arq_redis_settings,
     set_arq_pool,
 )
 from app.core.redis import redis_client
 from app.models.room import Room
+from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
+from app.services.ai_tasks import (
+    AI_TASK_KIND_ADMIN_EXAM_GENERATE,
+    AI_TASK_KIND_ADMIN_WRITING_GUIDE,
+    AI_TASK_KIND_LEARN_GUIDE,
+    AI_TASK_KIND_ROOM_CREATE,
+    AI_TASK_KIND_WRITING_DRAFT_FEEDBACK,
+    AI_TASK_KIND_WRITING_REWRITE,
+    AI_TASK_KIND_WRITING_SAMPLE_ANSWER,
+    AITaskHandler,
+    run_ai_task,
+)
 
 logger = logging.getLogger("engbattle.worker")
 
 EVALUATION_EXHAUSTED_MESSAGE = "Đã thử lại nhiều lần nhưng không thể chấm điểm AI."
+
+AI_TASK_HANDLERS: dict[str, AITaskHandler] = {
+    AI_TASK_KIND_ROOM_CREATE: AITaskHandler(
+        run=RoomService.run_ai_room_creation, failure_message=AI_GENERATION_FAILED_MESSAGE
+    ),
+    AI_TASK_KIND_ADMIN_EXAM_GENERATE: AITaskHandler(
+        run=run_admin_exam_generation, failure_message=AI_GENERATION_FAILED_MESSAGE
+    ),
+    AI_TASK_KIND_ADMIN_WRITING_GUIDE: AITaskHandler(run=run_admin_writing_guide, failure_message=AI_GUIDE_FAILED_MESSAGE),
+    AI_TASK_KIND_LEARN_GUIDE: AITaskHandler(run=LearnWritingService.run_guide, failure_message=GUIDE_FAILED_MESSAGE),
+    AI_TASK_KIND_WRITING_REWRITE: AITaskHandler(
+        run=WritingRevealService.run_rewrite, failure_message=REWRITE_FAILED_MESSAGE
+    ),
+    AI_TASK_KIND_WRITING_SAMPLE_ANSWER: AITaskHandler(
+        run=WritingRevealService.run_sample_answer, failure_message=SAMPLE_ANSWER_FAILED_MESSAGE
+    ),
+    AI_TASK_KIND_WRITING_DRAFT_FEEDBACK: AITaskHandler(
+        run=LearnWritingService.run_draft_feedback,
+        failure_message=DRAFT_FEEDBACK_FAILED_MESSAGE,
+        release=LearnWritingService.release_draft_feedback,
+    ),
+}
 
 
 def get_cron_minutes(interval_seconds: int) -> set[int]:
@@ -72,6 +111,17 @@ async def evaluate_writing_job(ctx: dict[str, Any], attempt_id: str) -> None:
     """
     async with AsyncSessionLocal() as session:
         await WritingGradingService.run_grading(session, uuid.UUID(attempt_id))
+
+
+async def run_ai_task_job(ctx: dict[str, Any], task_id: str) -> None:
+    """
+    Run a stored AI task with the handler registered for its kind.
+
+    Parameters:
+        ctx: ARQ job context.
+        task_id: Identifier of the AI task.
+    """
+    await run_ai_task(task_id, AI_TASK_HANDLERS)
 
 
 async def recover_stuck_evaluations(db: AsyncSession) -> None:
@@ -157,7 +207,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    """ARQ worker configuration for battle evaluation, writing grading and periodic maintenance."""
+    """ARQ worker configuration for battle evaluation, writing grading, AI tasks and periodic maintenance."""
 
     functions = [
         func(
@@ -172,6 +222,12 @@ class WorkerSettings:
             timeout=settings.writing_evaluation_job_timeout_seconds,
             max_tries=1,
         ),
+        func(
+            run_ai_task_job,
+            name=RUN_AI_TASK_JOB_NAME,
+            timeout=settings.ai_task_job_timeout_seconds,
+            max_tries=1,
+        ),
     ]
     cron_jobs = [
         cron(
@@ -184,6 +240,7 @@ class WorkerSettings:
     redis_settings = get_arq_redis_settings()
     job_timeout = settings.evaluation_job_timeout_seconds
     keep_result = 0
+    max_jobs = settings.worker_max_jobs
     max_tries = 1
     on_startup = startup
     on_shutdown = shutdown

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -17,6 +17,7 @@ from app.schemas.room import (
     RoomDetailResponse,
 )
 from app.schemas.exam import ExamTopicSummary
+from app.schemas.ai_task import AITaskResponse
 from app.api.exams.services import ExamService
 from .services import RoomService
 
@@ -41,22 +42,31 @@ async def list_waiting_rooms(
         topic=topic,
     )
 
-@room_router.post("", response_model=RoomDetailResponse, status_code=status.HTTP_201_CREATED)
+@room_router.post(
+    "",
+    response_model=RoomDetailResponse | AITaskResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={status.HTTP_202_ACCEPTED: {"model": AITaskResponse}},
+)
 async def create_room(
     request: Request,
+    response: Response,
     payload: CreateRoomRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> RoomDetailResponse:
+) -> RoomDetailResponse | AITaskResponse:
     """
     Create a new battle room.
     Rules:
     - max_players > 2 requires PRO membership.
     - Host can choose specific exam_id or let system random by topic/difficulty.
     - Generates 6-character room code.
+    - With is_ai_generated, returns 202 with an AI task whose result is the room detail.
     """
     if payload.is_ai_generated:
         enforce_rate_limit(request, settings.rate_limit_ai_generate_room, "ai_generate_room")
+        response.status_code = status.HTTP_202_ACCEPTED
+        return await RoomService.submit_ai_room_creation(current_user, payload)
     room = await RoomService.create_room(db, current_user, payload)
     return RoomService.build_room_detail_response(room)
 

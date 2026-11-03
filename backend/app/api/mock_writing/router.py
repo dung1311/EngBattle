@@ -24,12 +24,11 @@ from app.schemas.mock_writing import (
     MockTestItem,
     MockWritingMetaResponse,
 )
+from app.schemas.ai_task import AITaskResponse
 from app.schemas.writing_attempt import (
     SaveAnswerPayload,
     SubmitAttemptPayload,
     WritingAttemptAnswer,
-    WritingRewriteResponse,
-    WritingSampleAnswerResponse,
 )
 from .services import MockWritingService
 
@@ -241,7 +240,7 @@ async def abandon_mock_attempt(
     await WritingAttemptService.abandon_attempt(db, current_user, attempt_id, WRITING_MODE_MOCK)
 
 
-@mock_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/rewrite", response_model=WritingRewriteResponse)
+@mock_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/rewrite", response_model=AITaskResponse)
 @limiter.limit(settings.rate_limit_writing_reveal)
 async def reveal_mock_rewrite(
     request: Request,
@@ -249,20 +248,19 @@ async def reveal_mock_rewrite(
     order_index: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> WritingRewriteResponse:
+) -> AITaskResponse:
     """
-    Return the rewrite of a graded mock test answer at the feedback level, generating it with AI on first request;
-    available to Pro learners only.
+    Return the stored rewrite of a graded mock test answer as a succeeded AI task, or submit the AI task generating it
+    at the feedback level; available to Pro learners only.
 
     Raises:
         HTTPException: 403 for non-Pro learners; 404 when the mock test attempt or answer is not found; 409 when the
-            attempt is not graded, the answer is empty or a generation is running; 502 when the prompt image cannot
-            be downloaded; 500 when AI fails.
+            attempt is not graded, the answer is empty or a generation is running.
     """
-    return await WritingRevealService.reveal_rewrite(db, current_user, attempt_id, WRITING_MODE_MOCK, order_index)
+    return await WritingRevealService.submit_rewrite(db, current_user, attempt_id, WRITING_MODE_MOCK, order_index)
 
 
-@mock_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/sample-answer", response_model=WritingSampleAnswerResponse)
+@mock_writing_router.post("/attempts/{attempt_id}/answers/{order_index}/sample-answer", response_model=AITaskResponse)
 @limiter.limit(settings.rate_limit_writing_reveal)
 async def reveal_mock_sample_answer(
     request: Request,
@@ -270,14 +268,13 @@ async def reveal_mock_sample_answer(
     order_index: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> WritingSampleAnswerResponse:
+) -> AITaskResponse:
     """
-    Return the sample answer of a graded mock test answer prompt at the feedback level, generating it with AI when the
-    prompt guide has none.
+    Return the stored sample answer of a graded mock test answer as a succeeded AI task, or submit the AI task taking
+    it from the prompt guide at the feedback level.
 
     Raises:
         HTTPException: 404 when the mock test attempt or answer is not found; 409 when the attempt is not graded, the
-            answer is empty, its prompt was deleted or a generation is running; 502 when the prompt image cannot be
-            downloaded; 500 when AI fails.
+            answer is empty, its prompt was deleted or a generation is running.
     """
-    return await WritingRevealService.reveal_sample_answer(db, current_user, attempt_id, WRITING_MODE_MOCK, order_index)
+    return await WritingRevealService.submit_sample_answer(db, current_user, attempt_id, WRITING_MODE_MOCK, order_index)

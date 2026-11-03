@@ -1,6 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080/api";
+const API_BASE_URL: string = import.meta.env.VITE_API_URL;
 
 export const apiClient = axios.create({
     baseURL: API_BASE_URL,
@@ -29,6 +29,18 @@ apiClient.interceptors.request.use(
 );
 
 const REFRESH_CONFLICT_RETRY_DELAY_MS = 1000;
+const SESSION_EXPIRED_STATUSES = [401, 403];
+
+export const AUTH_EXPIRED_EVENT = "auth:expired";
+
+// Remove stored tokens and user, then notify listeners that the session has expired
+const expireSession = () => {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("user");
+    sessionStorage.removeItem("access_token");
+    sessionStorage.removeItem("user");
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+};
 
 // Call refresh endpoint; retry once when another tab rotated the shared refresh cookie first (409)
 const requestTokenRefresh = async (): Promise<string> => {
@@ -127,11 +139,11 @@ apiClient.interceptors.response.use(
             return apiClient(originalRequest);
         } catch (refreshErr) {
             processQueue(refreshErr, null);
-            // Clear expired session
-            localStorage.removeItem("access_token");
-            localStorage.removeItem("user");
-            sessionStorage.removeItem("access_token");
-            sessionStorage.removeItem("user");
+            // Expire the stored session when the refresh endpoint rejects the refresh token
+            const refreshStatus = axios.isAxiosError(refreshErr) ? refreshErr.response?.status : undefined;
+            if (refreshStatus !== undefined && SESSION_EXPIRED_STATUSES.includes(refreshStatus)) {
+                expireSession();
+            }
             return Promise.reject(refreshErr);
         } finally {
             isRefreshing = false;

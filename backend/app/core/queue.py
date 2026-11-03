@@ -8,6 +8,7 @@ from app.core.config import settings
 
 EVALUATE_BATTLE_JOB_NAME = "evaluate_battle_job"
 EVALUATE_WRITING_JOB_NAME = "evaluate_writing_job"
+RUN_AI_TASK_JOB_NAME = "run_ai_task_job"
 
 _arq_pool: Optional[ArqRedis] = None
 
@@ -90,3 +91,18 @@ async def enqueue_writing_evaluation(attempt_id: uuid.UUID, defer_seconds: int =
         _job_id=f"writing_eval:{attempt_id}:{uuid.uuid4().hex[:8]}",
         _defer_by=defer_seconds or None,
     )
+
+
+async def enqueue_ai_task(task_id: str) -> None:
+    """
+    Enqueue the job running one AI task.
+
+    Parameters:
+        task_id: Identifier of the stored AI task.
+
+    Raises:
+        RuntimeError: When the ARQ pool has not been initialized.
+    """
+    if _arq_pool is None:
+        raise RuntimeError("ARQ pool is not initialized.")
+    await _arq_pool.enqueue_job(RUN_AI_TASK_JOB_NAME, task_id, _job_id=f"ai_task:{task_id}")

@@ -29,6 +29,12 @@ export interface GoogleConfigResponse {
 export interface VerifyOtpRequest {
   email: string;
   otp: string;
+  password: string;
+}
+
+export interface PendingRegistration {
+  email: string;
+  password: string;
 }
 
 export interface ResendOtpRequest {

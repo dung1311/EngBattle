@@ -34,29 +34,28 @@ export const RoomExitConfirmModal: React.FC<RoomExitConfirmModalProps> = ({
     // Determine context-specific messaging
     const isInBattle = roomStatus === "in_progress" || roomStatus === "evaluating";
 
-    let title = "Xác nhận rời phòng?";
-    let description = "Bạn có chắc chắn muốn quay về danh sách phòng thi?";
-    let confirmText = "Rời phòng";
-    let cancelText = "Ở lại";
-
-    if (isInBattle) {
-        title = "Rời khỏi trận đấu?";
-        description =
-            "Trận so tài đang diễn ra. Nếu rời đi bây giờ, bạn sẽ bị xử thua và bài làm của bạn sẽ không được hoàn thành. Bạn có chắc chắn muốn rời trận và quay về danh sách phòng?";
-        confirmText = "Xác nhận rời trận";
-        cancelText = "Tiếp tục thi đấu";
-    } else if (isHost) {
-        title = "Hủy phòng đấu?";
-        description =
-            "Bạn đang là chủ phòng. Nếu bạn rời đi bây giờ, phòng đấu sẽ bị hủy bỏ và tất cả người chơi khác sẽ bị đẩy ra ngoài.";
-        confirmText = "Xác nhận hủy phòng";
-        cancelText = "Ở lại phòng";
-    } else {
-        title = "Rời khỏi phòng chờ?";
-        description = "Bạn có chắc chắn muốn rời khỏi phòng chờ này để quay lại danh sách phòng thi?";
-        confirmText = "Rời phòng";
-        cancelText = "Ở lại phòng";
-    }
+    const { title, description, confirmText, cancelText } = isInBattle
+        ? {
+              title: "Rời khỏi trận đấu?",
+              description:
+                  "Trận so tài đang diễn ra. Nếu rời đi bây giờ, bạn sẽ bị xử thua và bài làm của bạn sẽ không được hoàn thành. Bạn có chắc chắn muốn rời trận và quay về danh sách phòng?",
+              confirmText: "Xác nhận rời trận",
+              cancelText: "Tiếp tục thi đấu",
+          }
+        : isHost
+          ? {
+                title: "Hủy phòng đấu?",
+                description:
+                    "Bạn đang là chủ phòng. Nếu bạn rời đi bây giờ, phòng đấu sẽ bị hủy bỏ và tất cả người chơi khác sẽ bị đẩy ra ngoài.",
+                confirmText: "Xác nhận hủy phòng",
+                cancelText: "Ở lại phòng",
+            }
+          : {
+                title: "Rời khỏi phòng chờ?",
+                description: "Bạn có chắc chắn muốn rời khỏi phòng chờ này để quay lại danh sách phòng thi?",
+                confirmText: "Rời phòng",
+                cancelText: "Ở lại phòng",
+            };
 
     return (
         <div

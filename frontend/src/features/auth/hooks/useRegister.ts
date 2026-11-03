@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { authApi } from "../api/authApi";
-import type { UserRegisterRequest, MessageResponse } from "../types";
+import type { UserRegisterRequest, MessageResponse, PendingRegistration } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 
 interface UseRegisterOptions {
-    onSuccess?: (response: MessageResponse, email: string) => void;
+    onSuccess?: (response: MessageResponse, registration: PendingRegistration) => void;
     onError?: (message: string) => void;
 }
 
@@ -25,7 +25,7 @@ export const useRegister = (options?: UseRegisterOptions) => {
             };
 
             const response = await authApi.register(cleanPayload);
-            options?.onSuccess?.(response, cleanEmail);
+            options?.onSuccess?.(response, cleanPayload);
             return response;
         } catch (err) {
             const message = getErrorMessage(err);

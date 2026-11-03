@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { Header } from "./components/layout/Header";
 import {
     LoginForm,
@@ -9,18 +9,21 @@ import {
     useLogin,
     useGoogleAuth,
     authApi,
+    type PendingRegistration,
 } from "./features/auth";
 import { getSafeAvatarUrl } from "./constants/avatars";
 import { ADMIN_PATH, ROOT_PATH, isKnownPath, normalizePath } from "./constants/routes";
 import { NotFoundModal } from "./components/ui/NotFoundModal";
+import { PageLoadingSpinner } from "./components/ui/PageLoadingSpinner";
+import { SESSION_EXPIRED_MESSAGE, SESSION_EXPIRED_NOTICE_DISMISS_MS } from "./constants/notice";
+import { useAutoDismissNotice } from "./hooks/useAutoDismissNotice";
+import { AUTH_EXPIRED_EVENT } from "./lib/apiClient";
 import {
     profileApi,
     ProfileDropdownModal,
     ProfileSettingsModal,
 } from "./features/profile";
 import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./features/rooms";
-import { BattlePage, BattleHistoryPage } from "./features/battles";
-import { AdminDashboardPage } from "./features/admin";
 import {
     OrderStatusButton,
     OrderStatusModal,
@@ -28,8 +31,6 @@ import {
     paymentApi,
     type UserOrdersResponse,
 } from "./features/subscription";
-import { LearnWritingPage } from "./features/learn-writing";
-import { MockWritingPage } from "./features/mock-writing";
 import { AppSidebar, type MainNavTab } from "./components/layout/AppSidebar";
 import type { RoomDetail } from "./features/rooms";
 import type { User } from "./types/user";
@@ -40,6 +41,11 @@ import {
     Settings,
 } from "lucide-react";
 
+const BattlePage = lazy(() => import("./features/battles").then((m) => ({ default: m.BattlePage })));
+const BattleHistoryPage = lazy(() => import("./features/battles").then((m) => ({ default: m.BattleHistoryPage })));
+const AdminDashboardPage = lazy(() => import("./features/admin").then((m) => ({ default: m.AdminDashboardPage })));
+const LearnWritingPage = lazy(() => import("./features/learn-writing").then((m) => ({ default: m.LearnWritingPage })));
+const MockWritingPage = lazy(() => import("./features/mock-writing").then((m) => ({ default: m.MockWritingPage })));
 
 const getStoredUser = (): User | null => {
     try {
@@ -72,8 +78,9 @@ const resolveIsNotFound = (): boolean => {
 
 export default function App() {
     const [mode, setMode] = useState<"login" | "register" | "forgot-password">("login");
-    const [pendingOtpEmail, setPendingOtpEmail] = useState<string | null>(null);
+    const [pendingRegistration, setPendingRegistration] = useState<PendingRegistration | null>(null);
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
+    const [sessionExpiredMessage, setSessionExpiredMessage] = useAutoDismissNotice(SESSION_EXPIRED_NOTICE_DISMISS_MS);
     const [currentUser, setCurrentUser] = useState<User | null>(() => getStoredUser());
 
     // Main Navigation & Sidebar State
@@ -100,13 +107,17 @@ export default function App() {
         return () => window.removeEventListener("popstate", handlePopState);
     }, []);
 
-    // Guard: Redirect non-admin users if attempting to access /admin
+    // Guard: leave the admin view during render when the logged-in user is not an admin
+    if (isAdminView && currentUser && currentUser.role !== "admin") {
+        setIsAdminView(false);
+    }
+
+    // Guard: replace the /admin URL with the root path while the admin view is closed
     useEffect(() => {
-        if (isAdminView && currentUser && currentUser.role !== "admin") {
-            setIsAdminView(false);
+        if (!isAdminView && normalizePath(window.location.pathname) === ADMIN_PATH) {
             window.history.pushState({}, "", ROOT_PATH);
         }
-    }, [isAdminView, currentUser]);
+    }, [isAdminView]);
 
     const handleNavigateToAdmin = () => {
         setIsAdminView(true);
@@ -120,9 +131,11 @@ export default function App() {
     };
 
     // Restore active room from session storage on mount or login
+    const currentUserId = currentUser?.id ?? null;
+    const hasCurrentRoom = currentRoom !== null;
     useEffect(() => {
         const savedRoomCode = sessionStorage.getItem("active_room_code");
-        if (savedRoomCode && currentUser && !currentRoom) {
+        if (savedRoomCode && currentUserId && !hasCurrentRoom) {
             roomApi
                 .getRoomDetail(savedRoomCode)
                 .then((res) => {
@@ -136,7 +149,7 @@ export default function App() {
                     sessionStorage.removeItem("active_room_code");
                 });
         }
-    }, [currentUser?.id]);
+    }, [currentUserId, hasCurrentRoom]);
 
     const handleQuotasChanged = () => {
         profileApi
@@ -229,11 +242,10 @@ export default function App() {
         currentUser && (!currentUser.gender || !currentUser.birth_date || !currentUser.display_name?.trim())
     );
 
-    useEffect(() => {
-        if (isProfileIncomplete) {
-            setIsProfileSettingsOpen(true);
-        }
-    }, [isProfileIncomplete]);
+    // Open profile settings during render while the profile is incomplete
+    if (isProfileIncomplete && !isProfileSettingsOpen) {
+        setIsProfileSettingsOpen(true);
+    }
 
     const handleMouseEnterProfile = () => {
         // Clear pending close timer
@@ -332,14 +344,12 @@ export default function App() {
 
     const pendingOrder = currentUser && !currentUser.is_pro ? myOrders?.pending ?? null : null;
 
-    // Load daily quotas when user changes
+    // Load daily quotas when the logged-in user or their tier changes
+    const currentUserTier = currentUser?.tier ?? null;
     useEffect(() => {
-        if (currentUser) {
-            profileApi.getQuotas().then(setQuotas).catch(() => { });
-        } else {
-            setQuotas(null);
-        }
-    }, [currentUser?.id, currentUser?.tier]);
+        if (!currentUserId) return;
+        profileApi.getQuotas().then(setQuotas).catch(() => { });
+    }, [currentUserId, currentUserTier]);
 
     // Registration hook
     const {
@@ -348,8 +358,8 @@ export default function App() {
         error: registerError,
         clearError: clearRegisterError,
     } = useRegister({
-        onSuccess: (_response, email) => {
-            setPendingOtpEmail(email);
+        onSuccess: (_response, registration) => {
+            setPendingRegistration(registration);
         },
     });
 
@@ -363,6 +373,7 @@ export default function App() {
         onSuccess: (response) => {
             setCurrentUser(response.user);
             setSuccessMessage(null);
+            setSessionExpiredMessage(null);
         },
     });
 
@@ -376,6 +387,7 @@ export default function App() {
         onSuccess: (response) => {
             setCurrentUser(response.user);
             setSuccessMessage(null);
+            setSessionExpiredMessage(null);
         },
     });
 
@@ -384,8 +396,22 @@ export default function App() {
         clearLoginError();
         clearGoogleError();
         setSuccessMessage(null);
+        setSessionExpiredMessage(null);
         setMode(nextMode);
     };
+
+    // Clear stored auth data and reset session-bound UI state to the login screen
+    const resetSession = useCallback(() => {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user");
+        sessionStorage.clear();
+        setCurrentUser(null);
+        setCurrentRoom(null);
+        setIsProfileDropdownOpen(false);
+        setIsProfileSettingsOpen(false);
+        setQuotas(null);
+        setMode("login");
+    }, []);
 
     const handleLogout = async () => {
         try {
@@ -393,17 +419,22 @@ export default function App() {
         } catch {
             // ignore network logout errors
         } finally {
-            localStorage.removeItem("access_token");
-            localStorage.removeItem("user");
-            sessionStorage.clear();
-            setCurrentUser(null);
-            setCurrentRoom(null);
-            setIsProfileDropdownOpen(false);
-            setIsProfileSettingsOpen(false);
-            setQuotas(null);
-            setMode("login");
+            resetSession();
         }
     };
+
+    // Reset the session and show the expiry notice when the API client reports an expired session while logged in
+    useEffect(() => {
+        if (!currentUser) {
+            return;
+        }
+        const handleAuthExpired = () => {
+            resetSession();
+            setSessionExpiredMessage(SESSION_EXPIRED_MESSAGE);
+        };
+        window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+        return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired);
+    }, [currentUser, resetSession, setSessionExpiredMessage]);
 
     // Upgrade to Pro (VietQR subscription modal)
     const handleUpgradePro = () => {
@@ -424,10 +455,12 @@ export default function App() {
 
     if (currentUser && isAdminView && currentUser.role === "admin") {
         return (
-            <AdminDashboardPage
-                currentUser={currentUser}
-                onBackToApp={handleBackFromAdmin}
-            />
+            <Suspense fallback={<PageLoadingSpinner isFullScreen />}>
+                <AdminDashboardPage
+                    currentUser={currentUser}
+                    onBackToApp={handleBackFromAdmin}
+                />
+            </Suspense>
         );
     }
 
@@ -550,14 +583,13 @@ export default function App() {
             {currentUser ? (
                 currentRoom ? (
                     ["in_progress", "evaluating", "pending_evaluation", "finished"].includes(currentRoom.status) ? (
-                        <BattlePage
-                            room={currentRoom}
-                            currentUser={currentUser}
-                            onLeaveBattle={handleLeaveRoom}
-                            onBattleFinished={() => {
-                                // Result transition
-                            }}
-                        />
+                        <Suspense fallback={<PageLoadingSpinner />}>
+                            <BattlePage
+                                room={currentRoom}
+                                currentUser={currentUser}
+                                onLeaveBattle={handleLeaveRoom}
+                            />
+                        </Suspense>
                     ) : (
                         <WaitingRoomPage
                             room={currentRoom}
@@ -578,38 +610,57 @@ export default function App() {
                             onClose={() => setIsSidebarOpen(false)}
                             onOpen={() => setIsSidebarOpen(true)}
                         />
-                        {mainNavTab === "battle" ? (
-                            <RoomListPage
-                                currentUser={currentUser}
-                                onEnterRoom={handleEnterRoom}
-                                onUpgradePro={() => setIsUpgradeModalOpen(true)}
-                                onQuotasChanged={handleQuotasChanged}
-                                isSidebarOpen={isSidebarOpen}
-                            />
-                        ) : mainNavTab === "history" ? (
-                            <BattleHistoryPage
-                                currentUser={currentUser}
-                                isSidebarOpen={isSidebarOpen}
-                                onBackToBattle={() => setMainNavTab("battle")}
-                            />
-                        ) : mainNavTab === "learn-writing" ? (
-                            <LearnWritingPage
-                                currentUser={currentUser}
-                                onUpgradePro={() => setIsUpgradeModalOpen(true)}
-                                onQuotasChanged={handleQuotasChanged}
-                            />
-                        ) : mainNavTab === "mock-writing" ? (
-                            <MockWritingPage
-                                currentUser={currentUser}
-                                quotas={quotas}
-                                onUpgradePro={() => setIsUpgradeModalOpen(true)}
-                                onQuotasChanged={handleQuotasChanged}
-                            />
-                        ) : null}
+                        <Suspense fallback={<PageLoadingSpinner />}>
+                            {mainNavTab === "battle" ? (
+                                <RoomListPage
+                                    currentUser={currentUser}
+                                    onEnterRoom={handleEnterRoom}
+                                    onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                    onQuotasChanged={handleQuotasChanged}
+                                    isSidebarOpen={isSidebarOpen}
+                                />
+                            ) : mainNavTab === "history" ? (
+                                <BattleHistoryPage
+                                    currentUser={currentUser}
+                                    isSidebarOpen={isSidebarOpen}
+                                    onBackToBattle={() => setMainNavTab("battle")}
+                                />
+                            ) : mainNavTab === "learn-writing" ? (
+                                <LearnWritingPage
+                                    currentUser={currentUser}
+                                    onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                    onQuotasChanged={handleQuotasChanged}
+                                />
+                            ) : mainNavTab === "mock-writing" ? (
+                                <MockWritingPage
+                                    currentUser={currentUser}
+                                    quotas={quotas}
+                                    onUpgradePro={() => setIsUpgradeModalOpen(true)}
+                                    onQuotasChanged={handleQuotasChanged}
+                                />
+                            ) : null}
+                        </Suspense>
                     </div>
                 )
             ) : (
                 <main className="flex-1 flex flex-col items-center justify-center p-4">
+                    {/* Session expiry warning banner */}
+                        {sessionExpiredMessage && mode === "login" && (
+                            <div
+                                role="alert"
+                                className="w-full max-w-md mb-4 p-3.5 bg-amber-50 border border-amber-200 text-amber-800 text-[13px] rounded-card flex items-center justify-between shadow-sm animate-fadeIn"
+                            >
+                                <span>{sessionExpiredMessage}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setSessionExpiredMessage(null)}
+                                    className="text-amber-600 hover:text-amber-900 font-bold ml-2 text-sm cursor-pointer"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        )}
+
                     {/* Global Success Notification banner if any */}
 
                         {successMessage && mode === "login" && (
@@ -662,16 +713,17 @@ export default function App() {
                 )}
 
                 {/* OTP Verification Modal */}
-                {pendingOtpEmail && (
+                {pendingRegistration && (
                     <OtpVerificationModal
-                        email={pendingOtpEmail}
+                        email={pendingRegistration.email}
+                        password={pendingRegistration.password}
                         onSuccess={(response) => {
-                            setPendingOtpEmail(null);
+                            setPendingRegistration(null);
                             setCurrentUser(response.user);
                             setIsProfileSettingsOpen(true);
                             setSuccessMessage(null);
                         }}
-                        onCancel={() => setPendingOtpEmail(null)}
+                        onCancel={() => setPendingRegistration(null)}
                     />
                 )}
 

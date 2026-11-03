@@ -6,15 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import ColumnElement, select, func, or_, and_
 from sqlalchemy.orm import selectinload
-from redis.exceptions import RedisError
 
 from app.ai.call_log import ai_usage_scope
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE, format_exam_topic_rejected_message
+from app.core.exceptions import format_exam_topic_rejected_message
 from app.core.limiter import limiter
 from app.core.queue import enqueue_evaluation
 from app.core.permissions import require_admin
+from app.ai.config import DEFAULT_TEMPERATURE_GEN
+from app.schemas.ai_task import AITaskResponse
+from app.services.ai_tasks import AI_TASK_KIND_ADMIN_EXAM_GENERATE, submit_ai_task
 from app.models.ai_api_log import AIApiLog
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
@@ -244,61 +246,76 @@ async def delete_ai_key(
     return await AISettingsService.delete_key_by_index(db, key_index)
 
 
-@admin_router.post("/exams/generate", response_model=dict)
+@admin_router.post(
+    "/exams/generate", response_model=AITaskResponse, status_code=status.HTTP_202_ACCEPTED
+)
 @limiter.limit(settings.rate_limit_ai_generate_room)
 async def generate_exam_with_ai(
     request: Request,
     topic: str = Query(..., min_length=2, max_length=200),
     difficulty: str = Query(default="medium", pattern=EXAM_DIFFICULTY_PATTERN),
     save_to_db: bool = True,
-    db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin()),
-) -> dict[str, Any]:
-    """Generate a complete exam using AI. Optionally persist immediately to DB."""
+) -> AITaskResponse:
+    """Submit an AI task generating a complete exam, optionally persisted to DB; the task result holds the exam."""
+    return await submit_ai_task(
+        kind=AI_TASK_KIND_ADMIN_EXAM_GENERATE,
+        owner=admin,
+        params={"topic": topic.strip(), "difficulty": difficulty, "save_to_db": save_to_db},
+    )
+
+
+async def run_admin_exam_generation(db: AsyncSession, admin: User, params: dict[str, Any]) -> dict[str, Any]:
+    """
+    Generate an exam with AI and optionally persist it; runs in the worker as the admin exam generation task.
+
+    Parameters:
+        db: Database session.
+        admin: Admin who submitted the task.
+        params: Task parameters with topic, difficulty and save_to_db.
+
+    Returns:
+        Dictionary with success, the saved exam ID or None, the difficulty and the generated exam data.
+
+    Raises:
+        HTTPException: 422 when the topic is rejected by moderation.
+        AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI generation fails.
+    """
     await gemini_key_pool.ensure_synced(db)
-
+    raw_settings = await AISettingsService.get_raw_settings(db)
+    await db.commit()  # Release the pooled connection before the AI call
+    difficulty = params["difficulty"]
     try:
-        raw_settings = await AISettingsService.get_raw_settings(db)
-        temp_gen = float(raw_settings.get("temperature_gen", 0.7))
-
         with ai_usage_scope(admin):
             generated = await AIExamGeneratorService.generate_exam(
-                topic=topic.strip(),
+                topic=params["topic"],
                 difficulty=difficulty,
                 sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
-                temperature=temp_gen,
+                temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
             )
-
-        exam_id = None
-        if save_to_db:
-            exam_obj = await AIExamGeneratorService.save_exam_to_db(
-                db=db,
-                generated=generated,
-                difficulty=difficulty,
-                source=EXAM_SOURCE_ADMIN,
-                creator_id=admin.id,
-            )
-            exam_id = str(exam_obj.id)
-
-        return {
-            "success": True,
-            "exam_id": exam_id,
-            "difficulty": difficulty,
-            "data": generated.model_dump(),
-        }
-    except (HTTPException, RedisError):
-        raise
     except ExamTopicRejectedError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=format_exam_topic_rejected_message(exc.reason),
         ) from exc
-    except Exception:
-        logger.exception("AI exam generation failed for admin request.")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=AI_GENERATION_FAILED_MESSAGE,
+
+    exam_id = None
+    if params["save_to_db"]:
+        exam_obj = await AIExamGeneratorService.save_exam_to_db(
+            db=db,
+            generated=generated,
+            difficulty=difficulty,
+            source=EXAM_SOURCE_ADMIN,
+            creator_id=admin.id,
         )
+        exam_id = str(exam_obj.id)
+
+    return {
+        "success": True,
+        "exam_id": exam_id,
+        "difficulty": difficulty,
+        "data": generated.model_dump(mode="json"),
+    }
 
 
 def _build_admin_exam_item(exam: Exam, room_count: int) -> AdminExamItem:

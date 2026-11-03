@@ -6,11 +6,12 @@ import { OTP_RESEND_COOLDOWN_SECONDS } from "../constants/auth";
 
 interface UseOtpVerificationOptions {
     email: string;
+    password: string;
     onSuccess?: (response: TokenResponse) => void;
     onError?: (message: string) => void;
 }
 
-export const useOtpVerification = ({ email, onSuccess, onError }: UseOtpVerificationOptions) => {
+export const useOtpVerification = ({ email, password, onSuccess, onError }: UseOtpVerificationOptions) => {
     const [isVerifying, setIsVerifying] = useState(false);
     const [isResending, setIsResending] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -32,6 +33,7 @@ export const useOtpVerification = ({ email, onSuccess, onError }: UseOtpVerifica
             const response = await authApi.verifyOtp({
                 email: email.trim().toLowerCase(),
                 otp: otp.trim(),
+                password,
             });
 
             // Save session to storage (Refresh token is securely handled by HttpOnly cookie!)

@@ -11,11 +11,35 @@ import { useWritingGradingPoll, useWritingSaveShortcut } from "../../writing-sha
 import { WRITING_STATUS_META, countWords } from "../../writing-shared/writingSharedConstants";
 import { learnWritingApi } from "../learnWritingApi";
 import type { DraftFeedback, LearnAttemptDetail, LearnWritingMeta } from "../learnWritingTypes";
+import { getPendingDraftFeedback, resumeDraftFeedbackTask } from "../draftFeedbackTask";
 import { LearnWritingDraftFeedbackCard } from "./LearnWritingDraftFeedbackCard";
 import { LearnWritingGuidePanel } from "./LearnWritingGuidePanel";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { NoticeToast, type NoticeToastState } from "../../../components/ui/NoticeToast";
 import { useAutoDismissNotice } from "../../../hooks/useAutoDismissNotice";
+
+/**
+ * Apply the request counters returned with a draft feedback to an attempt.
+ *
+ * @param attempt - Current attempt, or null while loading
+ * @param orderIndex - 1-based answer index the feedback belongs to
+ * @param feedback - Draft feedback
+ * @returns The attempt with updated daily remaining requests and answer request count
+ */
+const withFeedbackCounters = (
+    attempt: LearnAttemptDetail | null,
+    orderIndex: number,
+    feedback: DraftFeedback
+): LearnAttemptDetail | null =>
+    attempt
+        ? {
+              ...attempt,
+              draft_feedback_daily_remaining: feedback.daily_remaining,
+              answers: attempt.answers.map((a) =>
+                  a.order_index === orderIndex ? { ...a, hint_count: feedback.hint_count } : a
+              ),
+          }
+        : attempt;
 
 interface LearnWritingWorkspacePageProps {
     attemptId: string;
@@ -45,7 +69,8 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
     const [actionError, setActionError] = useState<string | null>(null);
     const [notice, setNotice] = useAutoDismissNotice<NoticeToastState>();
     const [draftFeedback, setDraftFeedback] = useState<DraftFeedback | null>(null);
-    const [isFeedbackLoading, setIsFeedbackLoading] = useState(false);
+    const [pendingFeedback] = useState(() => getPendingDraftFeedback(attemptId));
+    const [isFeedbackLoading, setIsFeedbackLoading] = useState(pendingFeedback !== null);
     const drafts = useWritingAnswerDrafts(attemptId, isPro, learnWritingApi.saveAnswer);
     const { loadDrafts } = drafts;
 
@@ -69,6 +94,27 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
             isCancelled = true;
         };
     }, [attemptId, loadDrafts]);
+
+    // Resume the draft feedback task awaited before a reload
+    useEffect(() => {
+        if (!pendingFeedback) return;
+        let isCancelled = false;
+        resumeDraftFeedbackTask(attemptId, pendingFeedback)
+            .then((feedback) => {
+                if (isCancelled) return;
+                setDraftFeedback(feedback);
+                setAttempt((prev) => withFeedbackCounters(prev, pendingFeedback.orderIndex, feedback));
+            })
+            .catch((err: unknown) => {
+                if (!isCancelled) setActionError(getErrorMessage(err));
+            })
+            .finally(() => {
+                if (!isCancelled) setIsFeedbackLoading(false);
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [attemptId, pendingFeedback]);
 
     useWritingGradingPoll<LearnAttemptDetail>(attemptId, isAwaitingGrade, learnWritingApi.getAttempt, setAttempt, setActionError);
 
@@ -150,17 +196,7 @@ export const LearnWritingWorkspacePage: React.FC<LearnWritingWorkspacePageProps>
         try {
             const feedback = await learnWritingApi.requestDraftFeedback(attempt.id, orderIndex, drafts.contents[orderIndex] ?? "");
             setDraftFeedback(feedback);
-            setAttempt((prev) =>
-                prev
-                    ? {
-                        ...prev,
-                        draft_feedback_daily_remaining: feedback.daily_remaining,
-                        answers: prev.answers.map((a) =>
-                            a.order_index === orderIndex ? { ...a, hint_count: feedback.hint_count } : a
-                        ),
-                    }
-                    : prev
-            );
+            setAttempt((prev) => withFeedbackCounters(prev, orderIndex, feedback));
             onQuotasChanged();
         } catch (err: unknown) {
             setActionError(getErrorMessage(err));
