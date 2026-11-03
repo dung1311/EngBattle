@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from redis.exceptions import RedisError
+from app.ai.call_log import ai_usage_scope
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
@@ -122,13 +123,14 @@ async def generate_exam_user(
         model_name = raw_settings.get("model_name") or None
         temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
-        generated = await AIExamGeneratorService.generate_exam(
-            topic=topic.strip(),
-            difficulty=difficulty,
-            sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
-            model=model_name,
-            temperature=temp_gen,
-        )
+        with ai_usage_scope(current_user):
+            generated = await AIExamGeneratorService.generate_exam(
+                topic=topic.strip(),
+                difficulty=difficulty,
+                sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[difficulty],
+                model=model_name,
+                temperature=temp_gen,
+            )
 
         exam = await AIExamGeneratorService.save_exam_to_db(
             db=db,

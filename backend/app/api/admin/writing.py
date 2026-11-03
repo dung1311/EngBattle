@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.call_log import ai_usage_scope
 from app.ai.config import DEFAULT_TEMPERATURE_GEN
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services import AISettingsService, AIWritingGuideGeneratorService, WritingImageFetchError
@@ -254,16 +255,17 @@ async def generate_writing_prompt_guide(
     await gemini_key_pool.ensure_synced(db)
     try:
         raw_settings = await AISettingsService.get_raw_settings(db)
-        generated = await AIWritingGuideGeneratorService.generate_guide(
-            exam_type=payload.exam_type,
-            task_type=payload.task_type,
-            prompt_text=payload.prompt_text,
-            image_url=payload.image_url,
-            required_words=payload.required_words,
-            target_level=payload.target_level,
-            model=raw_settings.get("model_name") or None,
-            temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
-        )
+        with ai_usage_scope(admin):
+            generated = await AIWritingGuideGeneratorService.generate_guide(
+                exam_type=payload.exam_type,
+                task_type=payload.task_type,
+                prompt_text=payload.prompt_text,
+                image_url=payload.image_url,
+                required_words=payload.required_words,
+                target_level=payload.target_level,
+                model=raw_settings.get("model_name") or None,
+                temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
+            )
     except WritingImageFetchError as exc:
         logger.warning("Writing prompt image download failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=AI_GUIDE_IMAGE_FAILED_MESSAGE) from exc

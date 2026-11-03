@@ -10,10 +10,17 @@ class PaymentPlanItem(BaseModel):
     price: int
     original_price: int
     discount_percent: int
-    daily_cost: int
     is_popular: bool = False
     is_best_value: bool = False
     features: list[str] = Field(default_factory=list)
+
+
+class TierComparisonRow(BaseModel):
+    """Schema for one Free vs PRO feature comparison row; a None tier value means the feature is not included."""
+    key: str
+    label: str
+    free: Optional[str] = None
+    pro: Optional[str] = None
 
 
 class CreatePaymentOrderRequest(BaseModel):
@@ -49,6 +56,23 @@ class PaymentOrderStatusResponse(BaseModel):
     completed_at: Optional[str] = None
     expires_at: str
     message: Optional[str] = None
+
+
+class UserOrderSummary(BaseModel):
+    """A payment order of the current user as shown in the order status views."""
+    order_code: str
+    status: str
+    plan_name: str
+    duration_days: int
+    amount: int
+    created_at: str
+    transfer_confirmed_at: Optional[str] = None
+
+
+class UserOrdersResponse(BaseModel):
+    """The current user's order waiting for approval and latest rejected order not yet acknowledged."""
+    pending: Optional[UserOrderSummary] = None
+    rejected: Optional[UserOrderSummary] = None
 
 
 class AdminPaymentOrderItem(BaseModel):

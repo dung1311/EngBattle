@@ -114,7 +114,7 @@ export const learnWritingApi = {
      * @param attemptId - Practice attempt identifier
      * @param orderIndex - 1-based answer index
      * @param content - Current draft
-     * @returns Suggestions, main issues and remaining requests
+     * @returns Suggestions, main issues, the answer's used request count and today's remaining requests
      */
     async requestDraftFeedback(attemptId: string, orderIndex: number, content: string): Promise<DraftFeedback> {
         const response = await apiClient.post<DraftFeedback>(

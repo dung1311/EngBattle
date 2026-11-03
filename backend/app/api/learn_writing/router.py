@@ -83,7 +83,7 @@ def _build_prompt_item(prompt: WritingPrompt, is_done: bool) -> LearnPromptItem:
     )
 
 
-def _build_attempt_detail(attempt: WritingAttempt, user: User) -> LearnAttemptDetail:
+async def _build_attempt_detail(attempt: WritingAttempt, user: User) -> LearnAttemptDetail:
     """
     Map a practice attempt with answers loaded to the practice detail schema.
 
@@ -97,7 +97,8 @@ def _build_attempt_detail(attempt: WritingAttempt, user: User) -> LearnAttemptDe
     return LearnAttemptDetail(
         **attempt_detail_fields(attempt),
         target_level=attempt.target_level,
-        draft_feedback_limit=LearnWritingService.get_draft_feedback_limit(user),
+        draft_feedback_limit=await LearnWritingService.get_draft_feedback_limit(user),
+        draft_feedback_daily_remaining=await LearnWritingService.get_draft_feedback_daily_remaining(user),
     )
 
 
@@ -198,7 +199,7 @@ async def start_learn_attempt(
         HTTPException: 404 when the prompt is unavailable; 422 when the target level is invalid.
     """
     attempt = await LearnWritingService.start_attempt(db, current_user, payload)
-    return _build_attempt_detail(attempt, current_user)
+    return await _build_attempt_detail(attempt, current_user)
 
 
 @learn_writing_router.get("/attempts", response_model=LearnAttemptListResponse)
@@ -245,7 +246,7 @@ async def get_learn_attempt(
         HTTPException: 404 when the practice attempt is not found.
     """
     attempt = await WritingAttemptService.get_attempt(db, current_user, attempt_id, WRITING_MODE_PRACTICE)
-    return _build_attempt_detail(attempt, current_user)
+    return await _build_attempt_detail(attempt, current_user)
 
 
 @learn_writing_router.patch("/attempts/{attempt_id}/target-level", response_model=LearnAttemptDetail)
@@ -263,7 +264,7 @@ async def update_learn_attempt_target_level(
             target level is invalid.
     """
     attempt = await LearnWritingService.update_target_level(db, current_user, attempt_id, payload.target_level)
-    return _build_attempt_detail(attempt, current_user)
+    return await _build_attempt_detail(attempt, current_user)
 
 
 @learn_writing_router.get("/attempts/{attempt_id}/guide", response_model=LearnGuideResponse)
@@ -342,7 +343,8 @@ async def request_learn_draft_feedback(
     current_user: User = Depends(get_current_user),
 ) -> DraftFeedbackResponse:
     """
-    Give AI next-step suggestions and the main errors of a practice draft, consuming one of the answer's requests.
+    Give AI next-step suggestions and the main errors of a practice draft, consuming one of the answer's requests
+    and one of the user's daily requests.
 
     Raises:
         HTTPException: 404 when the practice attempt or answer is not found; 409 when it is not in progress;
@@ -352,7 +354,7 @@ async def request_learn_draft_feedback(
     await gemini_key_pool.ensure_synced(db)
     raw_settings = await AISettingsService.get_raw_settings(db)
     try:
-        feedback, remaining = await LearnWritingService.request_draft_feedback(
+        feedback, hint_count, daily_remaining = await LearnWritingService.request_draft_feedback(
             db=db,
             user=current_user,
             attempt_id=attempt_id,
@@ -372,8 +374,8 @@ async def request_learn_draft_feedback(
     return DraftFeedbackResponse(
         suggestions=feedback.suggestions,
         issues=[WritingCorrectionResult.model_validate(issue.model_dump()) for issue in feedback.issues],
-        remaining=remaining,
-        limit=LearnWritingService.get_draft_feedback_limit(current_user),
+        hint_count=hint_count,
+        daily_remaining=daily_remaining,
     )
 
 
@@ -394,7 +396,7 @@ async def submit_learn_attempt(
     attempt = await WritingAttemptService.submit_attempt(
         db, current_user, attempt_id, WRITING_MODE_PRACTICE, payload.answers, WRITING_PRACTICE_QUOTA_FEATURE
     )
-    return _build_attempt_detail(attempt, current_user)
+    return await _build_attempt_detail(attempt, current_user)
 
 
 @learn_writing_router.post("/attempts/{attempt_id}/regrade", response_model=LearnAttemptDetail)
@@ -412,7 +414,7 @@ async def regrade_learn_attempt(
         HTTPException: 404 when the practice attempt is not found; 409 when its grading has not failed.
     """
     attempt = await WritingAttemptService.regrade_attempt(db, current_user, attempt_id, WRITING_MODE_PRACTICE)
-    return _build_attempt_detail(attempt, current_user)
+    return await _build_attempt_detail(attempt, current_user)
 
 
 @learn_writing_router.post("/attempts/{attempt_id}/abandon", status_code=status.HTTP_204_NO_CONTENT)

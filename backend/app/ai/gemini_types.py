@@ -91,6 +91,8 @@ class UsageMetadata(GeminiModel):
 
     prompt_token_count: Optional[int] = None
     candidates_token_count: Optional[int] = None
+    thoughts_token_count: Optional[int] = None
+    cached_content_token_count: Optional[int] = None
     total_token_count: Optional[int] = None
 
 

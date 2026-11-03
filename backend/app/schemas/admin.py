@@ -28,12 +28,38 @@ class AdminStatsResponse(BaseModel):
     ai_status: dict
 
 
+class AdminAIUsageGroup(BaseModel):
+    """Gemini API calls, distinct users, token usage and estimated cost of one group."""
+    key: Optional[str] = None
+    calls: int
+    success_calls: int
+    failed_calls: int
+    users: int
+    prompt_tokens: int
+    cached_tokens: int
+    output_tokens: int
+    thoughts_tokens: int
+    estimated_cost_usd: float
+
+
+class AdminAIPricing(BaseModel):
+    """Per-million-token USD prices used for cost estimates."""
+    input_per_1m_usd: float
+    cached_input_per_1m_usd: float
+    output_per_1m_usd: float
+
+
 class AdminAIStatsResponse(BaseModel):
-    """System-wide Gemini API call counts within the requested time window."""
+    """System-wide Gemini API call counts, estimated cost and usage per user tier and per action within the
+    requested time window."""
     days: Optional[int] = None
     total_calls: int
     success_calls: int
     failed_calls: int
+    estimated_cost_usd: float
+    pricing: AdminAIPricing
+    by_tier: list[AdminAIUsageGroup]
+    by_action: list[AdminAIUsageGroup]
 
 
 class AdminUserItem(BaseModel):

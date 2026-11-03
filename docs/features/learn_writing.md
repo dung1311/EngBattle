@@ -50,7 +50,7 @@ Cho người dùng luyện kỹ năng Writing theo hai định dạng thi IELTS 
 4. Bài mẫu của đề (admin đã duyệt).
 
 ## Quyền hạn & hạn mức
-- Free/Pro dùng quota theo ngày qua `check_daily_quota`: lượt chấm luyện tập, lượt thi thử, số lần "Xin gợi ý" mỗi câu.
+- Free/Pro dùng quota theo ngày qua `reserve_writing_quota`: lượt chấm luyện tập, lượt thi thử, lượt "Xin gợi ý" mỗi ngày; số lần "Xin gợi ý" mỗi câu đếm trên câu trả lời. Số liệu lấy từ `plan_settings` trong database (admin "Gói & Hạn mức").
 - Mọi con số đặt trong config/system settings, không hardcode.
 
 ## Vòng đời dữ liệu

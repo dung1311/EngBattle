@@ -20,6 +20,15 @@ import { getErrorMessage } from "../../../lib/apiClient";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../components/ui/Dropdown";
 
+type TierOptionValue = "free" | "pro_30" | "pro_180" | "pro_365";
+
+const TIER_OPTIONS: Array<{ value: TierOptionValue; label: string; tier: "free" | "pro"; days: number | null }> = [
+    { value: "free", label: "Tài khoản Thường", tier: "free", days: null },
+    { value: "pro_30", label: "Cộng 30 ngày PRO", tier: "pro", days: 30 },
+    { value: "pro_180", label: "Cộng 180 ngày PRO", tier: "pro", days: 180 },
+    { value: "pro_365", label: "Cộng 1 năm PRO", tier: "pro", days: 365 },
+];
+
 interface AdminUserDetailModalProps {
     userId: string | null;
     currentAdminId: string;
@@ -47,7 +56,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
     const [isUpdatingRole, setIsUpdatingRole] = useState(false);
     const [selectedRole, setSelectedRole] = useState<"user" | "admin">("user");
-    const [selectedTier, setSelectedTier] = useState<string>("free");
+    const [selectedTier, setSelectedTier] = useState<TierOptionValue | null>(null);
     const [isUpdatingTier, setIsUpdatingTier] = useState(false);
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -59,13 +68,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                 if (isMounted) {
                     setUser(data);
                     setSelectedRole(data.role as "user" | "admin");
-                    if (data.tier === "free") {
-                        setSelectedTier("free");
-                    } else if (!data.tier_expires_at) {
-                        setSelectedTier("pro_forever");
-                    } else {
-                        setSelectedTier("pro_30");
-                    }
+                    setSelectedTier(data.tier === "free" ? "free" : null);
                 }
             })
             .catch((err) => {
@@ -86,6 +89,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
     }, [userId]);
 
     const isSelf = user?.id === currentAdminId;
+    const isAdminTarget = user?.role === "admin";
 
     const handleToggleStatus = async () => {
         if (!user) return;
@@ -141,38 +145,21 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
     };
 
     const handleSaveTier = async () => {
-        if (!user) return;
+        const option = TIER_OPTIONS.find((o) => o.value === selectedTier);
+        if (!user || !option) return;
 
         setIsUpdatingTier(true);
         setFeedback(null);
 
         try {
-            let tier: "free" | "pro" = "free";
-            let days: number | null = null;
-            if (selectedTier === "free") {
-                tier = "free";
-                days = null;
-            } else if (selectedTier === "pro_30") {
-                tier = "pro";
-                days = 30;
-            } else if (selectedTier === "pro_90") {
-                tier = "pro";
-                days = 90;
-            } else if (selectedTier === "pro_365") {
-                tier = "pro";
-                days = 365;
-            } else if (selectedTier === "pro_forever") {
-                tier = "pro";
-                days = null;
-            }
-
-            const res = await adminApi.updateUserTier(user.id, tier, days);
+            const res = await adminApi.updateUserTier(user.id, option.tier, option.days);
             setUser({
                 ...user,
                 tier: res.tier as "free" | "pro",
                 tier_expires_at: res.tier_expires_at,
                 is_pro: res.is_pro,
             });
+            setSelectedTier(res.tier === "free" ? "free" : null);
             setFeedback({ type: "success", text: res.message });
             onUserUpdated();
         } catch (err: unknown) {
@@ -243,7 +230,7 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                     ) : user ? (
                         <>
                             {/* Profile Header Card */}
-                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
                                 <div className="flex items-center gap-3">
                                     <div className="w-12 h-12 rounded-full overflow-hidden border border-gray-200 bg-white shrink-0 shadow-2xs">
                                         <img
@@ -267,9 +254,9 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                     </div>
                                 </div>
 
-                                <div className="text-left sm:text-right">
+                                <div className="pt-3 border-t border-slate-200/80">
                                     <div className="text-[10px] uppercase font-mono text-gray-400">ID Người dùng</div>
-                                    <div className="text-[11px] font-mono text-gray-600 truncate max-w-50">
+                                    <div className="text-[11px] font-mono text-gray-600 break-all select-all">
                                         {user.id}
                                     </div>
                                 </div>
@@ -291,13 +278,17 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                         <span>Gói Dịch Vụ</span>
                                     </div>
                                     <div className="font-semibold">
-                                        {user.is_pro ? (
+                                        {isAdminTarget ? (
+                                            <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-bold inline-block">
+                                                PRO Vĩnh viễn (Admin)
+                                            </span>
+                                        ) : user.is_pro ? (
                                             <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 font-bold inline-block">
                                                 PRO {user.tier_expires_at ? `(Hạn: ${new Date(user.tier_expires_at).toLocaleDateString("vi-VN")})` : "Vĩnh viễn"}
                                             </span>
                                         ) : (
                                             <span className="text-gray-600 bg-gray-100 px-2 py-0.5 rounded border border-gray-200 font-semibold inline-block">
-                                                FREE (5 trận/ngày)
+                                                FREE
                                             </span>
                                         )}
                                     </div>
@@ -380,31 +371,36 @@ const AdminUserDetailDialog: React.FC<AdminUserDetailDialogProps> = ({
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
-                                        <Dropdown
-                                            size="sm"
-                                            value={selectedTier}
-                                            options={[
-                                                { value: "free", label: "Tài khoản Thường" },
-                                                { value: "pro_30", label: "Gói PRO (30 ngày)" },
-                                                { value: "pro_90", label: "Gói PRO (90 ngày)" },
-                                                { value: "pro_365", label: "Gói PRO (1 năm)" },
-                                                { value: "pro_forever", label: "Gói PRO (Vĩnh viễn)" },
-                                            ]}
-                                            onChange={setSelectedTier}
-                                            disabled={isUpdatingTier}
-                                            ariaLabel="Gói tài khoản"
-                                        />
+                                    {isAdminTarget ? (
+                                        <span className="text-xs font-bold text-amber-700">
+                                            PRO vĩnh viễn (Admin)
+                                        </span>
+                                    ) : (
+                                        <div className="flex items-center gap-2">
+                                            <Dropdown<TierOptionValue>
+                                                size="sm"
+                                                value={selectedTier}
+                                                options={TIER_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                                                onChange={setSelectedTier}
+                                                placeholder="Chọn thời hạn"
+                                                disabled={isUpdatingTier}
+                                                ariaLabel="Gói tài khoản"
+                                            />
 
-                                        <button
-                                            type="button"
-                                            onClick={handleSaveTier}
-                                            disabled={isUpdatingTier}
-                                            className="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
-                                        >
-                                            {isUpdatingTier ? "Đang lưu..." : "Lưu gói PRO"}
-                                        </button>
-                                    </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleSaveTier}
+                                                disabled={
+                                                    isUpdatingTier ||
+                                                    selectedTier === null ||
+                                                    (selectedTier === "free" && user.tier === "free")
+                                                }
+                                                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
+                                            >
+                                                {isUpdatingTier ? "Đang lưu..." : "Lưu gói PRO"}
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Account Deactivation Toggle */}

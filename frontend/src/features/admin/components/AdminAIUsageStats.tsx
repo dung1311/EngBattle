@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, CheckCircle2, XCircle, Loader2, RefreshCw } from "lucide-react";
+import { Activity, CheckCircle2, CircleDollarSign, XCircle, Loader2, RefreshCw } from "lucide-react";
 import { adminApi } from "../adminApi";
-import type { AdminAIStats, AdminAIStatsWindowDays } from "../types";
+import type { AdminAIStats, AdminAIStatsWindowDays, AdminAIUsageGroup } from "../types";
 import { getErrorMessage } from "../../../lib/apiClient";
 import { Dropdown } from "../../../components/ui/Dropdown";
 
@@ -20,8 +20,106 @@ const WINDOW_OPTIONS: WindowOption[] = [
 
 const DEFAULT_WINDOW_VALUE = "7";
 
+const TIER_LABELS: Record<string, string> = {
+    free: "Free",
+    pro: "PRO",
+    admin: "Admin",
+    system: "Hệ thống (battle)",
+};
+
+const ACTION_LABELS: Record<string, string> = {
+    evaluation: "Chấm battle",
+    exam_generation: "Tạo đề bằng AI",
+    writing_guide_generation: "Hướng dẫn & bài mẫu Writing",
+    writing_grading: "Chấm bài Writing",
+    writing_rewrite: "Bài viết lại",
+    writing_draft_feedback: "Gợi ý khi viết",
+};
+
+const UNRECORDED_GROUP_LABEL = "Chưa ghi nhận (log cũ)";
+
 /**
- * System-wide Gemini API call statistics panel with a selectable time window.
+ * Formats a USD amount with cent fractions.
+ *
+ * @param value - Amount in USD
+ * @returns Formatted amount
+ */
+const formatUsd = (value: number): string => `$${value.toFixed(4)}`;
+
+/**
+ * Formats an integer with Vietnamese digit grouping.
+ *
+ * @param value - Integer to format
+ * @returns Formatted integer
+ */
+const formatCount = (value: number): string => value.toLocaleString("vi-VN");
+
+interface UsageTableProps {
+    title: string;
+    groups: AdminAIUsageGroup[];
+    labels: Record<string, string>;
+    showCostPerUser: boolean;
+}
+
+/**
+ * Table of AI calls, users, tokens and estimated cost per group.
+ *
+ * @param title - Table title
+ * @param groups - Usage groups to list
+ * @param labels - Display label of each group key
+ * @param showCostPerUser - Whether to show the estimated cost per distinct user
+ */
+const UsageTable: React.FC<UsageTableProps> = ({ title, groups, labels, showCostPerUser }) => (
+    <div className="rounded-xl border border-gray-200 overflow-x-auto">
+        <table className="w-full text-xs">
+            <thead>
+                <tr className="bg-gray-50 text-gray-500 text-left">
+                    <th className="px-3.5 py-2.5 font-semibold">{title}</th>
+                    <th className="px-3 py-2.5 font-semibold text-right">Lượt gọi</th>
+                    <th className="px-3 py-2.5 font-semibold text-right">Người dùng</th>
+                    <th className="px-3 py-2.5 font-semibold text-right">Token vào</th>
+                    <th className="px-3 py-2.5 font-semibold text-right">Token ra</th>
+                    <th className="px-3 py-2.5 font-semibold text-right">Chi phí ước tính</th>
+                    {showCostPerUser && <th className="px-3 py-2.5 font-semibold text-right">TB / người</th>}
+                </tr>
+            </thead>
+            <tbody>
+                {groups.length === 0 && (
+                    <tr>
+                        <td colSpan={showCostPerUser ? 7 : 6} className="px-3.5 py-4 text-center text-gray-400">
+                            Chưa có lượt gọi AI trong khoảng thời gian này.
+                        </td>
+                    </tr>
+                )}
+                {groups.map((group) => (
+                    <tr key={group.key ?? "unrecorded"} className="border-t border-gray-100 text-gray-700">
+                        <td className="px-3.5 py-2 font-semibold">
+                            {group.key === null ? UNRECORDED_GROUP_LABEL : labels[group.key]}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatCount(group.calls)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatCount(group.users)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatCount(group.prompt_tokens)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                            {formatCount(group.output_tokens + group.thoughts_tokens)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums font-bold text-gray-900">
+                            {formatUsd(group.estimated_cost_usd)}
+                        </td>
+                        {showCostPerUser && (
+                            <td className="px-3 py-2 text-right tabular-nums">
+                                {group.users > 0 ? formatUsd(group.estimated_cost_usd / group.users) : "—"}
+                            </td>
+                        )}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+);
+
+/**
+ * System-wide Gemini API call statistics panel with a selectable time window: call counts, estimated cost, and
+ * usage per user tier and per action.
  */
 export const AdminAIUsageStats: React.FC = () => {
     const [windowValue, setWindowValue] = useState<string>(DEFAULT_WINDOW_VALUE);
@@ -76,23 +174,30 @@ export const AdminAIUsageStats: React.FC = () => {
               {
                   key: "total",
                   label: "Tổng lượt gọi",
-                  value: stats.total_calls,
+                  value: formatCount(stats.total_calls),
                   icon: <Activity className="w-4 h-4" />,
                   iconClass: "bg-blue-50 text-blue-600",
               },
               {
                   key: "success",
                   label: "Thành công",
-                  value: stats.success_calls,
+                  value: formatCount(stats.success_calls),
                   icon: <CheckCircle2 className="w-4 h-4" />,
                   iconClass: "bg-emerald-50 text-emerald-600",
               },
               {
                   key: "failed",
                   label: "Thất bại",
-                  value: stats.failed_calls,
+                  value: formatCount(stats.failed_calls),
                   icon: <XCircle className="w-4 h-4" />,
                   iconClass: "bg-rose-50 text-rose-600",
+              },
+              {
+                  key: "cost",
+                  label: "Chi phí ước tính",
+                  value: formatUsd(stats.estimated_cost_usd),
+                  icon: <CircleDollarSign className="w-4 h-4" />,
+                  iconClass: "bg-amber-50 text-amber-600",
               },
           ]
         : [];
@@ -137,26 +242,35 @@ export const AdminAIUsageStats: React.FC = () => {
                     </div>
                 )}
 
-                {!isLoading && !error && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        {tiles.map((tile) => (
-                            <div
-                                key={tile.key}
-                                className="rounded-xl border border-gray-200 p-4 flex items-center justify-between"
-                            >
-                                <div>
-                                    <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                                        {tile.label}
-                                    </span>
-                                    <div className="mt-1 text-2xl font-extrabold text-gray-900 tracking-tight">
-                                        {tile.value.toLocaleString("vi-VN")}
+                {!isLoading && !error && stats && (
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {tiles.map((tile) => (
+                                <div
+                                    key={tile.key}
+                                    className="rounded-xl border border-gray-200 p-4 flex items-center justify-between"
+                                >
+                                    <div>
+                                        <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                                            {tile.label}
+                                        </span>
+                                        <div className="mt-1 text-2xl font-extrabold text-gray-900 tracking-tight">
+                                            {tile.value}
+                                        </div>
+                                    </div>
+                                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${tile.iconClass}`}>
+                                        {tile.icon}
                                     </div>
                                 </div>
-                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${tile.iconClass}`}>
-                                    {tile.icon}
-                                </div>
-                            </div>
-                        ))}
+                            ))}
+                        </div>
+                        <UsageTable title="Theo gói" groups={stats.by_tier} labels={TIER_LABELS} showCostPerUser />
+                        <UsageTable title="Theo tác vụ" groups={stats.by_action} labels={ACTION_LABELS} showCostPerUser={false} />
+                        <p className="text-[11px] text-gray-400">
+                            Chi phí ước tính theo đơn giá cấu hình (USD / 1 triệu token): vào ${stats.pricing.input_per_1m_usd}, vào
+                            cache ${stats.pricing.cached_input_per_1m_usd}, ra ${stats.pricing.output_per_1m_usd}. Token ra gồm cả
+                            token suy nghĩ (thinking).
+                        </p>
                     </div>
                 )}
             </div>

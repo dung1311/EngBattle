@@ -41,7 +41,7 @@ export const LearnWritingPage: React.FC<LearnWritingPageProps> = ({ currentUser,
     const goHome = () => setView({ name: "home" });
 
     return (
-        <div className="flex-1 min-w-0 bg-brand-canvas overflow-y-auto animate-fadeIn">
+        <div className="flex-1 min-w-0 bg-brand-canvas animate-fadeIn">
             <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
                 {view.name === "home" && (
                     <LearnWritingHomePage

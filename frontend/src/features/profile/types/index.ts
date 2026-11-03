@@ -13,6 +13,9 @@ export interface UserQuotasResponse {
   tier_expires_at?: string | null;
   reset_at: string;
   quotas: QuotaDetail[];
+  room_min_players: number;
+  room_free_max_players: number;
+  room_pro_max_players: number;
 }
 
 export interface UpdateProfileRequest {

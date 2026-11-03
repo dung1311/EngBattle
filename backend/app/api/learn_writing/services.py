@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.ai.call_log import ai_usage_scope
 from app.ai.prompts.writing_guide import format_target_level
 from app.ai.schemas import WritingDraftFeedbackAIResponse
 from app.ai.services import AIWritingGraderService, fetch_writing_image
@@ -19,6 +20,13 @@ from app.api.writing.attempt_services import (
 )
 from app.api.writing.services import ensure_target_level, get_writing_target_levels
 from app.core.config import settings
+from app.core.permissions import (
+    WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE,
+    get_user_quota_status,
+    release_quota,
+    reserve_writing_quota,
+)
+from app.services.plan_settings import get_plan_settings
 from app.core.constants import (
     WRITING_ATTEMPT_IN_PROGRESS,
     WRITING_ATTEMPT_SUBMITTED_STATUSES,
@@ -367,19 +375,20 @@ class LearnWritingService:
             )
         ensure_target_level(attempt.exam_type, target_level)
         answer = attempt.answers[0]
-        return await ensure_prompt_guide(
-            db=db,
-            prompt_id=attempt.prompt_id,
-            exam_type=attempt.exam_type,
-            task_type=answer.task_type,
-            snapshot=answer.prompt_snapshot,
-            target_level=target_level,
-            model=model,
-            temperature=temperature,
-        )
+        with ai_usage_scope(user):
+            return await ensure_prompt_guide(
+                db=db,
+                prompt_id=attempt.prompt_id,
+                exam_type=attempt.exam_type,
+                task_type=answer.task_type,
+                snapshot=answer.prompt_snapshot,
+                target_level=target_level,
+                model=model,
+                temperature=temperature,
+            )
 
     @staticmethod
-    def get_draft_feedback_limit(user: User) -> int:
+    async def get_draft_feedback_limit(user: User) -> int:
         """
         Return the number of draft feedback requests allowed per practice answer for the user's tier.
 
@@ -389,7 +398,45 @@ class LearnWritingService:
         Returns:
             Maximum number of draft feedback requests.
         """
-        return settings.writing_draft_feedback_pro_limit if user.is_pro else settings.writing_draft_feedback_free_limit
+        plan = await get_plan_settings()
+        return plan.writing_draft_feedback_pro_limit if user.is_pro else plan.writing_draft_feedback_free_limit
+
+    @staticmethod
+    async def get_draft_feedback_daily_remaining(user: User) -> int:
+        """
+        Return the number of draft feedback requests the user can still make today.
+
+        Parameters:
+            user: Learner.
+
+        Returns:
+            Remaining draft feedback requests for today.
+        """
+        plan = await get_plan_settings()
+        status_info = await get_user_quota_status(
+            user=user,
+            feature_key=WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE,
+            feature_name="",
+            free_limit=plan.writing_draft_feedback_free_daily_limit,
+            pro_limit=plan.writing_draft_feedback_pro_daily_limit,
+        )
+        return status_info["remaining"]
+
+    @staticmethod
+    async def _release_hint(db: AsyncSession, answer_id: uuid.UUID) -> None:
+        """
+        Return one reserved draft feedback request to a practice answer.
+
+        Parameters:
+            db: Database session.
+            answer_id: Practice answer identifier.
+        """
+        await db.execute(
+            update(WritingAnswer)
+            .where(WritingAnswer.id == answer_id, WritingAnswer.hint_count > 0)
+            .values(hint_count=WritingAnswer.hint_count - 1)
+        )
+        await db.commit()
 
     @staticmethod
     async def request_draft_feedback(
@@ -400,10 +447,10 @@ class LearnWritingService:
         content: str,
         model: Optional[str],
         temperature: float,
-    ) -> tuple[WritingDraftFeedbackAIResponse, int]:
+    ) -> tuple[WritingDraftFeedbackAIResponse, int, int]:
         """
-        Reserve one draft feedback request of a practice answer, ask AI for next-step suggestions on the draft, and
-        return the reservation when AI fails.
+        Reserve one draft feedback request of a practice answer and of the user's daily quota, ask AI for next-step
+        suggestions on the draft, and return both reservations when AI fails.
 
         Parameters:
             db: Database session.
@@ -415,12 +462,12 @@ class LearnWritingService:
             temperature: Sampling temperature.
 
         Returns:
-            A tuple of (AI feedback, remaining requests for the answer).
+            A tuple of (AI feedback, used requests of the answer, remaining requests of the user for today).
 
         Raises:
             HTTPException: 404 when the practice attempt or answer is not found; 409 when it is not in progress or
                 has no target level; 422 when the draft is shorter than the configured minimum; 429 when the
-                answer's request limit is reached.
+                answer's request limit or the user's daily limit is reached.
             WritingImageFetchError: When the prompt image cannot be downloaded.
             AINoKeyConfiguredException, AIQuotaExceededException, AIServiceException: When AI fails.
         """
@@ -436,7 +483,7 @@ class LearnWritingService:
                 detail=f"Hãy viết ít nhất {settings.writing_draft_feedback_min_words} từ rồi xin gợi ý.",
             )
 
-        limit = LearnWritingService.get_draft_feedback_limit(user)
+        limit = await LearnWritingService.get_draft_feedback_limit(user)
         reserved = (
             await db.execute(
                 update(WritingAnswer)
@@ -451,28 +498,30 @@ class LearnWritingService:
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Bạn đã dùng hết {limit} lượt xin gợi ý cho bài này.",
             )
+        try:
+            daily_key = await reserve_writing_quota(user, WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE)
+        except Exception:
+            await LearnWritingService._release_hint(db, answer.id)
+            raise
 
         snapshot = answer.prompt_snapshot
         try:
             image_url = snapshot.get("image_url")
-            feedback = await AIWritingGraderService.give_draft_feedback(
-                task_type=answer.task_type,
-                prompt_text=snapshot["prompt_text"],
-                required_words=snapshot.get("required_words"),
-                image=await fetch_writing_image(image_url) if image_url else None,
-                draft_text=content,
-                word_count=word_count,
-                min_words=settings.writing_task_min_words.get(answer.task_type),
-                target_level_label=format_target_level(attempt.exam_type, attempt.target_level),
-                model=model,
-                temperature=temperature,
-            )
+            with ai_usage_scope(user):
+                feedback = await AIWritingGraderService.give_draft_feedback(
+                    task_type=answer.task_type,
+                    prompt_text=snapshot["prompt_text"],
+                    required_words=snapshot.get("required_words"),
+                    image=await fetch_writing_image(image_url) if image_url else None,
+                    draft_text=content,
+                    word_count=word_count,
+                    min_words=settings.writing_task_min_words.get(answer.task_type),
+                    target_level_label=format_target_level(attempt.exam_type, attempt.target_level),
+                    model=model,
+                    temperature=temperature,
+                )
         except Exception:
-            await db.execute(
-                update(WritingAnswer)
-                .where(WritingAnswer.id == answer.id, WritingAnswer.hint_count > 0)
-                .values(hint_count=WritingAnswer.hint_count - 1)
-            )
-            await db.commit()
+            await release_quota([daily_key])
+            await LearnWritingService._release_hint(db, answer.id)
             raise
-        return feedback, limit - reserved
+        return feedback, reserved, await LearnWritingService.get_draft_feedback_daily_remaining(user)

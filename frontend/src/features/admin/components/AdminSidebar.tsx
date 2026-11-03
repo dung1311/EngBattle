@@ -10,6 +10,7 @@ import {
     X,
     CreditCard,
     PenLine,
+    SlidersHorizontal,
 } from "lucide-react";
 import type { User } from "../../../types/user";
 import { DEFAULT_AVATARS } from "../../../constants/avatars";
@@ -21,6 +22,7 @@ export type AdminTab =
     | "exam-studio"
     | "writing-studio"
     | "payments"
+    | "plan-settings"
     | "ai-settings";
 
 interface AdminSidebarProps {
@@ -54,6 +56,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { id: "exam-studio", label: "AI Exam Studio", icon: Sparkles },
         { id: "writing-studio", label: "Writing Studio", icon: PenLine },
         { id: "payments", label: "Đơn Thanh Toán", icon: CreditCard },
+        { id: "plan-settings", label: "Gói & Hạn mức", icon: SlidersHorizontal },
         {
             id: "ai-settings",
             label: "Cấu hình AI & Keys",

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.ai.call_log import ai_usage_scope
 from app.ai.client import AIServiceException
 from app.ai.config import DEFAULT_TEMPERATURE_EVAL
 from app.ai.gemini_types import InlineData
@@ -31,6 +32,7 @@ from app.core.constants import (
 )
 from app.core.queue import enqueue_writing_evaluation
 from app.core.redis import get_redis, redis_client
+from app.models.user import User
 from app.models.writing import WritingAnswer, WritingAttempt
 from .scoring import (
     ielts_task_band,
@@ -272,7 +274,9 @@ class WritingGradingService:
                 model = raw_settings.get("model_name") or None
                 eval_temperature = float(raw_settings.get("temperature_eval", DEFAULT_TEMPERATURE_EVAL))
 
-                await WritingGradingService._grade_answers(db, attempt, model, eval_temperature)
+                learner = (await db.execute(select(User).where(User.id == attempt.user_id))).scalar_one()
+                with ai_usage_scope(learner):
+                    await WritingGradingService._grade_answers(db, attempt, model, eval_temperature)
                 overall = WritingGradingService._compute_overall(attempt)
                 feedback_level = (
                     attempt.target_level

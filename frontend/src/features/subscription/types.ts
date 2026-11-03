@@ -5,10 +5,31 @@ export interface PaymentPlan {
     price: number;
     original_price: number;
     discount_percent: number;
-    daily_cost: number;
     is_popular: boolean;
     is_best_value: boolean;
     features: string[];
+}
+
+export interface TierComparisonRow {
+    key: string;
+    label: string;
+    free: string | null;
+    pro: string | null;
+}
+
+export interface UserOrderSummary {
+    order_code: string;
+    status: PaymentOrder["status"];
+    plan_name: string;
+    duration_days: number;
+    amount: number;
+    created_at: string;
+    transfer_confirmed_at: string | null;
+}
+
+export interface UserOrdersResponse {
+    pending: UserOrderSummary | null;
+    rejected: UserOrderSummary | null;
 }
 
 export interface PaymentOrder {

@@ -34,6 +34,10 @@ const TAB_METADATA: Record<AdminTab, { title: string; subtitle: string }> = {
         title: "Quản lý Đơn Thanh Toán & Nâng Cấp PRO",
         subtitle: "Đối soát chuyển khoản VietQR, duyệt nâng cấp tài khoản và cấu hình ngân hàng",
     },
+    "plan-settings": {
+        title: "Gói & Hạn mức",
+        subtitle: "Cấu hình hạn mức Free/PRO và giá các gói PRO",
+    },
     "ai-settings": {
         title: "Cấu hình AI & Keys",
         subtitle: "Quản lý mô hình Gemini, danh sách khóa API và trung tâm chấm bù",

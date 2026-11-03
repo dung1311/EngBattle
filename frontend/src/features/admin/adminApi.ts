@@ -8,6 +8,7 @@ import type {
     AdminAIStatsWindowDays,
     AdminStats,
     AdminAISettings,
+    PlanSettings,
     UpdateAdminAISettingsPayload,
     GenerateExamResponse,
     RetryPendingResponse,
@@ -32,6 +33,25 @@ export const adminApi = {
         const response = await apiClient.get<AdminAIStats>("/v1/admin/ai-stats", {
             params: { days: days ?? undefined },
         });
+        return response.data;
+    },
+
+    /**
+     * Fetch the Free/PRO usage limits and PRO plan prices.
+     */
+    async getPlanSettings(): Promise<PlanSettings> {
+        const response = await apiClient.get<PlanSettings>("/v1/admin/plan-settings");
+        return response.data;
+    },
+
+    /**
+     * Replace the Free/PRO usage limits and PRO plan prices.
+     *
+     * @param payload - Complete plan settings
+     * @returns The stored plan settings
+     */
+    async updatePlanSettings(payload: PlanSettings): Promise<PlanSettings> {
+        const response = await apiClient.put<PlanSettings>("/v1/admin/plan-settings", payload);
         return response.data;
     },
 

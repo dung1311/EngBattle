@@ -5,6 +5,7 @@ import { WritingAnswerEditor } from "../../writing-shared/components/WritingAnsw
 import { WritingAttemptAlerts } from "../../writing-shared/components/WritingAttemptAlerts";
 import { WritingPromptPanel } from "../../writing-shared/components/WritingPromptPanel";
 import { WritingResultView } from "../../writing-shared/components/WritingResultView";
+import { WritingScoreBar } from "../../writing-shared/components/WritingScoreBar";
 import { useWritingAnswerDrafts } from "../../writing-shared/useWritingAnswerDrafts";
 import { useWritingGradingPoll, useWritingSaveShortcut } from "../../writing-shared/useWritingWorkspaceEffects";
 import { WRITING_STATUS_META, countWords, getWritingAnswerLabel } from "../../writing-shared/writingSharedConstants";
@@ -229,6 +230,8 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
 
     const answer = attempt.answers.find((a) => a.order_index === activeOrder) ?? attempt.answers[0];
     const statusMeta = WRITING_STATUS_META[attempt.status];
+    const isGraded = attempt.status === "graded";
+    const isScoreShown = isGraded && attempt.overall_score !== null;
     const isWarning = remainingMs !== null && remainingMs < MOCK_WRITING_TIMER_WARNING_MS;
 
     return (
@@ -255,10 +258,12 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                         </div>
                     </div>
                 ) : (
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${statusMeta.badgeClass}`}>
-                        {isAwaitingGrade && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                        {isAwaitingGrade ? "Đang chấm điểm" : statusMeta.label}
-                    </span>
+                    !isScoreShown && (
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${statusMeta.badgeClass}`}>
+                            {isAwaitingGrade && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                            {isAwaitingGrade ? "Đang chấm điểm" : statusMeta.label}
+                        </span>
+                    )
                 )}
             </div>
 
@@ -297,21 +302,25 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
-                <div className="lg:col-span-2">
+                <div className="lg:col-span-2 lg:sticky lg:top-19 lg:max-h-[calc(100vh-5.75rem)] lg:overflow-y-auto">
                     <WritingPromptPanel answer={answer} requirementNote="Viết bằng tiếng Anh và nộp trước khi hết giờ." />
                 </div>
 
-                <div className="lg:col-span-3 space-y-4">
-                    {attempt.status === "graded" ? (
-                        <WritingResultView
-                            attempt={attempt}
-                            answer={answer}
-                            onSelectAnswer={setActiveOrder}
-                            isPro={isPro}
-                            onUpgradePro={onUpgradePro}
-                            onRevealRewrite={(orderIndex) => mockWritingApi.revealRewrite(attempt.id, orderIndex)}
-                            onRevealSampleAnswer={(orderIndex) => mockWritingApi.revealSampleAnswer(attempt.id, orderIndex)}
-                        />
+                <div
+                    className={`lg:col-span-3 space-y-4 ${isGraded ? "lg:sticky lg:top-19 lg:max-h-[calc(100vh-5.75rem)] lg:flex lg:flex-col" : ""}`}
+                >
+                    {isGraded ? (
+                        <>
+                            {isScoreShown && <WritingScoreBar attempt={attempt} answer={answer} onSelectAnswer={setActiveOrder} />}
+                            <WritingResultView
+                                examType={attempt.exam_type}
+                                answer={answer}
+                                isPro={isPro}
+                                onUpgradePro={onUpgradePro}
+                                onRevealRewrite={(orderIndex) => mockWritingApi.revealRewrite(attempt.id, orderIndex)}
+                                onRevealSampleAnswer={(orderIndex) => mockWritingApi.revealSampleAnswer(attempt.id, orderIndex)}
+                            />
+                        </>
                     ) : (
                         <WritingAnswerEditor
                             content={drafts.contents[answer.order_index] ?? ""}
@@ -329,7 +338,7 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                     )}
 
                     {/* Actions */}
-                    {isEditable ? (
+                    {isEditable && (
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <button
                                 type="button"
@@ -351,16 +360,6 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
                                     Nộp bài thi
                                 </button>
                             </div>
-                        </div>
-                    ) : (
-                        <div className="flex justify-end">
-                            <button
-                                type="button"
-                                onClick={onBack}
-                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-blue hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
-                            >
-                                Về trang Thi thử Writing
-                            </button>
                         </div>
                     )}
                 </div>

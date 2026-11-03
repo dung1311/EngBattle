@@ -81,11 +81,14 @@ class QuotaDetail(BaseModel):
 
 
 class UserQuotasResponse(BaseModel):
-    """Schema for daily feature quotas status response."""
+    """Schema for daily feature quotas status response with the configured room size limits."""
     tier: str
     is_pro: bool
     tier_expires_at: datetime.datetime | None = None
     reset_at: str = "00:00:00 (UTC+7)"
     quotas: list[QuotaDetail]
+    room_min_players: int
+    room_free_max_players: int
+    room_pro_max_players: int
 
 

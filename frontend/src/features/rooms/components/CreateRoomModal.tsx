@@ -66,7 +66,8 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
     // AI topic, player count and duration states
     const [isAiTopicMode, setIsAiTopicMode] = useState<boolean>(false);
     const [customAiPrompt, setCustomAiPrompt] = useState<string>("");
-    const [maxPlayers, setMaxPlayers] = useState<number | "">(2);
+    const [maxPlayers, setMaxPlayers] = useState<number | "">("");
+    const [roomLimits, setRoomLimits] = useState<{ min: number; max: number; pro: number } | null>(null);
     const [matchDurationMinutes, setMatchDurationMinutes] = useState<number>(15);
 
     // AI exam generation daily quota states
@@ -131,10 +132,19 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
         };
     }, [isOpen]);
 
-    const fetchAiQuota = useCallback(() => {
+    const canChoosePlayers = roomLimits !== null && roomLimits.max > roomLimits.min;
+    const showProPlayersHint = !isPro && roomLimits !== null && roomLimits.pro > roomLimits.max;
+
+    const fetchQuotas = useCallback(() => {
         profileApi
             .getQuotas()
             .then((data) => {
+                setRoomLimits({
+                    min: data.room_min_players,
+                    max: data.is_pro ? data.room_pro_max_players : data.room_free_max_players,
+                    pro: data.room_pro_max_players,
+                });
+                setMaxPlayers((prev) => (prev === "" ? data.room_min_players : prev));
                 const quota = data.quotas.find((q) => q.feature === AI_EXAM_QUOTA_FEATURE);
                 if (!quota) {
                     throw new Error(`Quota "${AI_EXAM_QUOTA_FEATURE}" is missing from the response.`);
@@ -144,6 +154,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                 setAiQuotaError(null);
             })
             .catch(() => {
+                setRoomLimits(null);
                 setAiQuota(null);
                 setAiQuotaError("Không tải được hạn mức AI.");
             })
@@ -152,18 +163,18 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             });
     }, []);
 
-    const loadAiQuota = () => {
+    const loadQuotas = () => {
         setIsAiQuotaLoading(true);
         setAiQuotaError(null);
-        fetchAiQuota();
+        fetchQuotas();
     };
 
     // Fetch AI exam generation quota on modal open
     useEffect(() => {
         if (isOpen) {
-            fetchAiQuota();
+            fetchQuotas();
         }
-    }, [isOpen, fetchAiQuota]);
+    }, [isOpen, fetchQuotas]);
 
     // Close dropdowns on outside click
     useEffect(() => {
@@ -211,7 +222,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                         type="button"
                         onClick={(e) => {
                             e.stopPropagation();
-                            loadAiQuota();
+                            loadQuotas();
                         }}
                         className="inline-flex items-center gap-1 font-bold text-rose-700 hover:text-rose-900 underline cursor-pointer"
                     >
@@ -280,11 +291,14 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             return;
         }
 
-        const finalMaxPlayers = isPro
-            ? typeof maxPlayers === "number"
-                ? Math.min(4, Math.max(2, maxPlayers))
-                : 2
-            : 2;
+        if (!roomLimits) {
+            setError("Chưa tải được giới hạn số người chơi. Vui lòng thử lại.");
+            return;
+        }
+        const finalMaxPlayers =
+            typeof maxPlayers === "number"
+                ? Math.min(roomLimits.max, Math.max(roomLimits.min, maxPlayers))
+                : roomLimits.min;
 
         setIsLoading(true);
 
@@ -314,7 +328,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
         } catch (err) {
             setError(getErrorMessage(err));
             if (isAiTopicMode) {
-                loadAiQuota();
+                loadQuotas();
             }
         } finally {
             setIsLoading(false);
@@ -632,7 +646,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                             />
                         </div>
 
-                        {/* Player Count Field (2 - 4 players, PRO only above 2) */}
+                        {/* Player Count Field (bounded by the tier's configured room size) */}
                         <div>
                             <div className="flex items-center justify-between mb-1.5">
                                 <label
@@ -640,22 +654,24 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                     className="flex items-center gap-1.5 text-[13px] font-semibold text-gray-800"
                                 >
                                     Số người chơi
-                                    {!isPro && (
+                                    {showProPlayersHint && (
                                         <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
                                     )}
                                 </label>
-                                <span className="text-[12px] text-gray-500">
-                                    2 - 4 người
-                                </span>
+                                {roomLimits && (
+                                    <span className="text-[12px] text-gray-500">
+                                        {roomLimits.min} - {roomLimits.max} người
+                                    </span>
+                                )}
                             </div>
                             <div className="relative">
                                 <input
                                     id="max-players-input"
                                     type="number"
-                                    min={2}
-                                    max={4}
-                                    value={isPro ? maxPlayers : 2}
-                                    disabled={!isPro}
+                                    min={roomLimits?.min}
+                                    max={roomLimits?.max}
+                                    value={canChoosePlayers ? maxPlayers : (roomLimits?.min ?? "")}
+                                    disabled={!canChoosePlayers}
                                     onChange={(e) => {
                                         const raw = e.target.value;
                                         if (raw === "") {
@@ -668,28 +684,40 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                                         }
                                     }}
                                     onBlur={() => {
-                                        if (maxPlayers === "" || maxPlayers < 2) {
-                                            setMaxPlayers(2);
-                                        } else if (maxPlayers > 4) {
-                                            setMaxPlayers(4);
+                                        if (!roomLimits) return;
+                                        if (maxPlayers === "" || maxPlayers < roomLimits.min) {
+                                            setMaxPlayers(roomLimits.min);
+                                        } else if (maxPlayers > roomLimits.max) {
+                                            setMaxPlayers(roomLimits.max);
                                         }
                                     }}
-                                    className={`w-full h-10.5 px-3.5 pr-20 border rounded-xl text-[14px] font-semibold transition-all outline-none ${isPro
+                                    className={`w-full h-10.5 px-3.5 pr-20 border rounded-xl text-[14px] font-semibold transition-all outline-none ${canChoosePlayers
                                         ? "border-gray-300 bg-white text-gray-900 focus:border-brand-blue focus:ring-1 focus:ring-brand-blue"
                                         : "border-gray-200 bg-gray-100/70 text-gray-500 cursor-not-allowed"
                                         }`}
-                                    placeholder="2"
                                 />
                                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[12.5px] text-gray-400 font-medium pointer-events-none">
-                                    {!isPro && (
+                                    {showProPlayersHint && (
                                         <Crown className="w-3.5 h-3.5 text-amber-500 fill-current" />
                                     )}
                                     người
                                 </span>
                             </div>
-                            {!isPro && (
+                            {!roomLimits && !isAiQuotaLoading && (
+                                <p className="text-[11px] text-rose-600 mt-1">
+                                    Không tải được giới hạn số người chơi.{" "}
+                                    <button
+                                        type="button"
+                                        onClick={loadQuotas}
+                                        className="font-bold underline cursor-pointer"
+                                    >
+                                        Thử lại
+                                    </button>
+                                </p>
+                            )}
+                            {showProPlayersHint && roomLimits && (
                                 <p className="text-[11px] text-gray-400 mt-1">
-                                    Tài khoản PRO chọn được 2 đến 4 người.
+                                    Tài khoản PRO chọn được {roomLimits.min} đến {roomLimits.pro} người.
                                 </p>
                             )}
                         </div>

@@ -3,6 +3,8 @@ import type {
     PaymentPlan,
     PaymentOrder,
     PaymentOrderStatus,
+    TierComparisonRow,
+    UserOrdersResponse,
     AdminPaymentOrderListResponse,
     AdminVietQRConfig,
     UpdateAdminVietQRConfigPayload,
@@ -15,6 +17,31 @@ export const paymentApi = {
     getPlans: async (): Promise<PaymentPlan[]> => {
         const res = await apiClient.get<PaymentPlan[]>("/v1/payments/plans");
         return res.data;
+    },
+
+    /**
+     * Retrieve the Free vs PRO feature comparison rows.
+     */
+    getTierComparison: async (): Promise<TierComparisonRow[]> => {
+        const res = await apiClient.get<TierComparisonRow[]>("/v1/payments/tier-comparison");
+        return res.data;
+    },
+
+    /**
+     * Retrieve the current user's order waiting for approval and latest unacknowledged rejected order.
+     */
+    getMyOrders: async (): Promise<UserOrdersResponse> => {
+        const res = await apiClient.get<UserOrdersResponse>("/v1/payments/orders/me");
+        return res.data;
+    },
+
+    /**
+     * Mark the rejection notice of a cancelled order as seen.
+     *
+     * @param orderCode - Code of the rejected order
+     */
+    acknowledgeRejection: async (orderCode: string): Promise<void> => {
+        await apiClient.post(`/v1/payments/orders/${orderCode}/acknowledge-rejection`);
     },
 
     /**

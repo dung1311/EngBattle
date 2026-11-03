@@ -72,6 +72,7 @@ export interface StartLearnAttemptPayload {
 export interface LearnAttemptDetail extends WritingAttemptDetailBase {
     target_level: string | null;
     draft_feedback_limit: number;
+    draft_feedback_daily_remaining: number;
 }
 
 export interface LearnAttemptItem extends WritingAttemptItemBase {
@@ -105,6 +106,6 @@ export interface LearnGuide {
 export interface DraftFeedback {
     suggestions: string[];
     issues: WritingCorrectionResult[];
-    remaining: number;
-    limit: number;
+    hint_count: number;
+    daily_remaining: number;
 }

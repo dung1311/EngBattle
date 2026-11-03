@@ -9,6 +9,8 @@ from fastapi import HTTPException, status
 from redis.exceptions import RedisError
 
 import logging
+from app.ai.call_log import ai_usage_scope
+from app.services.plan_settings import get_plan_settings
 from app.core.config import settings
 from app.core.constants import EXAM_DIFFICULTY_SENTENCE_COUNTS
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
@@ -214,11 +216,17 @@ class RoomService:
         user: User,
         payload: CreateRoomRequest,
     ) -> Room:
-        # 1. Pro check for multiplayer
-        if payload.max_players > 2 and not user.is_pro:
+        # 1. Room size check against the tier's configured limit
+        plan = await get_plan_settings()
+        if payload.max_players > plan.room_free_max_players and not user.is_pro:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Chỉ tài khoản Pro mới có quyền tạo phòng thi đấu nhiều người chơi.",
+            )
+        if payload.max_players > plan.room_pro_max_players:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Phòng thi đấu tối đa {plan.room_pro_max_players} người chơi.",
             )
 
         # 2. Daily match quota check for host
@@ -242,13 +250,14 @@ class RoomService:
                 model_name = raw_settings.get("model_name") or None
                 temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
-                generated = await AIExamGeneratorService.generate_exam(
-                    topic=ai_topic,
-                    difficulty=payload.difficulty,
-                    sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[payload.difficulty],
-                    model=model_name,
-                    temperature=temp_gen,
-                )
+                with ai_usage_scope(user):
+                    generated = await AIExamGeneratorService.generate_exam(
+                        topic=ai_topic,
+                        difficulty=payload.difficulty,
+                        sentence_count=EXAM_DIFFICULTY_SENTENCE_COUNTS[payload.difficulty],
+                        model=model_name,
+                        temperature=temp_gen,
+                    )
 
                 exam = await AIExamGeneratorService.save_exam_to_db(
                     db=db,
@@ -592,7 +601,7 @@ class RoomService:
             )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Người chơi {exceeded_names} đã sử dụng hết {settings.free_match_daily_limit} lượt thi đấu miễn phí hôm nay.",
+                detail=f"Người chơi {exceeded_names} đã sử dụng hết {(await get_plan_settings()).free_match_daily_limit} lượt thi đấu miễn phí hôm nay.",
             )
 
         # Start match

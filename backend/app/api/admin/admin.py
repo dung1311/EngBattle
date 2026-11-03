@@ -8,12 +8,14 @@ from sqlalchemy import ColumnElement, select, func, or_, and_
 from sqlalchemy.orm import selectinload
 from redis.exceptions import RedisError
 
+from app.ai.call_log import ai_usage_scope
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.exceptions import AI_GENERATION_FAILED_MESSAGE
 from app.core.limiter import limiter
 from app.core.queue import enqueue_evaluation
 from app.core.permissions import require_admin
+from app.models.ai_api_log import AIApiLog
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
 from app.models.exam import Exam
@@ -23,13 +25,15 @@ from app.ai.config import AI_EXAM_MAX_SENTENCES, AI_EXAM_MIN_SENTENCES
 from app.core.constants import EXAM_DIFFICULTY_PATTERN, EXAM_SOURCE_ADMIN, EXAM_SOURCES
 from app.ai.key_pool import gemini_key_pool
 from app.ai.client import gemini_client
-from app.ai.call_log import AI_STATS_WINDOW_DAYS, get_ai_call_stats
+from app.ai.call_log import AI_STATS_WINDOW_DAYS, get_ai_call_stats, get_ai_usage_breakdown
 from app.ai.schemas import (
     AdminAISettingsResponse,
     UpdateAdminAISettingsPayload,
 )
 from app.schemas.admin import (
+    AdminAIPricing,
     AdminAIStatsResponse,
+    AdminAIUsageGroup,
     AdminExamDetailResponse,
     AdminExamItem,
     AdminExamListResponse,
@@ -45,7 +49,9 @@ from app.schemas.admin import (
     AdminRoomListResponse,
 )
 from app.models.payment import PaymentOrder
+from app.services.plan_settings import get_plan_settings, update_plan_settings
 from app.services.vietqr import VIETQR_DEFAULT_TEMPLATE, VietQRService
+from app.schemas.plan_settings import PlanSettings
 from app.schemas.payment import (
     AdminPaymentOrderItem,
     AdminPaymentOrderListResponse,
@@ -152,7 +158,8 @@ async def get_ai_stats(
     admin: User = Depends(require_admin()),
 ) -> AdminAIStatsResponse:
     """
-    Return system-wide Gemini API call counts (total, success, failed).
+    Return system-wide Gemini API call counts (total, success, failed), the estimated cost and the usage per user
+    tier and per action.
 
     Raises:
         HTTPException: 422 when days is not one of the supported windows.
@@ -163,12 +170,45 @@ async def get_ai_stats(
             detail="Khoảng thời gian không hợp lệ. Chỉ chấp nhận 1, 7 hoặc 30 ngày.",
         )
     total_calls, success_calls, failed_calls = await get_ai_call_stats(db, days)
+    by_tier = await get_ai_usage_breakdown(db, days, AIApiLog.user_tier)
+    by_action = await get_ai_usage_breakdown(db, days, AIApiLog.action_type)
     return AdminAIStatsResponse(
         days=days,
         total_calls=total_calls,
         success_calls=success_calls,
         failed_calls=failed_calls,
+        estimated_cost_usd=sum(group.estimated_cost_usd for group in by_action),
+        pricing=AdminAIPricing(
+            input_per_1m_usd=settings.ai_price_input_per_1m_usd,
+            cached_input_per_1m_usd=settings.ai_price_cached_input_per_1m_usd,
+            output_per_1m_usd=settings.ai_price_output_per_1m_usd,
+        ),
+        by_tier=[AdminAIUsageGroup.model_validate(group, from_attributes=True) for group in by_tier],
+        by_action=[AdminAIUsageGroup.model_validate(group, from_attributes=True) for group in by_action],
     )
+
+
+@admin_router.get("/plan-settings", response_model=PlanSettings)
+async def get_admin_plan_settings(
+    admin: User = Depends(require_admin()),
+) -> PlanSettings:
+    """Return the Free/PRO usage limits and PRO plan prices. Requires Admin role."""
+    return await get_plan_settings()
+
+
+@admin_router.put("/plan-settings", response_model=PlanSettings)
+async def update_admin_plan_settings(
+    payload: PlanSettings,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin()),
+) -> PlanSettings:
+    """
+    Replace the Free/PRO usage limits and PRO plan prices, applying them immediately. Requires Admin role.
+
+    Raises:
+        HTTPException: 422 when a value is out of range or a PRO limit is lower than its Free counterpart.
+    """
+    return await update_plan_settings(db, payload)
 
 
 @admin_router.get("/ai-settings", response_model=AdminAISettingsResponse)
@@ -221,13 +261,14 @@ async def generate_exam_with_ai(
         model_name = raw_settings.get("model_name") or None
         temp_gen = float(raw_settings.get("temperature_gen", 0.7))
 
-        generated = await AIExamGeneratorService.generate_exam(
-            topic=topic.strip(),
-            difficulty=difficulty,
-            sentence_count=sentence_count,
-            model=model_name,
-            temperature=temp_gen,
-        )
+        with ai_usage_scope(admin):
+            generated = await AIExamGeneratorService.generate_exam(
+                topic=topic.strip(),
+                difficulty=difficulty,
+                sentence_count=sentence_count,
+                model=model_name,
+                temperature=temp_gen,
+            )
 
         exam_id = None
         if save_to_db:

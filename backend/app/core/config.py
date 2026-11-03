@@ -101,18 +101,12 @@ class Settings(BaseSettings):
         "toeic_opinion": 300,
     }
     writing_submit_grace_seconds: int = 30
-    writing_practice_free_daily_limit: int = 2
-    writing_practice_pro_daily_limit: int = 20
-    writing_mock_free_daily_limit: int = 1
-    writing_mock_pro_daily_limit: int = 5
     writing_learner_page_size_max: int = 50
     writing_evaluation_job_timeout_seconds: int = 900
     writing_evaluation_lock_ttl_seconds: int = 960
     writing_reveal_lock_ttl_seconds: int = 180
     writing_evaluation_retry_delay_seconds: int = 30
     writing_grading_concurrency: int = 4
-    writing_draft_feedback_free_limit: int = 3
-    writing_draft_feedback_pro_limit: int = 10
     writing_draft_feedback_min_words: int = 20
     writing_toeic_level_rules: list[dict[str, int]] = [
         {"min_score": 200, "max_score": 200, "picture_min": 15, "email_min": 8, "opinion_min": 5, "raw_min": 0},
@@ -141,16 +135,9 @@ class Settings(BaseSettings):
     rate_limit_refresh_token: str = "30/minute"
     rate_limit_password_reset: str = "5/minute"
 
-    # Daily Quotas
-    free_match_daily_limit: int = 5
-    ai_exam_gen_free_daily_limit: int = 1
-    ai_exam_gen_pro_daily_limit: int = 5
-
     # Payments
     payment_order_expire_minutes: int = 15
-    plan_price_pro_1m: int = 39000
-    plan_price_pro_6m: int = 199000
-    plan_price_pro_1y: int = 399000
+    plan_settings_cache_ttl_seconds: int = 300
 
     # Rooms
     room_heartbeat_ttl_seconds: int = 120
@@ -175,6 +162,9 @@ class Settings(BaseSettings):
 
     # Gemini Transient Error Retry
     gemini_transient_max_retries: int = 3
+    ai_price_input_per_1m_usd: float = 0.30
+    ai_price_cached_input_per_1m_usd: float = 0.03
+    ai_price_output_per_1m_usd: float = 2.50
     gemini_backoff_base_seconds: float = 1.0
     gemini_backoff_max_seconds: float = 8.0
 

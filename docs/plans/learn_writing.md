@@ -11,7 +11,7 @@ Danh sách tính năng: `docs/features/learn_writing.md`. Log triển khai: `doc
 | 3 | Gợi ý khi luyện tập | Gợi ý soạn sẵn lưu DB + nút "Xin gợi ý" gọi AI, giới hạn số lần mỗi câu |
 | 4 | Lưu bài | Không autosave; user bấm Ctrl+S |
 | 5 | Hết giờ | Chỉ frontend tự nộp; tab đã đóng thì bài `expired`, không chấm, không cần cron mới |
-| 6 | Free/Pro | Quota theo ngày qua `check_daily_quota`, số liệu trong config |
+| 6 | Free/Pro | Quota theo ngày qua `reserve_writing_quota`, số liệu trong `plan_settings` (database) |
 | 7 | Hiển thị điểm | Một con số. TOEIC: AI chấm điểm thô, server tra bảng quy đổi 0–200 lưu trong system settings |
 | 8 | Tạo câu hỏi | Admin nhập tay + AI sinh gợi ý/bài mẫu để admin duyệt |
 | 9 | Feedback | Nhận xét từng tiêu chí, sửa lỗi từng câu, bài viết lại, bài mẫu |

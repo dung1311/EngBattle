@@ -12,13 +12,18 @@ from app.core.limiter import limiter
 from app.core.permissions import get_current_user
 from app.models.user import User
 from app.models.payment import PaymentOrder
+from app.services.plan_settings import get_plan_settings
 from app.services.vietqr import VietQRService
 from app.schemas.payment import (
     PaymentPlanItem,
     CreatePaymentOrderRequest,
     PaymentOrderResponse,
     PaymentOrderStatusResponse,
+    TierComparisonRow,
+    UserOrderSummary,
+    UserOrdersResponse,
 )
+from app.schemas.plan_settings import PlanSettings
 
 logger = logging.getLogger("engbattle.api.payments")
 
@@ -26,66 +31,113 @@ ORDER_CODE_MAX_ATTEMPTS = 5
 
 payment_router = APIRouter(prefix="/v1/payments", tags=["Payments"])
 
-PLANS_DEFINITION: dict[str, dict[str, Any]] = {
-    "pro_1m": {
-        "id": "pro_1m",
-        "name": "Gói PRO 1 Tháng",
-        "duration_days": 30,
-        "price": settings.plan_price_pro_1m,
-        "original_price": 39000,
-        "discount_percent": 0,
-        "is_popular": False,
-        "is_best_value": False,
-        "features": [
-            "Không giới hạn số trận đấu mỗi ngày",
-            "Tự do tạo phòng VIP (độ khó B1-C2, 5-20 câu)",
-            "AI phân tích chuyên sâu & giải thích ngữ pháp",
-            "Huy hiệu PRO Hoàng Gia ánh kim nổi bật",
-        ],
-    },
-    "pro_6m": {
-        "id": "pro_6m",
-        "name": "Gói PRO 6 Tháng",
-        "duration_days": 180,
-        "price": settings.plan_price_pro_6m,
-        "original_price": 234000,
-        "discount_percent": 15,
-        "is_popular": True,
-        "is_best_value": False,
-        "features": [
-            "Toàn bộ đặc quyền của Gói PRO",
-            "Thời hạn 180 ngày học tập & thi đấu",
-            "Tiết kiệm 15% so với gói tháng",
-            "Ưu tiên gợi ý collocation & từ vựng bản xứ",
-        ],
-    },
-    "pro_1y": {
-        "id": "pro_1y",
-        "name": "Gói PRO 1 Năm",
-        "duration_days": 365,
-        "price": settings.plan_price_pro_1y,
-        "original_price": 468000,
-        "discount_percent": 20,
-        "is_popular": False,
-        "is_best_value": True,
-        "features": [
-            "Toàn bộ đặc quyền của Gói PRO trọn năm",
-            "Thời hạn 365 ngày không lo gián đoạn",
-            "Tiết kiệm gần 20% chi phí",
-            "Trải nghiệm sớm các tính năng thi đấu mới",
-        ],
-    },
-}
+PLAN_SPECS: list[dict[str, Any]] = [
+    {"id": "pro_1m", "name": "Gói PRO 1 Tháng", "months": 1, "duration_days": 30, "price_field": "plan_price_pro_1m", "is_popular": False, "is_best_value": False},
+    {"id": "pro_6m", "name": "Gói PRO 6 Tháng", "months": 6, "duration_days": 180, "price_field": "plan_price_pro_6m", "is_popular": True, "is_best_value": False},
+    {"id": "pro_1y", "name": "Gói PRO 1 Năm", "months": 12, "duration_days": 365, "price_field": "plan_price_pro_1y", "is_popular": False, "is_best_value": True},
+]
 
 
-for _plan in PLANS_DEFINITION.values():
-    _plan["daily_cost"] = _plan["price"] // _plan["duration_days"] // 10 * 10
+def _build_plan(spec: dict[str, Any], plan_settings: PlanSettings) -> dict[str, Any]:
+    """
+    Build a plan definition with its configured price, monthly-equivalent original price, discount and feature list.
+
+    Parameters:
+        spec: Plan specification from PLAN_SPECS.
+        plan_settings: Configured plan prices.
+
+    Returns:
+        Plan definition matching PaymentPlanItem fields.
+    """
+    price = getattr(plan_settings, spec["price_field"])
+    original_price = plan_settings.plan_price_pro_1m * spec["months"]
+    discount_percent = max(0, round((1 - price / original_price) * 100))
+    features = [f"Thời hạn {spec['duration_days']} ngày"]
+    if discount_percent > 0:
+        features.append(f"Tiết kiệm {discount_percent}% so với gói tháng")
+    return {
+        "id": spec["id"],
+        "name": spec["name"],
+        "duration_days": spec["duration_days"],
+        "price": price,
+        "original_price": original_price,
+        "discount_percent": discount_percent,
+        "is_popular": spec["is_popular"],
+        "is_best_value": spec["is_best_value"],
+        "features": features,
+    }
+
+
+async def get_plans_definition() -> dict[str, dict[str, Any]]:
+    """
+    Build every plan definition from the configured plan prices.
+
+    Returns:
+        Plan definitions keyed by plan ID.
+    """
+    plan_settings = await get_plan_settings()
+    return {spec["id"]: _build_plan(spec, plan_settings) for spec in PLAN_SPECS}
+
+
+def _build_tier_comparison(plan: PlanSettings) -> list[TierComparisonRow]:
+    """
+    Build the Free vs PRO comparison rows from the configured limits.
+
+    Parameters:
+        plan: Configured plan limits.
+
+    Returns:
+        Comparison rows; a None value means the tier does not include the feature.
+    """
+    unlimited = "Không giới hạn"
+    return [
+        TierComparisonRow(key="match_play", label="Trận battle mỗi ngày", free=str(plan.free_match_daily_limit), pro=unlimited),
+        TierComparisonRow(
+            key="room_players",
+            label="Số người chơi trong phòng tự tạo",
+            free=f"Tối đa {plan.room_free_max_players}",
+            pro=f"Tối đa {plan.room_pro_max_players}",
+        ),
+        TierComparisonRow(
+            key="ai_exam_gen",
+            label="Tạo đề bằng AI mỗi ngày",
+            free=str(plan.ai_exam_gen_free_daily_limit),
+            pro=str(plan.ai_exam_gen_pro_daily_limit),
+        ),
+        TierComparisonRow(
+            key="writing_practice",
+            label="Chấm bài luyện Writing mỗi ngày",
+            free=str(plan.writing_practice_free_daily_limit),
+            pro=str(plan.writing_practice_pro_daily_limit),
+        ),
+        TierComparisonRow(
+            key="writing_mock",
+            label="Thi thử Writing mỗi ngày",
+            free=str(plan.writing_mock_free_daily_limit),
+            pro=str(plan.writing_mock_pro_daily_limit),
+        ),
+        TierComparisonRow(
+            key="writing_draft_feedback",
+            label="Gợi ý khi đang viết",
+            free=f"{plan.writing_draft_feedback_free_limit}/bài · {plan.writing_draft_feedback_free_daily_limit}/ngày",
+            pro=f"{plan.writing_draft_feedback_pro_limit}/bài · {plan.writing_draft_feedback_pro_daily_limit}/ngày",
+        ),
+        TierComparisonRow(key="writing_rewrite", label="Bài viết lại theo ý của bạn", free=None, pro="Có"),
+        TierComparisonRow(key="writing_cloud_draft", label="Lưu bản nháp Writing", free="Trên thiết bị", pro="Trên tài khoản"),
+        TierComparisonRow(key="pro_badge", label="Huy hiệu PRO", free=None, pro="Có"),
+    ]
 
 
 @payment_router.get("/plans", response_model=list[PaymentPlanItem])
 async def get_payment_plans() -> list[PaymentPlanItem]:
     """Retrieve all available PRO subscription pricing tiers."""
-    return [PaymentPlanItem(**item) for item in PLANS_DEFINITION.values()]
+    return [PaymentPlanItem(**item) for item in (await get_plans_definition()).values()]
+
+
+@payment_router.get("/tier-comparison", response_model=list[TierComparisonRow])
+async def get_tier_comparison() -> list[TierComparisonRow]:
+    """Retrieve the Free vs PRO feature comparison built from the configured limits."""
+    return _build_tier_comparison(await get_plan_settings())
 
 
 @payment_router.post("/create-order", response_model=PaymentOrderResponse)
@@ -100,7 +152,7 @@ async def create_payment_order(
     Creates a secure payment order and generates an authoritative VietQR code server-side.
     Guarantees bank account immutability and protects credentials.
     """
-    plan = PLANS_DEFINITION.get(payload.plan_id)
+    plan = (await get_plans_definition()).get(payload.plan_id)
     if not plan:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -173,6 +225,88 @@ async def create_payment_order(
         expires_at=order.expires_at.isoformat(),
         created_at=order.created_at.isoformat(),
     )
+
+
+def _to_user_order_summary(order: PaymentOrder) -> UserOrderSummary:
+    """
+    Map a payment order to the user order summary schema.
+
+    Parameters:
+        order: Payment order.
+
+    Returns:
+        UserOrderSummary.
+    """
+    return UserOrderSummary(
+        order_code=order.order_code,
+        status=order.status,
+        plan_name=order.plan_name,
+        duration_days=order.duration_days,
+        amount=order.amount,
+        created_at=order.created_at.isoformat(),
+        transfer_confirmed_at=order.transfer_confirmed_at.isoformat() if order.transfer_confirmed_at else None,
+    )
+
+
+@payment_router.get("/orders/me", response_model=UserOrdersResponse)
+async def get_my_orders(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> UserOrdersResponse:
+    """Return the current user's latest order waiting for approval and latest rejected order not yet acknowledged."""
+    pending = (
+        await db.execute(
+            select(PaymentOrder)
+            .where(PaymentOrder.user_id == current_user.id, PaymentOrder.status == "waiting_approval")
+            .order_by(PaymentOrder.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    rejected = (
+        await db.execute(
+            select(PaymentOrder)
+            .where(
+                PaymentOrder.user_id == current_user.id,
+                PaymentOrder.status == "cancelled",
+                PaymentOrder.rejection_seen_at.is_(None),
+            )
+            .order_by(PaymentOrder.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return UserOrdersResponse(
+        pending=_to_user_order_summary(pending) if pending else None,
+        rejected=_to_user_order_summary(rejected) if rejected else None,
+    )
+
+
+@payment_router.post("/orders/{order_code}/acknowledge-rejection", status_code=status.HTTP_204_NO_CONTENT)
+async def acknowledge_order_rejection(
+    order_code: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """
+    Mark the rejection notice of the current user's cancelled order as seen.
+
+    Raises:
+        HTTPException: 404 when the order is not found or not owned by the user; 409 when it is not cancelled.
+    """
+    order = (
+        await db.execute(
+            select(PaymentOrder).where(
+                PaymentOrder.order_code == order_code,
+                PaymentOrder.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy đơn hàng.")
+    if order.status != "cancelled":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Đơn hàng này không bị từ chối.")
+    if order.rejection_seen_at is None:
+        order.rejection_seen_at = datetime.now(timezone.utc)
+        await db.commit()
 
 
 @payment_router.get("/orders/{order_code}/status", response_model=PaymentOrderStatusResponse)
@@ -261,6 +395,7 @@ async def confirm_transfer(
 
     if order.status == "pending":
         order.status = "waiting_approval"
+        order.transfer_confirmed_at = now
         await db.commit()
 
     confirmation_message = (

@@ -46,11 +46,34 @@ export interface AdminStats {
 
 export type AdminAIStatsWindowDays = 1 | 7 | 30;
 
+export interface AdminAIUsageGroup {
+    key: string | null;
+    calls: number;
+    success_calls: number;
+    failed_calls: number;
+    users: number;
+    prompt_tokens: number;
+    cached_tokens: number;
+    output_tokens: number;
+    thoughts_tokens: number;
+    estimated_cost_usd: number;
+}
+
+export interface AdminAIPricing {
+    input_per_1m_usd: number;
+    cached_input_per_1m_usd: number;
+    output_per_1m_usd: number;
+}
+
 export interface AdminAIStats {
     days: AdminAIStatsWindowDays | null;
     total_calls: number;
     success_calls: number;
     failed_calls: number;
+    estimated_cost_usd: number;
+    pricing: AdminAIPricing;
+    by_tier: AdminAIUsageGroup[];
+    by_action: AdminAIUsageGroup[];
 }
 
 export interface GeneratedSentence {
@@ -158,4 +181,23 @@ export interface AdminExamSentence {
 export interface AdminExamDetail extends AdminExamItem {
     context_text: string;
     sentences: AdminExamSentence[];
+}
+
+export interface PlanSettings {
+    free_match_daily_limit: number;
+    room_free_max_players: number;
+    room_pro_max_players: number;
+    ai_exam_gen_free_daily_limit: number;
+    ai_exam_gen_pro_daily_limit: number;
+    writing_practice_free_daily_limit: number;
+    writing_practice_pro_daily_limit: number;
+    writing_mock_free_daily_limit: number;
+    writing_mock_pro_daily_limit: number;
+    writing_draft_feedback_free_limit: number;
+    writing_draft_feedback_pro_limit: number;
+    writing_draft_feedback_free_daily_limit: number;
+    writing_draft_feedback_pro_daily_limit: number;
+    plan_price_pro_1m: number;
+    plan_price_pro_6m: number;
+    plan_price_pro_1y: number;
 }

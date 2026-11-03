@@ -1,5 +1,6 @@
 import React from "react";
 import {
+    Clock,
     Crown,
     Shield,
     Zap,
@@ -10,6 +11,22 @@ import {
 import type { User } from "../../../types/user";
 import type { UserQuotasResponse } from "../types";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
+import type { UserOrderSummary } from "../../subscription";
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Describes when the user's PRO tier ends.
+ *
+ * @param expiresAt - ISO expiry timestamp, or null for a permanent PRO tier
+ * @returns "dd/MM/yyyy (còn N ngày)" text, or "Vĩnh viễn" when there is no expiry
+ */
+const formatProExpiry = (expiresAt: string | null | undefined): string => {
+    if (!expiresAt) return "Vĩnh viễn";
+    const expiry = new Date(expiresAt);
+    const daysLeft = Math.max(0, Math.ceil((expiry.getTime() - Date.now()) / MS_PER_DAY));
+    return `${expiry.toLocaleDateString("vi-VN")} (còn ${daysLeft} ngày)`;
+};
 
 
 interface ProfileDropdownModalProps {
@@ -19,6 +36,8 @@ interface ProfileDropdownModalProps {
     quotas: UserQuotasResponse | null;
     onOpenSettings: () => void;
     onUpgradePro: () => void;
+    pendingOrder: UserOrderSummary | null;
+    onViewOrderStatus: () => void;
     onLogout: () => void;
     onOpenAdmin?: () => void;
 }
@@ -30,6 +49,8 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
     quotas,
     onOpenSettings,
     onUpgradePro,
+    pendingOrder,
+    onViewOrderStatus,
     onLogout,
     onOpenAdmin,
 }) => {
@@ -75,6 +96,12 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                             {user.display_name}
                         </h3>
                         <div className="text-[12px] text-gray-500 truncate">{user.email}</div>
+                        {user.tier === "pro" && user.is_pro && (
+                            <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                                <Crown className="w-3 h-3 fill-current" />
+                                PRO đến: {formatProExpiry(user.tier_expires_at)}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -126,17 +153,28 @@ export const ProfileDropdownModal: React.FC<ProfileDropdownModalProps> = ({
                 </div>
             )}
 
-            {/* Upgrade Button if Free */}
+            {/* Upgrade Button or pending order status if Free */}
             {!user.is_pro && (
                 <div className="p-4 pb-2">
-                    <button
-                        type="button"
-                        onClick={onUpgradePro}
-                        className="w-full h-10 bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
-                    >
-                        <Crown className="w-3.5 h-3.5 fill-current" />
-                        <span>Nâng cấp PRO</span>
-                    </button>
+                    {pendingOrder ? (
+                        <button
+                            type="button"
+                            onClick={onViewOrderStatus}
+                            className="w-full h-10 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Xem trạng thái đơn hàng</span>
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onUpgradePro}
+                            className="w-full h-10 bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-[12px] rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                        >
+                            <Crown className="w-3.5 h-3.5 fill-current" />
+                            <span>Nâng cấp PRO</span>
+                        </button>
+                    )}
                 </div>
             )}
 

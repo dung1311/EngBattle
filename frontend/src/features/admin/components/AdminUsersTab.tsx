@@ -3,10 +3,7 @@ import {
     Search,
     Crown,
     Shield,
-    Eye,
-    UserCheck,
-    UserX,
-    UserCog,
+    Settings,
     RefreshCw,
     Filter,
 } from "lucide-react";
@@ -14,7 +11,6 @@ import { adminApi } from "../adminApi";
 import type { AdminUserItem } from "../types";
 import { AdminUserDetailModal } from "./AdminUserDetailModal";
 import { getSafeAvatarUrl } from "../../../constants/avatars";
-import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { Dropdown } from "../../../components/ui/Dropdown";
 import { useDebouncedCallback } from "../../../hooks/useDebouncedCallback";
 import { SEARCH_DEBOUNCE_MS } from "../../../constants/search";
@@ -24,7 +20,6 @@ interface AdminUsersTabProps {
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) => {
-    const { confirm, notify } = useConfirmDialog();
     const [users, setUsers] = useState<AdminUserItem[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -40,7 +35,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
     const [isLoading, setIsLoading] = useState(true);
     const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-    const [actionMsg, setActionMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
     const loadUsers = async () => {
         setIsLoading(true);
@@ -101,84 +95,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
         setPage(1);
     }, SEARCH_DEBOUNCE_MS);
 
-    const handleQuickToggleStatus = async (user: AdminUserItem) => {
-        if (user.id === currentAdminId) {
-            await notify({ title: "Không thể thực hiện", message: "Không thể tự vô hiệu hóa tài khoản của chính bạn." });
-            return;
-        }
-
-        const targetStatus = !user.is_active;
-        if (!targetStatus) {
-            const confirmed = await confirm({
-                title: "Vô hiệu hóa tài khoản?",
-                message: `Tài khoản "${user.display_name || user.email}" sẽ bị chặn truy cập.`,
-                confirmText: "Vô hiệu hóa",
-                tone: "danger",
-            });
-            if (!confirmed) return;
-        }
-
-        try {
-            const res = await adminApi.updateUserStatus(user.id, targetStatus);
-            setActionMsg({ type: "success", text: res.message });
-            loadUsers();
-        } catch (err: unknown) {
-            setActionMsg({
-                type: "error",
-                text: err instanceof Error ? err.message : "Thao tác thất bại",
-            });
-        }
-    };
-
-    const handleQuickChangeRole = async (user: AdminUserItem) => {
-        if (user.id === currentAdminId) {
-            await notify({ title: "Không thể thực hiện", message: "Không thể tự hạ quyền quản trị viên của chính bạn." });
-            return;
-        }
-
-        const newRole = user.role === "admin" ? "user" : "admin";
-        const confirmed = await confirm({
-            title: "Đổi vai trò?",
-            message: `Vai trò của "${user.display_name || user.email}" sẽ được đổi thành ${newRole.toUpperCase()}.`,
-            confirmText: "Đổi vai trò",
-        });
-        if (!confirmed) return;
-
-        try {
-            const res = await adminApi.updateUserRole(user.id, newRole);
-            setActionMsg({ type: "success", text: res.message });
-            loadUsers();
-        } catch (err: unknown) {
-            setActionMsg({
-                type: "error",
-                text: err instanceof Error ? err.message : "Thao tác đổi vai trò thất bại",
-            });
-        }
-    };
-
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
     return (
         <div className="space-y-4">
-            {/* Action Feedback Banner */}
-            {actionMsg && (
-                <div
-                    className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between border shadow-2xs ${actionMsg.type === "success"
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : "bg-rose-50 text-rose-800 border-rose-200"
-                        }`}
-                >
-                    <span>{actionMsg.text}</span>
-                    <button
-                        type="button"
-                        onClick={() => setActionMsg(null)}
-                        className="text-gray-400 hover:text-gray-700 cursor-pointer"
-                    >
-                        ✕
-                    </button>
-                </div>
-            )}
-
             {/* Filter & Search Bar */}
             <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -391,57 +311,18 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({ currentAdminId }) 
 
                                         {/* Actions */}
                                         <td className="py-3.5 px-6 text-right">
-                                            <div className="flex items-center justify-end gap-1.5">
-                                                {/* View detail button */}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSelectedUserId(user.id);
-                                                        setIsDetailModalOpen(true);
-                                                    }}
-                                                    className="p-1.5 rounded-lg text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                                                    title="Xem chi tiết hồ sơ người dùng"
-                                                >
-                                                    <Eye className="w-4 h-4" />
-                                                </button>
-
-                                                {/* Quick role change button */}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleQuickChangeRole(user)}
-                                                    disabled={user.id === currentAdminId}
-                                                    className="p-1.5 rounded-lg text-gray-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer disabled:opacity-30"
-                                                    title={
-                                                        user.role === "admin"
-                                                            ? "Hạ vai trò xuống USER"
-                                                            : "Nâng vai trò lên ADMIN"
-                                                    }
-                                                >
-                                                    <UserCog className="w-4 h-4" />
-                                                </button>
-
-                                                {/* Toggle active button */}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleQuickToggleStatus(user)}
-                                                    disabled={user.id === currentAdminId}
-                                                    className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 ${user.is_active
-                                                        ? "text-gray-600 hover:text-rose-600 hover:bg-rose-50"
-                                                        : "text-emerald-600 hover:bg-emerald-50"
-                                                        }`}
-                                                    title={
-                                                        user.is_active
-                                                            ? "Vô hiệu hóa (Khóa tài khoản)"
-                                                            : "Kích hoạt lại tài khoản"
-                                                    }
-                                                >
-                                                    {user.is_active ? (
-                                                        <UserX className="w-4 h-4" />
-                                                    ) : (
-                                                        <UserCheck className="w-4 h-4" />
-                                                    )}
-                                                </button>
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedUserId(user.id);
+                                                    setIsDetailModalOpen(true);
+                                                }}
+                                                className="p-1.5 rounded-lg text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                                                title="Quản lý người dùng"
+                                                aria-label="Quản lý người dùng"
+                                            >
+                                                <Settings className="w-4 h-4" />
+                                            </button>
                                         </td>
                                     </tr>
                                 ))

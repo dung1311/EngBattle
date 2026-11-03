@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Header } from "./components/layout/Header";
 import {
     LoginForm,
@@ -21,7 +21,13 @@ import {
 import { RoomListPage, WaitingRoomPage, roomApi, RoomExitConfirmModal } from "./features/rooms";
 import { BattlePage, BattleHistoryPage } from "./features/battles";
 import { AdminDashboardPage } from "./features/admin";
-import { UpgradeProModal } from "./features/subscription";
+import {
+    OrderStatusButton,
+    OrderStatusModal,
+    UpgradeProModal,
+    paymentApi,
+    type UserOrdersResponse,
+} from "./features/subscription";
 import { LearnWritingPage } from "./features/learn-writing";
 import { MockWritingPage } from "./features/mock-writing";
 import { AppSidebar, type MainNavTab } from "./components/layout/AppSidebar";
@@ -276,22 +282,55 @@ export default function App() {
     // Quotas and Membership
     const [quotas, setQuotas] = useState<UserQuotasResponse | null>(null);
 
+    // Payment orders waiting for approval or rejected
+    const [myOrders, setMyOrders] = useState<UserOrdersResponse | null>(null);
+    const [isOrderStatusModalOpen, setIsOrderStatusModalOpen] = useState(false);
+    const myOrdersRef = useRef<UserOrdersResponse | null>(null);
+
+    const refreshCurrentUser = useCallback(() => {
+        profileApi
+            .getMe()
+            .then((freshUser) => {
+                setCurrentUser(freshUser);
+                if (localStorage.getItem("user"))
+                    localStorage.setItem("user", JSON.stringify(freshUser));
+                else if (sessionStorage.getItem("user"))
+                    sessionStorage.setItem("user", JSON.stringify(freshUser));
+            })
+            .catch(() => { });
+    }, []);
+
+    const loadMyOrders = useCallback(() => {
+        paymentApi
+            .getMyOrders()
+            .then((next) => {
+                if (myOrdersRef.current?.pending && !next.pending) {
+                    refreshCurrentUser();
+                }
+                myOrdersRef.current = next;
+                setMyOrders(next);
+            })
+            .catch((err) => console.error("Failed to load payment orders:", err));
+    }, [refreshCurrentUser]);
+
     // Refresh user profile in background if token exists
     useEffect(() => {
         const token = sessionStorage.getItem("access_token") || localStorage.getItem("access_token");
         if (token) {
-            profileApi
-                .getMe()
-                .then((freshUser) => {
-                    setCurrentUser(freshUser);
-                    if (localStorage.getItem("user"))
-                        localStorage.setItem("user", JSON.stringify(freshUser));
-                    else if (sessionStorage.getItem("user"))
-                        sessionStorage.setItem("user", JSON.stringify(freshUser));
-                })
-                .catch(() => { });
+            refreshCurrentUser();
         }
-    }, []);
+    }, [refreshCurrentUser]);
+
+    // Load payment orders of Free users on login and whenever the window regains focus
+    const orderTrackingUserId = currentUser && !currentUser.is_pro ? currentUser.id : null;
+    useEffect(() => {
+        if (!orderTrackingUserId) return;
+        loadMyOrders();
+        window.addEventListener("focus", loadMyOrders);
+        return () => window.removeEventListener("focus", loadMyOrders);
+    }, [orderTrackingUserId, loadMyOrders]);
+
+    const pendingOrder = currentUser && !currentUser.is_pro ? myOrders?.pending ?? null : null;
 
     // Load daily quotas when user changes
     useEffect(() => {
@@ -399,7 +438,13 @@ export default function App() {
                 rightAction={
                     currentUser ? (
                         <div className="flex items-center gap-2">
-                            {!currentUser.is_pro && (
+                            {pendingOrder && (
+                                <OrderStatusButton
+                                    order={pendingOrder}
+                                    onOpenDetails={() => setIsOrderStatusModalOpen(true)}
+                                />
+                            )}
+                            {!currentUser.is_pro && !pendingOrder && (
                                 <button
                                     type="button"
                                     onClick={() => setIsUpgradeModalOpen(true)}
@@ -488,6 +533,11 @@ export default function App() {
                                         setIsProfileSettingsOpen(true);
                                     }}
                                     onUpgradePro={handleUpgradePro}
+                                    pendingOrder={pendingOrder}
+                                    onViewOrderStatus={() => {
+                                        setIsProfileDropdownOpen(false);
+                                        setIsOrderStatusModalOpen(true);
+                                    }}
                                     onLogout={handleLogout}
                                     onOpenAdmin={handleNavigateToAdmin}
                                 />
@@ -657,7 +707,14 @@ export default function App() {
                                 profileApi.getQuotas().then(setQuotas).catch(() => {});
                             }
                         }}
+                        rejectedOrder={myOrders?.rejected ?? null}
+                        onOrdersChanged={loadMyOrders}
                     />
+                )}
+
+                {/* Pending Payment Order Status Modal */}
+                {isOrderStatusModalOpen && pendingOrder && (
+                    <OrderStatusModal order={pendingOrder} onClose={() => setIsOrderStatusModalOpen(false)} />
                 )}
 
                 {/* Room Exit Confirmation Modal (When navigating home from active room) */}

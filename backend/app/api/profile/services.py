@@ -1,44 +1,63 @@
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.core.constants import ROOM_MIN_PLAYERS
 from app.core.database import get_db
 from app.core.permissions import (
+    WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE,
     WRITING_MOCK_QUOTA_FEATURE,
     WRITING_PRACTICE_QUOTA_FEATURE,
     get_user_quota_status,
 )
 from app.models.user import User
+from app.services.plan_settings import get_plan_settings
+from app.schemas.plan_settings import PlanSettings
 from app.schemas.profile import QuotaDetail, UserQuotasResponse, UpdateProfileRequest
 
 
-# Daily feature quota configurations
-SYSTEM_QUOTAS = [
-    {
-        "feature_key": "match_play",
-        "name": "Lượt thi đấu trong ngày",
-        "free_limit": settings.free_match_daily_limit,
-        "pro_limit": None,  # Unlimited
-    },
-    {
-        "feature_key": "ai_exam_gen",
-        "name": "Tạo đề bằng AI",
-        "free_limit": settings.ai_exam_gen_free_daily_limit,
-        "pro_limit": settings.ai_exam_gen_pro_daily_limit,
-    },
-    {
-        "feature_key": WRITING_PRACTICE_QUOTA_FEATURE,
-        "name": "Lượt chấm bài luyện Writing",
-        "free_limit": settings.writing_practice_free_daily_limit,
-        "pro_limit": settings.writing_practice_pro_daily_limit,
-    },
-    {
-        "feature_key": WRITING_MOCK_QUOTA_FEATURE,
-        "name": "Lượt thi thử Writing",
-        "free_limit": settings.writing_mock_free_daily_limit,
-        "pro_limit": settings.writing_mock_pro_daily_limit,
-    },
-]
+def _build_system_quotas(plan: PlanSettings) -> list[dict]:
+    """
+    Build the daily feature quota definitions from the configured plan limits.
+
+    Parameters:
+        plan: Configured plan limits.
+
+    Returns:
+        Quota definitions with feature_key, name, free_limit and pro_limit (None means unlimited).
+    """
+    return [
+        {
+            "feature_key": "match_play",
+            "name": "Lượt thi đấu trong ngày",
+            "free_limit": plan.free_match_daily_limit,
+            "pro_limit": None,
+        },
+        {
+            "feature_key": "ai_exam_gen",
+            "name": "Tạo đề bằng AI",
+            "free_limit": plan.ai_exam_gen_free_daily_limit,
+            "pro_limit": plan.ai_exam_gen_pro_daily_limit,
+        },
+        {
+            "feature_key": WRITING_PRACTICE_QUOTA_FEATURE,
+            "name": "Lượt chấm bài luyện Writing",
+            "free_limit": plan.writing_practice_free_daily_limit,
+            "pro_limit": plan.writing_practice_pro_daily_limit,
+        },
+        {
+            "feature_key": WRITING_MOCK_QUOTA_FEATURE,
+            "name": "Lượt thi thử Writing",
+            "free_limit": plan.writing_mock_free_daily_limit,
+            "pro_limit": plan.writing_mock_pro_daily_limit,
+        },
+        {
+            "feature_key": WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE,
+            "name": "Lượt xin gợi ý khi viết",
+            "free_limit": plan.writing_draft_feedback_free_daily_limit,
+            "pro_limit": plan.writing_draft_feedback_pro_daily_limit,
+        },
+    ]
+
 
 class ProfileService:
     def __init__(self, db: AsyncSession):
@@ -60,9 +79,10 @@ class ProfileService:
         return user
 
     async def get_daily_quotas(self, user: User) -> UserQuotasResponse:
-        """Retrieve daily usage counts and limits across features for current user."""
+        """Retrieve daily usage counts and limits across features and the room size limits for current user."""
+        plan = await get_plan_settings()
         quotas: list[QuotaDetail] = []
-        for q in SYSTEM_QUOTAS:
+        for q in _build_system_quotas(plan):
             info = await get_user_quota_status(
                 user=user,
                 feature_key=q["feature_key"],
@@ -78,6 +98,9 @@ class ProfileService:
             tier_expires_at=user.tier_expires_at,
             reset_at="00:00:00 (UTC+7)",
             quotas=quotas,
+            room_min_players=ROOM_MIN_PLAYERS,
+            room_free_max_players=plan.room_free_max_players,
+            room_pro_max_players=plan.room_pro_max_players,
         )
 
 

@@ -2,10 +2,10 @@ import uuid
 from typing import Callable
 from fastapi import Depends, HTTPException, status
 
-from app.core.config import settings
 from app.core.deps import get_current_user
 from app.core.redis import redis_client
 from app.models.user import User
+from app.services.plan_settings import get_plan_settings
 from app.utils.date import (
     get_vietnam_today_str,
     get_seconds_until_midnight_vn,
@@ -41,63 +41,11 @@ def require_admin() -> Callable:
 
     return admin_checker
 
-def check_daily_quota(
-    feature_key: str,
-    free_limit: int,
-    pro_limit: int | None = None,
-) -> Callable:
-    """
-    FastAPI dependency guard that increments and enforces daily usage quotas via Redis.
-    Free users are restricted to free_limit per day.
-    Pro users are unlimited if pro_limit is None, or limited to pro_limit per day.
-    Counters automatically expire at midnight (Vietnam time UTC+7).
-    """
-    async def quota_checker(current_user: User = Depends(get_current_user)) -> dict:
-        is_pro = current_user.is_pro
-
-        # Pro users with unlimited access
-        if is_pro and pro_limit is None:
-            return {
-                "feature": feature_key,
-                "used": 0,
-                "limit": -1,
-                "remaining": -1,
-                "is_unlimited": True,
-            }
-
-        limit = pro_limit if is_pro else free_limit
-        today_str = get_vietnam_today_str()
-        redis_key = f"quota:{feature_key}:{current_user.id}:{today_str}"
-
-        # Atomic increment in Redis
-        used_count = await redis_client.incr(redis_key)
-        if used_count == 1:
-            seconds_left = get_seconds_until_midnight_vn()
-            await redis_client.expire(redis_key, seconds_left)
-
-        if used_count > limit:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Bạn đã sử dụng hết hạn mức {limit} lượt/ngày cho tính năng này. Hãy nâng cấp tài khoản Pro để sử dụng không giới hạn.",
-            )
-
-        remaining = max(0, limit - used_count)
-        return {
-            "feature": feature_key,
-            "used": used_count,
-            "limit": limit,
-            "remaining": remaining,
-            "is_unlimited": False,
-        }
-
-    return quota_checker
-
-
 
 async def check_user_match_quota(user: User) -> None:
     """
     Check if the user has remaining match quota for today.
-    Raises HTTPException 429 if a free user has reached the 5-match daily limit.
+    Raises HTTPException 429 if a free user has reached the configured daily match limit.
     PRO users are unlimited.
     """
     if user.is_pro:
@@ -105,11 +53,12 @@ async def check_user_match_quota(user: User) -> None:
 
     val = await redis_client.get(get_match_quota_key(user.id))
     used_count = int(val) if val else 0
+    daily_limit = (await get_plan_settings()).free_match_daily_limit
 
-    if used_count >= settings.free_match_daily_limit:
+    if used_count >= daily_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã sử dụng hết {settings.free_match_daily_limit} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
+            detail=f"Bạn đã sử dụng hết {daily_limit} lượt thi đấu miễn phí hôm nay. Vui lòng nâng cấp tài khoản PRO để thi đấu không giới hạn.",
         )
 
 def get_match_quota_key(user_id: str | uuid.UUID) -> str:
@@ -175,7 +124,7 @@ async def reserve_match_quota(user_ids: list[uuid.UUID]) -> tuple[list[str], lis
     keys = [get_match_quota_key(uid) for uid in user_ids]
     exceeded_positions = await _reserve_quota_script(
         keys=keys,
-        args=[settings.free_match_daily_limit, get_seconds_until_midnight_vn()],
+        args=[(await get_plan_settings()).free_match_daily_limit, get_seconds_until_midnight_vn()],
     )
     if exceeded_positions:
         return [], [user_ids[int(pos) - 1] for pos in exceeded_positions]
@@ -260,9 +209,8 @@ async def reserve_ai_exam_quota(user: User) -> str:
     Raises:
         HTTPException: 429 when the daily limit of the user's tier is reached.
     """
-    daily_limit = (
-        settings.ai_exam_gen_pro_daily_limit if user.is_pro else settings.ai_exam_gen_free_daily_limit
-    )
+    plan = await get_plan_settings()
+    daily_limit = plan.ai_exam_gen_pro_daily_limit if user.is_pro else plan.ai_exam_gen_free_daily_limit
     key = get_ai_exam_quota_key(user.id)
     exceeded_positions = await _reserve_quota_script(
         keys=[key],
@@ -279,15 +227,17 @@ async def reserve_ai_exam_quota(user: User) -> str:
 
 WRITING_PRACTICE_QUOTA_FEATURE = "writing_practice"
 WRITING_MOCK_QUOTA_FEATURE = "writing_mock"
+WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE = "writing_draft_feedback"
 
 
 async def reserve_writing_quota(user: User, feature_key: str) -> str:
     """
-    Atomically reserve one writing practice submission or mock test start from the user's daily quota.
+    Atomically reserve one writing practice submission, mock test start or draft feedback request from the user's
+    daily quota.
 
     Parameters:
         user: Learner consuming the quota.
-        feature_key: WRITING_PRACTICE_QUOTA_FEATURE or WRITING_MOCK_QUOTA_FEATURE.
+        feature_key: WRITING_PRACTICE_QUOTA_FEATURE, WRITING_MOCK_QUOTA_FEATURE or WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE.
 
     Returns:
         The incremented Redis key, to be passed to release_quota when the operation fails.
@@ -296,16 +246,22 @@ async def reserve_writing_quota(user: User, feature_key: str) -> str:
         HTTPException: 429 when the daily limit of the user's tier is reached.
         KeyError: When the feature key is not a writing quota feature.
     """
+    plan = await get_plan_settings()
     limits = {
         WRITING_PRACTICE_QUOTA_FEATURE: (
-            settings.writing_practice_free_daily_limit,
-            settings.writing_practice_pro_daily_limit,
+            plan.writing_practice_free_daily_limit,
+            plan.writing_practice_pro_daily_limit,
             "lượt chấm bài luyện Writing",
         ),
         WRITING_MOCK_QUOTA_FEATURE: (
-            settings.writing_mock_free_daily_limit,
-            settings.writing_mock_pro_daily_limit,
+            plan.writing_mock_free_daily_limit,
+            plan.writing_mock_pro_daily_limit,
             "lượt thi thử Writing",
+        ),
+        WRITING_DRAFT_FEEDBACK_QUOTA_FEATURE: (
+            plan.writing_draft_feedback_free_daily_limit,
+            plan.writing_draft_feedback_pro_daily_limit,
+            "lượt xin gợi ý khi viết",
         ),
     }
     free_limit, pro_limit, label = limits[feature_key]

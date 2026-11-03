@@ -107,7 +107,7 @@ class AIWritingGraderService:
         result = await gemini_client.generate_structured(
             prompt=prompt,
             response_model=WritingRewriteAIResponse,
-            action_type="writing_grading",
+            action_type="writing_rewrite",
             system_instruction=SYSTEM_WRITING_GRADING_INSTRUCTION,
             model=model,
             temperature=temperature,
