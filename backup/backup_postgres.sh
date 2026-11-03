@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Dumps the production PostgreSQL database, verifies the dump, uploads it with rclone and prunes old backups.
+# Dumps the production PostgreSQL database, verifies the dump, uploads it to an rclone crypt remote and prunes old
+# backups.
 #
 # Usage: backup_postgres.sh [env_file]
 #   env_file: path to the backup configuration (default: backup.env next to this script)
 #
-# Exit codes: 0 on success; non-zero when configuration is missing, the dump or its verification fails,
-# or the upload fails.
+# Exit codes: 0 on success; non-zero when configuration is missing, RCLONE_REMOTE is not a crypt remote,
+# the dump or its verification fails, or the upload fails.
 
 set -euo pipefail
 
@@ -37,6 +38,13 @@ source "${ENV_FILE}"
 
 command -v docker >/dev/null || fail "docker is not installed."
 command -v rclone >/dev/null || fail "rclone is not installed."
+
+RCLONE_REMOTE_NAME="${RCLONE_REMOTE%%:*}"
+RCLONE_REMOTE_TYPE="$(rclone listremotes --long | awk -v name="${RCLONE_REMOTE_NAME}:" '$1 == name { print $2 }')" \
+    || fail "Cannot list rclone remotes."
+[[ -n "${RCLONE_REMOTE_TYPE}" ]] || fail "rclone remote '${RCLONE_REMOTE_NAME}' is not configured."
+[[ "${RCLONE_REMOTE_TYPE}" == "crypt" ]] \
+    || fail "rclone remote '${RCLONE_REMOTE_NAME}' has type '${RCLONE_REMOTE_TYPE}'; a crypt remote is required."
 
 mkdir -p "${BACKUP_DIR}"
 exec 9>"${BACKUP_DIR}/.backup.lock"

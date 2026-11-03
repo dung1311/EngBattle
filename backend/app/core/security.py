@@ -55,14 +55,25 @@ async def async_verify_password_constant_time(plain_password: str, hashed_passwo
         return False
     return await run_in_threadpool(verify_password, plain_password, hashed_password)
 
-def create_access_token(user_id: str, extra_data: dict | None = None) -> str:
-    """Generate short-lived JWT access token."""
+def create_access_token(user_id: str, token_version: int, extra_data: dict | None = None) -> str:
+    """
+    Generate short-lived JWT access token.
+
+    Parameters:
+        user_id: Owner user identifier.
+        token_version: Current token version of the user, stored in the "ver" claim.
+        extra_data: Additional claims merged into the payload.
+
+    Returns:
+        The encoded access token.
+    """
     payload = (extra_data or {}).copy()
     now = datetime.now(timezone.utc)
     expired_time = now + timedelta(minutes=settings.jwt_access_token_expired_minutes)
     payload.update(
         {
             "sub": str(user_id),
+            "ver": token_version,
             "type": "access",
             "exp": expired_time,
             "iat": now,
@@ -74,10 +85,16 @@ def create_access_token(user_id: str, extra_data: dict | None = None) -> str:
         key=settings.jwt_secret_key,
     )
 
-def create_refresh_token(user_id: str) -> tuple[str, str, int]:
+def create_refresh_token(user_id: str, token_version: int) -> tuple[str, str, int]:
     """
     Generate long-lived JWT refresh token with unique jti.
-    Returns (token_string, jti, expire_seconds).
+
+    Parameters:
+        user_id: Owner user identifier.
+        token_version: Current token version of the user, stored in the "ver" claim.
+
+    Returns:
+        A tuple of (encoded token, token identifier, lifetime in seconds).
     """
     jti = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
@@ -85,6 +102,7 @@ def create_refresh_token(user_id: str) -> tuple[str, str, int]:
     expired_time = now + timedelta(seconds=expire_seconds)
     payload = {
         "sub": str(user_id),
+        "ver": token_version,
         "jti": jti,
         "type": "refresh",
         "exp": expired_time,
@@ -125,6 +143,20 @@ def create_password_reset_token(user_id: str, email: str) -> tuple[str, str, int
         key=settings.jwt_secret_key,
     )
     return token, jti, expire_seconds
+
+def is_token_version_current(payload: dict, token_version: int) -> bool:
+    """
+    Check whether a decoded access or refresh token was issued for the current token version of its user.
+
+    Parameters:
+        payload: Decoded JWT payload.
+        token_version: Current token version of the user.
+
+    Returns:
+        True when the "ver" claim is an integer equal to token_version; False when it differs or is missing.
+    """
+    version = payload.get("ver")
+    return type(version) is int and version == token_version
 
 def decode_token(token: str) -> dict | None:
     """Decode and validate signature/expiration of any JWT token."""

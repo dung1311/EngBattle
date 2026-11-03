@@ -41,8 +41,8 @@ services:
     image: redis:7-alpine
     container_name: engbattle_prod_redis
     restart: unless-stopped
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
-    mem_limit: 192m
+    command: ["redis-server", "--maxmemory", "${REDIS_MAXMEMORY:-128mb}", "--maxmemory-policy", "noeviction"]
+    mem_limit: ${REDIS_MEM_LIMIT:-192m}
     logging: *default-logging
     volumes:
       - engbattle_prod_redis_data:/data

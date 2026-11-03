@@ -192,20 +192,47 @@ Trạng thái: **đề xuất, chưa triển khai.**
   - Thêm `--forwarded-allow-ips` cho Uvicorn.
 - **File:** `nginx/engbattle.site.conf`, `backend/Dockerfile`.
 
-### P11. Backup an toàn — sửa BUG-14
+### P11. Backup an toàn — sửa BUG-14 — ✅ Đã xử lý
+- **Đã chốt:**
+  - Mã hóa bằng rclone crypt: remote `gdrive-crypt` bọc `gdrive:engbattle-backups`. Chưa có bản backup nào nên không cần chuyển đổi.
+  - Script bắt buộc `RCLONE_REMOTE` là remote kiểu `crypt`.
+  - `.env` (có `SETTINGS_ENCRYPTION_KEY`) và mật khẩu crypt: người vận hành tự lưu bằng tay. Script không backup `.env`.
+- **Kết quả:**
+  - `backup_postgres.sh` đọc kiểu remote bằng `rclone listremotes --long` trước khi dump. Nếu remote chưa được cấu hình hoặc có kiểu khác `crypt`, script báo `ERROR` và thoát với mã 1.
+  - `backup.env.example`: `RCLONE_REMOTE=gdrive-crypt:`.
+  - `backup/README.md`: thêm mục tạo remote crypt, mục cất giữ khóa ngoài VPS, kiểm tra bằng `rclone cryptcheck`, và khôi phục trên VPS mới.
+  - `deploy/VPS_SETUP.md`: trỏ tới mục cất giữ khóa.
 - **Đề xuất:**
   - Mã hóa bản dump bằng `gpg` hoặc rclone `crypt` trước khi upload.
   - Ghi vào tài liệu yêu cầu lưu `.env` (có `SETTINGS_ENCRYPTION_KEY`) ở nơi an toàn riêng.
-- **File:** `backup/backup_postgres.sh`, `backup/backup.env.example`, tài liệu backup.
+- **File:** `backup/backup_postgres.sh`, `backup/backup.env.example`, `backup/README.md`, `deploy/VPS_SETUP.md`.
 
-### P12. Tài liệu VPS — sửa BUG-15, BUG-16, BUG-22
+### P12. Tài liệu VPS — sửa BUG-15, BUG-16, BUG-22 — ✅ Đã xử lý
+- **Đã chốt:**
+  - Certbot: `--deploy-hook "systemctl reload nginx"` gắn riêng cho chứng chỉ engbattle.site, không dùng thư mục hook chung.
+  - Không dùng Cloudflare: bỏ hướng dẫn bật proxy, ghi rõ DNS trỏ thẳng về VPS. Không sửa nginx conf.
+  - Migration: chỉ thêm `-e RUN_MIGRATIONS=false` vào lệnh seed, không đổi `entrypoint.sh`.
+- **Kết quả:**
+  - `deploy/VPS_SETUP.md`:
+    - Bước 0: bỏ hướng dẫn Cloudflare, thêm cảnh báo về proxy/CDN và `real_ip`.
+    - Bước 6: `C` có thêm `-e RUN_MIGRATIONS=false`.
+    - Bước 8: `certonly` kèm `--deploy-hook`; 8.3 copy thêm snippet header bảo mật (sót từ P10); 8.4 kiểm tra `renew_hook` trong file renewal, kèm ghi chú về `--run-deploy-hooks` (certbot ≥ 2.6) và `reconfigure` (≥ 2.3). Bỏ hướng dẫn proxy Cloudflare.
+  - `nginx/README.md`: bỏ hướng dẫn Cloudflare, thêm cùng cảnh báo; mục gia hạn chứng chỉ giải thích việc reload và cách thêm hook.
 - **Đề xuất:**
   - Thêm deploy hook cho certbot để reload nginx.
   - Thêm `real_ip` cho Cloudflare. Nếu không dùng proxy Cloudflare thì ghi rõ trong tài liệu.
   - Thêm `-e RUN_MIGRATIONS=false` vào các lệnh `docker compose run`.
 - **File:** `deploy/VPS_SETUP.md`, `nginx/engbattle.site.conf`.
 
-### P13. Redis — sửa BUG-20
+### P13. Redis — sửa BUG-20 — ✅ Đã xử lý
+- **Đã chốt:**
+  - Giữ `maxmemory 128mb` và `noeviction`: dữ liệu thực tế chỉ vài MB; evict có thể xóa job đang chờ, refresh token và lock.
+  - Không tách DB Redis cho limiter: `maxmemory` áp dụng cho cả instance nên tách DB không giảm rủi ro.
+  - `keep_result` không cần sửa: `WorkerSettings.keep_result = 0` và `cron()` của arq 0.28 mặc định `keep_result=0`, nên kết quả job không được lưu.
+- **Kết quả:**
+  - `docker-compose.prod.yml`: `maxmemory` và `mem_limit` của Redis đọc từ `REDIS_MAXMEMORY` (mặc định `128mb`) và `REDIS_MEM_LIMIT` (mặc định `192m`).
+  - `.env.prod.example`: thêm hai biến trên.
+  - `deploy/VPS_SETUP.md`: thêm mục "Theo dõi bộ nhớ Redis" (lệnh kiểm tra, ngưỡng 70%, cách tăng giới hạn).
 - **Đề xuất:**
   - Tăng giới hạn bộ nhớ.
   - Đặt `keep_result` hoặc TTL cho kết quả ARQ.
@@ -231,13 +258,26 @@ Trạng thái: **đề xuất, chưa triển khai.**
   - Bỏ fallback localhost: báo lỗi khi thiếu `VITE_API_URL`.
   - Xóa `config/env.ts`.
 
-### P15. Thu hồi token sau khi đặt lại mật khẩu — sửa BUG-21
+### P15. Thu hồi token sau khi đặt lại mật khẩu — sửa BUG-21 — ✅ Đã xử lý
+- **Đã chốt:**
+  - Dùng `users.token_version` (số nguyên), không dùng `password_changed_at`.
+  - Token không có claim `ver` (cấp trước khi deploy) bị từ chối, không có fallback.
+  - Chỉ `reset_password` tăng `token_version`.
+- **Kết quả:**
+  - Migration `c1d2e3f4a5b6`: thêm cột `users.token_version INT NOT NULL DEFAULT 0`.
+  - `create_access_token` và `create_refresh_token` nhận thêm `token_version`, ghi vào claim `ver`. Hàm mới `is_token_version_current` kiểm tra claim này.
+  - `get_current_user` và `/auth/refresh` trả 401 `SESSION_REVOKED_MESSAGE` khi `ver` thiếu hoặc khác DB. Điều này cũng chặn refresh token được lưu trong lúc `revoke_all_user_refresh_tokens` đang chạy.
+  - `reset_password` tăng `token_version` trong cùng commit với mật khẩu mới.
 - **Đề xuất:**
   - Lưu `password_changed_at` (hoặc `token_version`) trên user.
   - `get_current_user` từ chối mọi token phát hành trước thời điểm đó.
 - **Ghi chú:** cần migration.
 
-### P16. Không lưu object user vào storage — sửa BUG-25
+### P16. Không lưu object user vào storage — sửa BUG-25 — ❎ Không làm
+- **Kết luận:** BUG-25 không phải lỗi chức năng.
+  - `access_token` vẫn nằm trong storage, nên bỏ object `user` không giảm rủi ro XSS: có token là gọi được `/me`.
+  - Đổi `role` trong storage chỉ đổi giao diện; API admin kiểm tra bằng `require_admin()`.
+  - Đổi lại phải chờ thêm một request mỗi lần tải trang. Giữ nguyên cách lưu hiện tại.
 - **Đề xuất:**
   - Chỉ giữ `currentUser` trong bộ nhớ React. Storage chỉ còn `access_token`.
   - Khi tải trang mà có token, gọi `/me` để lấy user. Trong lúc chờ, hiện spinner toàn màn hình.

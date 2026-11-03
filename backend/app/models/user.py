@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import String, Boolean, Date, DateTime, false, true
+from sqlalchemy import String, Boolean, Date, DateTime, Integer, false, text, true
 
 from .base import Base, TimestampMixin
 
@@ -87,6 +87,13 @@ class User(Base, TimestampMixin):
     tier_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True
+    )
+
+    token_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default=text("0"),
+        nullable=False
     )
 
     payments: Mapped[list["PaymentOrder"]] = relationship(

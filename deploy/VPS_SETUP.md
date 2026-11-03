@@ -8,7 +8,7 @@ Các chỗ `<user>`, `<ip>`, `<mật-khẩu>`… là giá trị bạn tự đi�
 
 ## Bước 0: Chuẩn bị (máy local)
 
-1. **DNS:** tạo 2 bản ghi A `engbattle.site` và `www` trỏ về IP VPS. Nếu dùng Cloudflare, tạm để *DNS only* (đám mây xám) cho tới khi cấp SSL xong.
+1. **DNS:** tạo 2 bản ghi A `engbattle.site` và `www` trỏ về IP VPS. DNS trỏ thẳng về VPS, **không bật proxy/CDN** (ví dụ đám mây cam của Cloudflare). Nginx lấy IP client từ `$remote_addr` để gửi `X-Real-IP` cho rate limit; nếu sau này đặt proxy phía trước thì phải cấu hình `set_real_ip_from` và `real_ip_header` trong nginx trước, nếu không mọi người dùng sẽ chung một bucket rate limit.
 2. **SSH key:**
    ```bash
    ssh-keygen -t ed25519 -C "engbattle-deploy"   # bỏ qua nếu đã có key
@@ -68,7 +68,7 @@ Cần điền:
 - **Cloudinary**: dùng cho avatar và ảnh đề Writing.
 - `CORS_ORIGINS`: giữ nguyên nếu domain đúng.
 
-> **Không bao giờ đổi `SETTINGS_ENCRYPTION_KEY` sau khi chạy**: Gemini key và cấu hình VietQR đã lưu trong DB sẽ không giải mã được nữa. Hãy cất một bản sao key này ở nơi an toàn.
+> **Không bao giờ đổi `SETTINGS_ENCRYPTION_KEY` sau khi chạy**: Gemini key và cấu hình VietQR đã lưu trong DB sẽ không giải mã được nữa. Hãy cất một bản sao toàn bộ file `.env` ở nơi an toàn, ngoài VPS và ngoài Drive backup (xem mục 6 của [`backup/README.md`](../backup/README.md)).
 
 ## Bước 5: Chạy backend, worker, Postgres, Redis
 
@@ -84,7 +84,8 @@ Backend tự chạy toàn bộ migration khi khởi động. Service `frontend` 
 ## Bước 6: Seed dữ liệu ban đầu
 
 ```bash
-C="docker compose -f docker-compose.prod.yml run --rm"
+# RUN_MIGRATIONS=false: container seed không chạy alembic (backend đã migrate ở Bước 5)
+C="docker compose -f docker-compose.prod.yml run --rm -e RUN_MIGRATIONS=false"
 
 # Tài khoản admin (gõ dấu cách ở đầu lệnh để mật khẩu không lưu vào lịch sử shell)
  $C backend python scripts/seed_admin.py --email <email-admin> --password '<mật-khẩu-admin>'
@@ -122,18 +123,26 @@ sudo cp nginx/engbattle.site.http-only.conf /etc/nginx/sites-available/engbattle
 sudo ln -sf /etc/nginx/sites-available/engbattle.site /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 
-# 8.2 Cấp chứng chỉ SSL
-sudo certbot certonly --webroot -w /var/www/certbot -d engbattle.site -d www.engbattle.site
+# 8.2 Cấp chứng chỉ SSL; deploy hook được lưu vào cấu hình gia hạn và reload nginx sau mỗi lần gia hạn
+sudo certbot certonly --webroot -w /var/www/certbot -d engbattle.site -d www.engbattle.site \
+  --deploy-hook "systemctl reload nginx"
 
-# 8.3 Thay bằng cấu hình HTTPS đầy đủ
+# 8.3 Thay bằng cấu hình HTTPS đầy đủ (kèm snippet header bảo mật)
+sudo mkdir -p /etc/nginx/snippets
+sudo cp nginx/snippets/engbattle-security-headers.conf /etc/nginx/snippets/
 sudo cp nginx/engbattle.site.conf /etc/nginx/sites-available/engbattle.site
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot renew --dry-run    # kiểm tra tự gia hạn
+
+# 8.4 Kiểm tra tự gia hạn và deploy hook
+sudo certbot renew --dry-run --cert-name engbattle.site
+sudo grep renew_hook /etc/letsencrypt/renewal/engbattle.site.conf    # renew_hook = systemctl reload nginx
 ```
+
+- `--dry-run` không chạy deploy hook. Certbot ≥ 2.6 (`certbot --version`) có thể chạy thử cả hook bằng cách thêm `--run-deploy-hooks`.
+- Chứng chỉ đã cấp trước đó mà chưa có hook: certbot ≥ 2.3 dùng `sudo certbot reconfigure --cert-name engbattle.site --deploy-hook "systemctl reload nginx"`; bản cũ hơn chạy lại lệnh 8.2 kèm `--force-renewal`.
 
 - Nếu `nginx -t` báo trùng `server_name` hoặc `default_server`: kiểm tra file của site cũ trong `/etc/nginx/sites-enabled/`, sao lưu trước khi sửa.
 - Cảnh báo `listen ... http2` deprecated trên Nginx bản mới chỉ là cảnh báo, cấu hình vẫn chạy.
-- Dùng Cloudflare: sau khi có SSL thì bật lại proxy (đám mây cam) và đặt SSL mode **Full (strict)**.
 
 ## Bước 9: Tường lửa
 
@@ -157,7 +166,22 @@ Postgres và Redis không mở cổng ra ngoài; backend chỉ nghe ở `127.0.0
 
 ## Bước 11: Backup tự động
 
-Làm theo [`backup/README.md`](../backup/README.md): cài rclone, kết nối Google Drive, tạo `backup.env`, chạy thử `./backup/backup_postgres.sh`, rồi thêm cron chạy 03:00 hằng ngày.
+Làm theo [`backup/README.md`](../backup/README.md): cài rclone, kết nối Google Drive, tạo remote mã hóa `gdrive-crypt`, cất `.env` và mật khẩu crypt ở nơi an toàn, tạo `backup.env`, chạy thử `./backup/backup_postgres.sh`, rồi thêm cron chạy 03:00 hằng ngày.
+
+---
+
+## Theo dõi bộ nhớ Redis
+
+Redis chạy với `maxmemory` (mặc định `128mb`) và chính sách `noeviction`: khi đầy, Redis từ chối lệnh ghi, rate limit và hàng đợi job trả lỗi 500. Không đổi sang chính sách evict, vì Redis có thể xóa job đang chờ, refresh token và lock.
+
+Kiểm tra định kỳ:
+
+```bash
+docker exec engbattle_prod_redis redis-cli info memory | grep -E "used_memory_human|maxmemory_human"
+docker exec engbattle_prod_redis redis-cli dbsize
+```
+
+Khi `used_memory` vượt khoảng 70% `maxmemory`: tăng `REDIS_MAXMEMORY` và `REDIS_MEM_LIMIT` (giữ `REDIS_MEM_LIMIT` lớn hơn khoảng 64 MB) trong `.env`, rồi chạy `docker compose -f docker-compose.prod.yml up -d redis`. Tổng `mem_limit` các container đã khoảng 1,7 GB trên VPS 2 GB, nên tăng Redis cần cân nhắc RAM còn trống (`free -h`).
 
 ---
 

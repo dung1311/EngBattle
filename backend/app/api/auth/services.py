@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.constants import get_random_default_avatar
 from app.core.database import get_db
-from app.core.exceptions import EMAIL_DELIVERY_FAILED_MESSAGE
+from app.core.exceptions import EMAIL_DELIVERY_FAILED_MESSAGE, SESSION_REVOKED_MESSAGE
 from app.core.redis import (
     acquire_redis_lock,
     delete_otp,
@@ -40,6 +40,7 @@ from app.core.security import (
     create_password_reset_token,
     create_refresh_token,
     decode_token,
+    is_token_version_current,
 )
 from app.models.user import User
 from app.schemas.auth import (
@@ -281,8 +282,8 @@ class AuthService:
             await reset_otp_attempts(clean_email, purpose="register")
 
         # Issue Access Token + Refresh Token
-        access_token = create_access_token(str(user.id))
-        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id))
+        access_token = create_access_token(str(user.id), user.token_version)
+        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id), user.token_version)
         await store_refresh_token(str(user.id), jti, expire_seconds)
 
         return TokenResponse(
@@ -361,8 +362,8 @@ class AuthService:
                 detail="Tài khoản chưa được kích hoạt. Vui lòng xác thực email.",
             )
 
-        access_token = create_access_token(str(user.id))
-        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id))
+        access_token = create_access_token(str(user.id), user.token_version)
+        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id), user.token_version)
         await store_refresh_token(str(user.id), jti, expire_seconds)
 
         return TokenResponse(
@@ -425,6 +426,13 @@ class AuthService:
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
+        if not is_token_version_current(token_data, user.token_version):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=SESSION_REVOKED_MESSAGE,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
         if not user.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -432,8 +440,8 @@ class AuthService:
             )
 
         # Issue new token pair
-        new_access = create_access_token(str(user.id))
-        new_refresh, new_jti, expire_seconds = create_refresh_token(str(user.id))
+        new_access = create_access_token(str(user.id), user.token_version)
+        new_refresh, new_jti, expire_seconds = create_refresh_token(str(user.id), user.token_version)
         await store_refresh_token(str(user.id), new_jti, expire_seconds)
 
         return TokenResponse(
@@ -537,8 +545,8 @@ class AuthService:
                 await self.db.commit()
                 await self.db.refresh(user)
 
-        access_token = create_access_token(str(user.id))
-        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id))
+        access_token = create_access_token(str(user.id), user.token_version)
+        refresh_token, jti, expire_seconds = create_refresh_token(str(user.id), user.token_version)
         await store_refresh_token(str(user.id), jti, expire_seconds)
 
         return TokenResponse(
@@ -737,8 +745,9 @@ class AuthService:
                 await delete_otp(clean_email, purpose="forgot_password")
                 await reset_otp_attempts(clean_email, purpose="forgot_password")
 
-        # Update password
+        # Update password and invalidate every previously issued access and refresh token
         user.hashed_password = await async_hash_password(payload.new_password)
+        user.token_version += 1
         await self.db.commit()
 
         # Revoke all active user refresh tokens

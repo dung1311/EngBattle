@@ -107,18 +107,18 @@ Phạm vi rà soát: toàn bộ backend, frontend và cấu hình deploy (docker
 - **Hiện trạng:** `exam_id` dùng `ondelete=SET NULL`. Nếu admin xóa đề trong lúc đang đấu, `run_evaluation` thoát sớm và để phòng ở `evaluating`.
 - **Hậu quả:** sau 3 lần thử lại, phòng kẹt vĩnh viễn ở `pending_evaluation`, trong khi giao diện vẫn báo "sẽ được chấm tự động".
 
-### BUG-14. Backup không mã hóa và thiếu khóa giải mã — Đã xác nhận
+### BUG-14. Backup không mã hóa và thiếu khóa giải mã — Đã xác nhận — ✅ Đã sửa (P11)
 - **Vị trí:** `backup/backup_postgres.sh:62`.
 - **Hiện trạng:** bản `pg_dump` chứa dữ liệu người dùng và password hash được đẩy thẳng lên Google Drive mà không mã hóa. `SETTINGS_ENCRYPTION_KEY` không được backup.
 - **Hậu quả:**
   - Nếu tài khoản Google bị lộ, dữ liệu người dùng bị lộ theo.
   - Nếu mất VPS, bản backup khôi phục được nhưng không giải mã được Gemini key và VietQR key lưu trong DB.
 
-### BUG-15. Certbot gia hạn chứng chỉ nhưng không reload nginx — Có thể xảy ra
+### BUG-15. Certbot gia hạn chứng chỉ nhưng không reload nginx — Có thể xảy ra — ✅ Đã sửa (P12)
 - **Vị trí:** `deploy/VPS_SETUP.md` (mục 8.2).
 - **Hậu quả:** nginx tiếp tục dùng chứng chỉ cũ đang nạp trong bộ nhớ, nên khoảng ngày thứ 90 site báo chứng chỉ hết hạn.
 
-### BUG-16. Rate limit sai khi bật proxy Cloudflare — Có thể xảy ra
+### BUG-16. Rate limit sai khi bật proxy Cloudflare — Có thể xảy ra — ✅ Đã xử lý bằng tài liệu (P12): không dùng proxy
 - **Vị trí:** `nginx/engbattle.site.conf:108`, `backend/app/core/limiter.py:13`, `deploy/VPS_SETUP.md:136`.
 - **Hiện trạng:** nginx chưa có `set_real_ip_from` và `real_ip_header CF-Connecting-IP`, nên địa chỉ nhận được là IP của Cloudflare.
 - **Hậu quả:** người dùng đi qua cùng một máy chủ Cloudflare dùng chung một bucket rate limit và bị trả 429 hàng loạt.
@@ -139,13 +139,13 @@ Phạm vi rà soát: toàn bộ backend, frontend và cấu hình deploy (docker
 - `frontend/src/lib/apiClient.ts:3` fallback về `http://localhost:8080/api`.
 - `frontend/src/config/env.ts` đọc `VITE_API_BASE_URL` nhưng không được dùng ở đâu.
 
-### BUG-20. Redis giới hạn 128 MB với `noeviction`
+### BUG-20. Redis giới hạn 128 MB với `noeviction` — ✅ Đã xử lý (P13): cấu hình qua `.env` và giám sát
 - `docker-compose.prod.yml:44`: khi Redis đầy, rate limit và hàng đợi job đều trả 500.
 
-### BUG-21. Access token cũ vẫn dùng được sau khi đặt lại mật khẩu
+### BUG-21. Access token cũ vẫn dùng được sau khi đặt lại mật khẩu — ✅ Đã sửa (P15)
 - `backend/app/api/auth/services.py:697-702`: token vẫn hợp lệ thêm tối đa 30 phút.
 
-### BUG-22. Lệnh `docker compose run` chạy migration
+### BUG-22. Lệnh `docker compose run` chạy migration — ✅ Đã sửa (P12)
 - `deploy/VPS_SETUP.md:87-93` cùng `backend/entrypoint.sh:30`: `RUN_MIGRATIONS` mặc định là `true`. Chạy script seed trong lúc deploy có thể dẫn tới 2 lần `alembic upgrade` chạy song song.
 
 ### BUG-23. Uvicorn không tin header forwarded từ nginx — ✅ Đã sửa (P10)
@@ -161,7 +161,7 @@ Phạm vi rà soát: toàn bộ backend, frontend và cấu hình deploy (docker
   - Nạn nhân nhập mã mới nhất, tài khoản được kích hoạt với mật khẩu của kẻ xấu, và kẻ xấu đăng nhập được.
 - **Tham khảo:** CVE-2026-67327 (Better Auth) và nghiên cứu "account pre-hijacking" của MSRC (2022).
 
-### BUG-25. Thông tin cá nhân của user nằm lại trong localStorage — Đã xác nhận
+### BUG-25. Thông tin cá nhân của user nằm lại trong localStorage — Đã xác nhận — ❎ Chấp nhận, không sửa (P16)
 - **Vị trí:**
   - `frontend/src/features/auth/hooks/useLogin.ts:29-33`
   - `frontend/src/features/auth/hooks/useGoogleAuth.ts:109-110`

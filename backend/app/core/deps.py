@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
-from app.core.security import decode_token
+from app.core.security import decode_token, is_token_version_current
 from app.core.database import get_db
+from app.core.exceptions import SESSION_REVOKED_MESSAGE
 
 security_scheme = HTTPBearer()
 
@@ -50,6 +51,13 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Tài khoản không tồn tại hoặc đã bị xóa.",
             headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    if not is_token_version_current(payload, user.token_version):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=SESSION_REVOKED_MESSAGE,
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     # Check account ban and verification status

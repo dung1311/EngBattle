@@ -7,11 +7,11 @@ Tài liệu hướng dẫn cấu hình và kích hoạt tên miền `engbattle.s
 ## 1. Chuẩn bị trước khi triển khai
 
 ### Bước 1.1: Trỏ DNS tên miền
-Đăng nhập trang quản lý DNS (Cloudflare, Namecheap, v.v.) và thêm 2 bản ghi **A Record**:
+Đăng nhập trang quản lý DNS của nhà cung cấp tên miền và thêm 2 bản ghi **A Record**:
 * **Host `@` (hoặc `engbattle.site`)**: Trỏ về địa chỉ IPv4 của VPS.
 * **Host `www` (hoặc `www.engbattle.site`)**: Trỏ về địa chỉ IPv4 của VPS.
 
-*(Lưu ý: Nếu dùng Cloudflare, bạn có thể tạm thời tắt Proxy đám mây màu cam sang DNS-Only màu xám trong lần đầu cấp chứng chỉ Certbot).*
+*(Lưu ý: DNS trỏ thẳng về VPS, **không bật proxy/CDN** (ví dụ đám mây cam của Cloudflare). Nginx lấy IP client từ `$remote_addr` để gửi `X-Real-IP` cho rate limit; nếu sau này đặt proxy phía trước thì phải cấu hình `set_real_ip_from` và `real_ip_header` trong nginx trước, nếu không mọi người dùng sẽ chung một bucket rate limit.)*
 
 ### Bước 1.2: Khởi chạy Production bằng Docker Compose
 Khởi chạy Backend (Uvicorn 8080), Worker, PostgreSQL và Redis bằng Docker:
@@ -102,7 +102,14 @@ Nếu bạn đã có sẵn chứng chỉ Let's Encrypt từ trước (tại `/et
    * Khi thêm dịch vụ bên ngoài mới (script, ảnh, API gọi từ trình duyệt), cần thêm nguồn đó vào CSP.
 
 4. **Tự động gia hạn chứng chỉ:**
-   Certbot tự động tạo cronjob gia hạn mỗi 60-90 ngày. Bạn có thể kiểm tra thử cơ chế gia hạn tự động bằng lệnh:
+   Certbot tự gia hạn bằng systemd timer/cron. Nginx chỉ dùng chứng chỉ mới sau khi reload:
+   * Trường hợp A (`certbot --nginx`): plugin nginx tự reload sau khi gia hạn.
+   * Chứng chỉ cấp bằng `certonly` (xem `deploy/VPS_SETUP.md` bước 8.2): phải có `--deploy-hook "systemctl reload nginx"`. Chứng chỉ đã cấp mà thiếu hook thì thêm bằng `certbot reconfigure` (certbot ≥ 2.3) hoặc chạy lại `certonly` kèm `--force-renewal`:
+     ```bash
+     sudo certbot reconfigure --cert-name engbattle.site --deploy-hook "systemctl reload nginx"
+     ```
+   Kiểm tra gia hạn và hook (`--dry-run` không chạy hook; certbot ≥ 2.6 thêm `--run-deploy-hooks` để chạy thử cả hook):
    ```bash
-   sudo certbot renew --dry-run
+   sudo certbot renew --dry-run --cert-name engbattle.site
+   sudo grep renew_hook /etc/letsencrypt/renewal/engbattle.site.conf
    ```

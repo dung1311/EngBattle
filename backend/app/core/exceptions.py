@@ -28,6 +28,7 @@ def format_exam_topic_rejected_message(reason: str) -> str:
     return f"{EXAM_TOPIC_REJECTED_MESSAGE} {reason}" if reason else EXAM_TOPIC_REJECTED_MESSAGE
 EMAIL_DELIVERY_FAILED_MESSAGE = "Không gửi được email chứa mã xác thực. Vui lòng thử lại sau."
 RATE_LIMIT_EXCEEDED_MESSAGE = "Bạn đã gửi yêu cầu quá nhanh. Vui lòng đợi trong giây lát rồi thử lại."
+SESSION_REVOKED_MESSAGE = "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại."
 
 # Dictionary mapping technical field names to friendly Vietnamese labels
 FIELD_NAMES_VI: dict[str, str] = {
