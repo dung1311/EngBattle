@@ -30,6 +30,11 @@ AI_TASK_TIMEOUT_MESSAGE = "AI phản hồi quá lâu. Vui lòng thử lại sau 
 AI_TASK_OWNER_MISSING_MESSAGE = "Không tìm thấy tài khoản yêu cầu tác vụ AI."
 AI_TASK_UNSUPPORTED_MESSAGE = "Hệ thống chưa hỗ trợ tác vụ AI này. Vui lòng thử lại sau."
 AI_TASK_NOT_FOUND_MESSAGE = "Không tìm thấy tác vụ AI hoặc tác vụ đã hết hạn."
+AI_TASK_INTERRUPTED_MESSAGE = "Tác vụ AI bị gián đoạn. Vui lòng thử lại."
+
+
+class AITaskChargedError(HTTPException):
+    """User-facing task failure that keeps the quota and other reservations of the task consumed."""
 
 
 @dataclass(frozen=True)
@@ -163,20 +168,28 @@ async def get_owned_ai_task(task_id: str, user: User) -> AITaskResponse:
     return task.to_response()
 
 
-async def _fail_ai_task(task: AITaskRecord, handler: AITaskHandler, status_code: int, detail: str) -> None:
+async def _fail_ai_task(
+    task: AITaskRecord,
+    handler: AITaskHandler,
+    status_code: int,
+    detail: str,
+    release_reservations: bool = True,
+) -> None:
     """
-    Release the reservations of a task and store it as failed.
+    Store a task as failed, releasing its reservations unless they stay consumed.
 
     Parameters:
         task: Running task.
         handler: Handler of the task kind.
         status_code: HTTP status code describing the failure.
         detail: User-facing error message.
+        release_reservations: Whether to release the quota keys and the handler reservations.
     """
-    await release_quota(task.params.get(AI_TASK_QUOTA_KEYS_PARAM, []))
-    if handler.release is not None:
-        async with AsyncSessionLocal() as db:
-            await handler.release(db, task.params)
+    if release_reservations:
+        await release_quota(task.params.get(AI_TASK_QUOTA_KEYS_PARAM, []))
+        if handler.release is not None:
+            async with AsyncSessionLocal() as db:
+                await handler.release(db, task.params)
     task.status = "failed"
     task.error = AITaskError(status_code=status_code, detail=detail)
     await save_ai_task(task)
@@ -185,6 +198,9 @@ async def _fail_ai_task(task: AITaskRecord, handler: AITaskHandler, status_code:
 async def run_ai_task(task_id: str, handlers: Mapping[str, AITaskHandler]) -> None:
     """
     Run a stored AI task with the handler of its kind and store its result or error.
+
+    A task already succeeded or failed is skipped. A task still marked running was interrupted by a worker stop;
+    it is stored as failed with its reservations released, without running the handler again.
 
     Parameters:
         task_id: Task identifier.
@@ -197,6 +213,9 @@ async def run_ai_task(task_id: str, handlers: Mapping[str, AITaskHandler]) -> No
     if task is None:
         logger.warning("AI task %s expired before it ran.", task_id)
         return
+    if task.status in ("succeeded", "failed"):
+        logger.info("AI task %s already finished with status %s.", task_id, task.status)
+        return
     handler = handlers.get(task.kind)
     if handler is None:
         logger.error("AI task %s has no handler for kind %s.", task_id, task.kind)
@@ -204,6 +223,10 @@ async def run_ai_task(task_id: str, handlers: Mapping[str, AITaskHandler]) -> No
         task.status = "failed"
         task.error = AITaskError(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=AI_TASK_UNSUPPORTED_MESSAGE)
         await save_ai_task(task)
+        return
+    if task.status == "running":
+        logger.error("AI task %s (%s) was interrupted by a worker stop.", task_id, task.kind)
+        await _fail_ai_task(task, handler, status.HTTP_500_INTERNAL_SERVER_ERROR, AI_TASK_INTERRUPTED_MESSAGE)
         return
     task.status = "running"
     await save_ai_task(task)
@@ -217,6 +240,9 @@ async def run_ai_task(task_id: str, handlers: Mapping[str, AITaskHandler]) -> No
         logger.error("AI task %s (%s) was cancelled by the job timeout.", task_id, task.kind)
         await _fail_ai_task(task, handler, status.HTTP_504_GATEWAY_TIMEOUT, AI_TASK_TIMEOUT_MESSAGE)
         raise
+    except AITaskChargedError as exc:
+        await _fail_ai_task(task, handler, exc.status_code, str(exc.detail), release_reservations=False)
+        return
     except HTTPException as exc:
         await _fail_ai_task(task, handler, exc.status_code, str(exc.detail))
         return

@@ -24,7 +24,7 @@ from app.core.permissions import (
     release_quota,
     reserve_ai_exam_quota,
 )
-from app.models.room import Room, RoomParticipant
+from app.models.room import PARTICIPANT_BATTLE_STATUSES, Room, RoomParticipant
 from app.models.user import User
 from app.models.exam import Exam
 from app.schemas.room import (
@@ -38,7 +38,7 @@ from app.schemas.room import (
 )
 from app.schemas.exam import ExamSummary
 from app.schemas.ai_task import AITaskResponse
-from app.services.ai_tasks import AI_TASK_KIND_ROOM_CREATE, submit_ai_task
+from app.services.ai_tasks import AI_TASK_KIND_ROOM_CREATE, AITaskChargedError, submit_ai_task
 from app.api.exams.services import ExamService, exam_source_for_creator
 from app.ai.key_pool import gemini_key_pool
 from app.ai.services.settings_service import AISettingsService
@@ -48,6 +48,7 @@ logger = logging.getLogger("engbattle.rooms")
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # Excludes O, 0, I, 1
 LOBBY_PARTICIPANT_STATUSES = ("joined", "ready")
+ACTIVE_PARTICIPANT_STATUSES = LOBBY_PARTICIPANT_STATUSES + PARTICIPANT_BATTLE_STATUSES
 ROOM_ENDED_STATUSES = ("evaluating", "pending_evaluation", "finished")
 
 
@@ -416,7 +417,7 @@ class RoomService:
                     temperature=float(raw_settings.get("temperature_gen", DEFAULT_TEMPERATURE_GEN)),
                 )
         except ExamTopicRejectedError as exc:
-            raise HTTPException(
+            raise AITaskChargedError(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=format_exam_topic_rejected_message(exc.reason),
             ) from exc
@@ -651,7 +652,7 @@ class RoomService:
             )
 
         participant = next((p for p in room.participants if p.user_id == user.id), None)
-        if not participant:
+        if not participant or participant.status not in LOBBY_PARTICIPANT_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Bạn chưa tham gia phòng đấu này.",
@@ -763,7 +764,9 @@ class RoomService:
         room = await RoomService.get_room_by_code(db, code, lock=True)
 
         participant = next((p for p in room.participants if p.user_id == user.id), None)
-        if not participant:
+        if not participant or participant.status not in ACTIVE_PARTICIPANT_STATUSES:
+            await db.commit()
+            await clear_room_heartbeat(code, user.id)
             return {"success": True, "message": "Bạn không ở trong phòng này."}
 
         is_host = room.host_id == user.id
@@ -817,12 +820,13 @@ class RoomService:
         # Normal player leaves
         remaining_with_submitted = [
             p for p in room.participants
-            if p.status in ("joined", "ready", "in_battle", "submitted") and p.user_id != user.id
+            if p.status in ACTIVE_PARTICIPANT_STATUSES and p.user_id != user.id
         ]
 
         if room.status == "in_progress" and len(remaining_with_submitted) > 0:
-            participant.status = "submitted"
-            participant.submitted_at = now
+            if participant.status != "submitted":
+                participant.status = "submitted"
+                participant.submitted_at = now
 
             all_now_submitted = all(
                 p.status == "submitted" for p in remaining_with_submitted
@@ -840,7 +844,7 @@ class RoomService:
 
             remaining_active = [
                 p for p in room.participants
-                if p.status in ("joined", "ready", "in_battle", "submitted") and p.user_id != user.id
+                if p.status in ACTIVE_PARTICIPANT_STATUSES and p.user_id != user.id
             ]
             if len(remaining_active) == 0:
                 if room.started_at is None:

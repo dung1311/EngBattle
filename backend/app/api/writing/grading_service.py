@@ -194,6 +194,7 @@ class WritingGradingService:
             await db.commit()
             return
 
+        await db.commit()  # Release the pooled connection before image fetching and AI calls
         images = await WritingGradingService._fetch_images(to_grade)
         semaphore = asyncio.Semaphore(settings.writing_grading_concurrency)
 

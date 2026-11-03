@@ -137,7 +137,7 @@ class Settings(BaseSettings):
     rate_limit_create_order: str = "10/minute"
     rate_limit_ai_generate_room: str = "5/minute"
     rate_limit_ai_writing_guide: str = "10/minute"
-    rate_limit_ai_task_poll: str = "60/minute"
+    rate_limit_ai_task_poll: str = "120/minute"
     rate_limit_writing_learner_guide: str = "10/minute"
     rate_limit_writing_regrade: str = "3/minute"
     rate_limit_writing_draft_feedback: str = "10/minute"

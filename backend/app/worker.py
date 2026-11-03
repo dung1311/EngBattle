@@ -43,6 +43,7 @@ from app.services.ai_tasks import (
 
 logger = logging.getLogger("engbattle.worker")
 
+AI_TASK_JOB_MAX_TRIES = 2
 EVALUATION_EXHAUSTED_MESSAGE = "Đã thử lại nhiều lần nhưng không thể chấm điểm AI."
 
 AI_TASK_HANDLERS: dict[str, AITaskHandler] = {
@@ -226,7 +227,7 @@ class WorkerSettings:
             run_ai_task_job,
             name=RUN_AI_TASK_JOB_NAME,
             timeout=settings.ai_task_job_timeout_seconds,
-            max_tries=1,
+            max_tries=AI_TASK_JOB_MAX_TRIES,
         ),
     ]
     cron_jobs = [

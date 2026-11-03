@@ -37,6 +37,8 @@ def get_random_default_avatar() -> str:
 
 EXAM_DIFFICULTIES: tuple[str, ...] = ("easy", "medium", "hard")
 EXAM_DIFFICULTY_PATTERN = r"^(easy|medium|hard)$"
+EXAM_TOPIC_MAX_LENGTH = 50
+ROOM_TOPIC_MAX_LENGTH = 150
 EXAM_DIFFICULTY_LANGUAGE_LEVELS: dict[str, str] = {
     "easy": "B1 / IELTS 5.0 - 5.5 / TOEIC Writing 120 - 150",
     "medium": "B2 / IELTS 6.0 - 6.5 / TOEIC Writing 160 - 170",

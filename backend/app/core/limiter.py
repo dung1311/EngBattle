@@ -22,6 +22,26 @@ limiter = Limiter(
     storage_uri=settings.redis_url
 )
 
+def enforce_key_rate_limit(limit_value: str, scope: str, key: str) -> None:
+    """
+    Consume one hit of a named rate limit for an arbitrary key.
+
+    Parameters:
+        limit_value: Rate limit expression such as "5/minute".
+        scope: Namespace identifier of the limited action.
+        key: Identifier the limit is counted for, such as a client IP or a user ID.
+
+    Raises:
+        HTTPException: 429 when the limit is exceeded.
+    """
+    if not limiter.enabled:
+        return
+    if not limiter.limiter.hit(parse(limit_value), scope, key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=RATE_LIMIT_EXCEEDED_MESSAGE,
+        )
+
 def enforce_rate_limit(request: Request, limit_value: str, scope: str) -> None:
     """
     Consume one hit of a named rate limit for the client IP of the request.
@@ -34,10 +54,4 @@ def enforce_rate_limit(request: Request, limit_value: str, scope: str) -> None:
     Raises:
         HTTPException: 429 when the limit is exceeded.
     """
-    if not limiter.enabled:
-        return
-    if not limiter.limiter.hit(parse(limit_value), scope, get_real_client_ip(request)):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=RATE_LIMIT_EXCEEDED_MESSAGE,
-        )
+    enforce_key_rate_limit(limit_value, scope, get_real_client_ip(request))

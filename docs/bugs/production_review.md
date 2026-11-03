@@ -176,6 +176,64 @@ Phạm vi rà soát: toàn bộ backend, frontend và cấu hình deploy (docker
 
 ---
 
+## Rà soát lần 2 (2026-11-03)
+
+### BUG-26. Worker giữ kết nối DB trong lúc gọi Gemini — Cao — Đã xác nhận — ✅ Đã sửa (P17)
+- **Vị trí:** `backend/app/api/battles/services.py:430-466` (`run_evaluation`), `backend/app/api/writing/grading_service.py:279-285` → `_grade_answers`.
+- **Hiện trạng:** sau commit, các SELECT (room, `ensure_synced`, settings) mở transaction mới và giữ kết nối suốt lúc gọi AI (tới 600–900 giây). `worker_max_jobs = 20` lớn hơn pool 10 + 5.
+- **Hậu quả:** khi có hơn 15 lượt chấm cùng lúc, job thừa lỗi `pool_timeout`. Phòng kẹt `evaluating` tới khi cron cứu (≥ 14 phút); bài writing kẹt khoảng 16–19 phút.
+
+### BUG-27. Đốt chi phí Gemini qua `topic` khi tạo phòng AI — Cao — Đã xác nhận — ✅ Đã sửa (P18)
+- **Vị trí:** `backend/app/schemas/room.py:48` (`topic` không có `max_length`), `backend/app/services/ai_tasks.py:166` (`_fail_ai_task` luôn hoàn quota), `backend/app/models/exam.py:34` (`Exam.topic` là `String(50)`).
+- **Hiện trạng:** AI từ chối chủ đề thì task lỗi 422 và quota được hoàn. Topic dài tới giới hạn body nginx (20 MB) vẫn được gửi cho Gemini.
+- **Hậu quả:** user Free gửi topic rất dài 5 lần/phút mỗi IP mà không hết quota. Ngoài ra, AI trả topic dài hơn 50 ký tự thì lưu DB lỗi.
+
+### BUG-28. Poll AI task bị rate limit theo IP và lỗi ngay ở lần đầu — Cao — Đã xác nhận — ✅ Đã sửa (P19)
+- **Vị trí:** `frontend/src/lib/aiTask.ts:55-71`, `backend/app/core/config.py:140` (`rate_limit_ai_task_poll = 60/minute`).
+- **Hiện trạng:** mỗi vòng poll gọi 30 request/phút; giới hạn tính theo IP. `waitForAITask` ném lỗi ngay khi gặp 429, 5xx hay lỗi mạng, không thử lại.
+- **Hậu quả:** 3 người cùng mạng là bị 429; job vẫn chạy và quota đã trừ. Tạo phòng AI: phòng được tạo nhưng user không vào được, bấm lại mất thêm một lượt.
+
+### BUG-29. Người bị kick/block/đã rời vào lại được phòng hoặc trận — Trung bình — Đã xác nhận — ✅ Đã sửa (P20)
+- **Vị trí:** `backend/app/api/rooms/services.py` (`toggle_ready`, `leave_room`).
+- **Hiện trạng:** cả hai hàm tìm participant mà không lọc theo status.
+- **Hậu quả:** `/ready` đưa người bị block/kick về `ready`. `/leave` khi phòng `waiting` đổi `blocked` thành `left` (join lại được). `/leave` khi phòng `in_progress` đổi `left`/`kicked` thành `submitted`: người đó bị chấm (tốn AI) và hiện trong bảng xếp hạng.
+
+### BUG-30. Duyệt đơn biến PRO vĩnh viễn thành PRO có hạn — Trung bình — Đã xác nhận — ✅ Đã sửa (P21)
+- **Vị trí:** `backend/app/api/admin/admin.py:955-959` (`approve_payment_order`).
+- **Hậu quả:** user có `tier="pro"`, `tier_expires_at=None` mua gói; admin duyệt thì hạn thành `now + duration_days`.
+
+### BUG-31. AI task kẹt `running` khi worker bị kill — Trung bình — Có thể xảy ra — ✅ Đã sửa (P22)
+- **Vị trí:** `backend/app/services/ai_tasks.py:209-229`, `backend/app/worker.py` (`max_tries=1`).
+- **Hậu quả:** worker bị OOM/SIGKILL giữa job thì ARQ không chạy lại handler. Task đứng `running` tới hết TTL (1 giờ), quota và lượt gợi ý không được hoàn, reveal lock bị giữ 660 giây.
+
+### BUG-32. Mất `active_room_code` khi tải lại trang gặp lỗi tạm thời — Trung bình — Đã xác nhận (agent) — ✅ Đã sửa (P23)
+- **Vị trí:** `frontend/src/App.tsx:137-151`.
+- **Hậu quả:** `.catch` xóa key với mọi lỗi (502, mất mạng, 429). User không còn đường quay lại phòng chờ hay trận đang đấu.
+
+### BUG-33. Task nhận xét bản nháp bị quên khi lỗi tạm thời — Trung bình — Đã xác nhận (agent) — ✅ Đã sửa (P24)
+- **Vị trí:** `frontend/src/features/learn-writing/draftFeedbackTask.ts:40-44`.
+- **Hậu quả:** `finally` xóa key trong sessionStorage cả khi lỗi chỉ là 429/502; tải lại trang không chờ tiếp được dù quota đã trừ.
+
+### BUG-34. Mock writing không tự nộp khi tab bị ẩn lâu — Trung bình — Có thể xảy ra — ✅ Đã sửa (P25), trừ trường hợp tab bị đóng băng hoàn toàn
+- **Vị trí:** `frontend/src/features/mock-writing/components/MockWritingWorkspacePage.tsx:101-104,203-209`, `backend/app/core/config.py:113` (grace 30 giây).
+- **Hậu quả:** trình duyệt làm chậm hoặc đóng băng `setInterval` ở tab ẩn; lệnh nộp tới muộn hơn grace, bài thành `expired` mà không được chấm.
+
+### Ghi nhận mức nhẹ (không sửa)
+- Lock Redis không có owner token; TTL reveal lock tính từ lúc submit (`reveal_services.py:109`).
+- Ghi đè `room.status` không điều kiện, có thể enqueue chấm 2 lần (`battles/services.py:290-298`, `rooms/services.py:177-214`); cron khóa mọi phòng `waiting` trong cả transaction.
+- Chấm writing không bắt `CancelledError` (`grading_service.py:300`); regrade không giới hạn (`attempt_services.py:514-518`).
+- `WEB_CONCURRENCY ≥ 3` vượt `max_connections=50`; `scan_iter` dùng `count` mặc định khi thu hồi refresh token.
+- Mỗi đơn gọi VietQR và lưu ảnh base64, không giới hạn số đơn pending mỗi user.
+- Poll phòng/battle có thể chồng request khi server chậm; `UpgradeProModal` poll mãi đơn `expired`/`cancelled`.
+- Sau deploy frontend, tab cũ gặp chunk 404 → ErrorBoundary; worker không có `stop_grace_period`.
+- `ssl_stapling` vô dụng với Let's Encrypt; thiếu `server_tokens off`.
+- Bản nháp writing còn trong localStorage sau logout.
+- Admin cấp PRO theo số ngày (`PATCH /users/{id}/tier`) cho user đang PRO vĩnh viễn sẽ đổi thành PRO có hạn (thao tác chủ động của admin).
+- Mock writing: trình duyệt mobile đóng băng tab quá 30 giây sau deadline thì bài vẫn thành `expired` mà không được chấm.
+- Vòng poll AI task không dừng khi component unmount (chạy tới 11 phút); cần truyền `AbortSignal` qua 6 hàm API.
+
+---
+
 ## Đã kiểm tra và ổn
 - **Phân quyền:**
   - Mọi router đều có `get_current_user` hoặc `require_admin()`.

@@ -162,6 +162,12 @@ async def create_payment_order(
     Creates a secure payment order and generates an authoritative VietQR code server-side.
     Guarantees bank account immutability and protects credentials.
     """
+    if current_user.has_permanent_pro:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tài khoản của bạn đã có PRO vĩnh viễn.",
+        )
+
     plan = (await get_plans_definition()).get(payload.plan_id)
     if not plan:
         raise HTTPException(

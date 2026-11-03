@@ -950,7 +950,7 @@ async def approve_payment_order(
         .execution_options(populate_existing=True)
     )
     user = (await db.execute(user_stmt)).scalar_one_or_none()
-    if user:
+    if user and not user.has_permanent_pro:
         user.tier = "pro"
         if user.tier_expires_at and user.tier_expires_at > now:
             user.tier_expires_at = user.tier_expires_at + timedelta(days=order.duration_days)

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw, Send, Timer, Trash2 } from "lucide-react";
 import { getErrorMessage } from "../../../lib/apiClient";
+import { isTransientRequestError } from "../../../lib/httpErrors";
 import { WritingAnswerEditor } from "../../writing-shared/components/WritingAnswerEditor";
 import { WritingAttemptAlerts } from "../../writing-shared/components/WritingAttemptAlerts";
 import { WritingPromptPanel } from "../../writing-shared/components/WritingPromptPanel";
@@ -10,7 +11,11 @@ import { useWritingAnswerDrafts } from "../../writing-shared/useWritingAnswerDra
 import { useWritingGradingPoll, useWritingSaveShortcut } from "../../writing-shared/useWritingWorkspaceEffects";
 import { WRITING_STATUS_META, countWords, getWritingAnswerLabel } from "../../writing-shared/writingSharedConstants";
 import { mockWritingApi } from "../mockWritingApi";
-import { MOCK_WRITING_TIMER_WARNING_MS } from "../mockWritingConstants";
+import {
+    MOCK_WRITING_AUTO_SUBMIT_RETRY_BASE_MS,
+    MOCK_WRITING_AUTO_SUBMIT_RETRY_MAX_MS,
+    MOCK_WRITING_TIMER_WARNING_MS,
+} from "../mockWritingConstants";
 import type { MockAttemptDetail, MockWritingMeta } from "../mockWritingTypes";
 import { useConfirmDialog } from "../../../components/ui/confirmDialogContext";
 import { NoticeToast, type NoticeToastState } from "../../../components/ui/NoticeToast";
@@ -58,6 +63,8 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
     const [notice, setNotice] = useAutoDismissNotice<NoticeToastState>();
     const hasAutoSubmittedRef = useRef(false);
     const autoSubmitRef = useRef<() => void>(() => undefined);
+    const autoSubmitRetryCountRef = useRef(0);
+    const autoSubmitRetryTimerRef = useRef<number | undefined>(undefined);
     const drafts = useWritingAnswerDrafts(attemptId, isPro, mockWritingApi.saveAnswer);
     const { loadDrafts } = drafts;
 
@@ -104,6 +111,31 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
         return () => clearInterval(timer);
     }, [attempt?.deadline_at, attempt?.status]);
 
+    // Refresh the clock once at the deadline with a single timeout
+    useEffect(() => {
+        if (!attempt?.deadline_at || attempt.status !== "in_progress") return;
+        const delayMs = new Date(attempt.deadline_at).getTime() - (Date.now() + clockOffsetMs);
+        const timer = window.setTimeout(() => setNowMs(Date.now()), Math.max(0, delayMs));
+        return () => window.clearTimeout(timer);
+    }, [attempt?.deadline_at, attempt?.status, clockOffsetMs]);
+
+    // Refresh the clock when the tab becomes visible or the window regains focus
+    useEffect(() => {
+        if (!attempt?.deadline_at || attempt.status !== "in_progress") return;
+        const refreshClock = () => {
+            if (document.visibilityState === "visible") setNowMs(Date.now());
+        };
+        document.addEventListener("visibilitychange", refreshClock);
+        window.addEventListener("focus", refreshClock);
+        return () => {
+            document.removeEventListener("visibilitychange", refreshClock);
+            window.removeEventListener("focus", refreshClock);
+        };
+    }, [attempt?.deadline_at, attempt?.status]);
+
+    // Cancel a scheduled auto-submit retry on unmount
+    useEffect(() => () => window.clearTimeout(autoSubmitRetryTimerRef.current), []);
+
     const saveDrafts = async () => {
         if (!isEditable) return;
         setIsBusy(true);
@@ -149,7 +181,17 @@ export const MockWritingWorkspacePage: React.FC<MockWritingWorkspacePageProps> =
             applyLoadedAttempt(detail);
             if (isAuto) setNotice({ message: "Hết giờ, bài thi đã được tự động nộp.", tone: "success" });
         } catch (err: unknown) {
-            setActionError(isAuto ? `Hết giờ nhưng chưa nộp được bài: ${getErrorMessage(err)}` : getErrorMessage(err));
+            if (isAuto && isTransientRequestError(err)) {
+                setActionError(`Hết giờ nhưng chưa nộp được bài, đang thử lại: ${getErrorMessage(err)}`);
+                const retryDelayMs = Math.min(
+                    MOCK_WRITING_AUTO_SUBMIT_RETRY_MAX_MS,
+                    MOCK_WRITING_AUTO_SUBMIT_RETRY_BASE_MS * 2 ** autoSubmitRetryCountRef.current
+                );
+                autoSubmitRetryCountRef.current += 1;
+                autoSubmitRetryTimerRef.current = window.setTimeout(() => autoSubmitRef.current(), retryDelayMs);
+            } else {
+                setActionError(isAuto ? `Hết giờ nhưng chưa nộp được bài: ${getErrorMessage(err)}` : getErrorMessage(err));
+            }
         } finally {
             setIsBusy(false);
         }

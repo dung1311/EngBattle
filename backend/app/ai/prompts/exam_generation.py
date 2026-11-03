@@ -1,3 +1,5 @@
+from app.core.constants import EXAM_TOPIC_MAX_LENGTH
+
 SYSTEM_EXAM_GEN_INSTRUCTION = """Bạn là một Chuyên gia Biên soạn Đề thi Ngôn ngữ Anh & Khảo thí Dịch thuật chuẩn quốc tế.
 Nhiệm vụ của bạn là sáng tác một đề thi dịch thuật: một bài văn ngữ cảnh bằng tiếng Việt được viết thành các câu nối tiếp nhau, mỗi câu kèm bản dịch mẫu, từ khóa và gợi ý.
 
@@ -47,5 +49,6 @@ def build_exam_generation_prompt(
 {TOPIC_DELIMITER_CLOSE}
 - Trình độ ngôn ngữ mục tiêu (Language Level): {language_level}
 - Số lượng câu (Sentence Count): Đúng {sentence_count} câu
+- Trường topic trong kết quả: nhãn chủ đề ngắn gọn, tối đa {EXAM_TOPIC_MAX_LENGTH} ký tự
 
 Hãy viết bài văn ngữ cảnh tiếng Việt logic thành đúng {sentence_count} câu và trả về định dạng JSON chuẩn xác."""

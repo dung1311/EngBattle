@@ -45,6 +45,7 @@ FIELD_NAMES_VI: dict[str, str] = {
     "reset_token": "Mã phiên đặt lại mật khẩu",
     "id_token": "Mã định danh Google",
     "refresh_token": "Mã phiên làm việc",
+    "topic": "Chủ đề",
 }
 
 def format_single_pydantic_error(error: dict[str, Any]) -> dict[str, str]:

@@ -458,6 +458,7 @@ class BattleService:
             await gemini_key_pool.ensure_synced(db)
 
             if participants_to_evaluate:
+                await db.commit()  # Release the pooled connection before the AI call
                 eval_results_map = await AIEvaluationService.evaluate_room_submission(
                     participants=participants_to_evaluate,
                     submissions=full_room.submissions,

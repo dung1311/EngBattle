@@ -284,3 +284,72 @@ Trạng thái: **đề xuất, chưa triển khai.**
   - Bỏ `getStoredUser` và các lệnh `setItem("user", ...)`.
 - **Đánh đổi:** mỗi lần tải lại trang phải chờ thêm một request trước khi giao diện hiện ra.
 - **File:** `useLogin.ts`, `useGoogleAuth.ts`, `useOtpVerification.ts`, `App.tsx`.
+
+---
+
+## Đợt 5 — Rà soát lần 2 (BUG-26 → BUG-34)
+
+### P17. Worker nhả kết nối DB trước khi gọi AI — sửa BUG-26 — ✅ Đã xử lý
+- **Đã chốt:** giữ `worker_max_jobs = 20`; mỗi job chỉ mượn kết nối trong lúc đọc/ghi.
+- **Kết quả:** `BattleService.run_evaluation` commit ngay trước `evaluate_room_submission`; `WritingGradingService._grade_answers` commit ngay trước `_fetch_images` và lượt chấm AI.
+### P18. Chặn đốt chi phí qua `topic` — sửa BUG-27 — ✅ Đã xử lý
+- **Đã chốt:**
+  - `topic` của `POST /rooms` tối đa 150 ký tự, khớp ô nhập trên frontend.
+  - AI từ chối chủ đề thì không hoàn quota; lỗi kỹ thuật vẫn hoàn như cũ.
+  - `topic` do AI trả về bị ràng buộc tối đa 50 ký tự trong schema; vượt quá thì coi là lỗi AI (hoàn quota). Gemini bỏ qua `maxLength` khi sinh output, nên ràng buộc được kiểm tra khi validate và ghi thêm vào prompt.
+- **Kết quả:**
+  - `core/constants.py`: `EXAM_TOPIC_MAX_LENGTH = 50`, `ROOM_TOPIC_MAX_LENGTH = 150`; dùng ở `Exam.topic`, `CreateExamRequest`, `ExamGenerationAIResponse.topic`, prompt tạo đề và `CreateRoomRequest.topic`.
+  - `services/ai_tasks.py`: `AITaskChargedError` (lớp con của `HTTPException`); `run_ai_task` ghi task lỗi mà không hoàn quota và không gọi `handler.release`.
+  - `RoomService.run_ai_room_creation` ném `AITaskChargedError` 422 khi chủ đề bị từ chối.
+  - `FIELD_NAMES_VI` thêm `topic` → "Chủ đề".
+  - Frontend `CreateRoomModal`: gọi `onQuotasChanged` cả khi tạo phòng AI lỗi.
+### P19. Poll AI task bền hơn — sửa BUG-28 — ✅ Đã xử lý
+- **Đã chốt:**
+  - Rate limit poll tính theo `user.id`, mức 120/phút.
+  - Lỗi poll tạm thời (mất mạng, timeout, 429, 5xx) được thử lại với backoff 2 → 4 → 8 → tối đa 15 giây, tới hết `AI_TASK_MAX_WAIT_MS`. Lỗi 4xx khác báo ngay.
+  - Hủy poll khi unmount (`AbortSignal`) để sau, ghi ở mục ghi nhận mức nhẹ.
+- **Kết quả:**
+  - `core/limiter.py`: hàm mới `enforce_key_rate_limit(limit, scope, key)`; `enforce_rate_limit` gọi lại hàm này với IP.
+  - `api/ai_tasks/router.py`: bỏ decorator theo IP, gọi `enforce_key_rate_limit` với `current_user.id` sau khi xác thực.
+  - `rate_limit_ai_task_poll` = `120/minute`.
+  - Frontend `lib/aiTask.ts`: `isTransientPollError` và backoff trong `waitForAITask`; hằng số `AI_TASK_POLL_MAX_BACKOFF_MS`.
+### P20. Kiểm tra status participant ở ready/leave — sửa BUG-29 — ✅ Đã xử lý
+- **Đã chốt:** người ở trạng thái `left`/`kicked`/`blocked` được xử lý như người ngoài phòng: `/ready` trả 403 "Bạn chưa tham gia phòng đấu này.", `/leave` trả thành công "Bạn không ở trong phòng này." và chỉ xóa heartbeat.
+- **Kết quả:**
+  - `rooms/services.py`: hằng số `ACTIVE_PARTICIPANT_STATUSES` (= `LOBBY_PARTICIPANT_STATUSES` + `PARTICIPANT_BATTLE_STATUSES`), thay cho hai bộ literal trong `leave_room`.
+  - `toggle_ready` chỉ nhận participant ở `joined`/`ready`.
+  - `leave_room` trả sớm khi participant không ở trạng thái hoạt động.
+  - Người chơi đã `submitted` rời phòng đang đấu thì giữ nguyên `submitted_at`.
+### P21. Giữ PRO vĩnh viễn khi duyệt đơn — sửa BUG-30 — ✅ Đã xử lý
+- **Đã chốt:** chặn tạo đơn với user PRO vĩnh viễn; duyệt đơn cũ thì giữ `tier_expires_at = None`. Hoàn tiền (nếu cần) admin xử lý ngoài hệ thống.
+- **Kết quả:**
+  - `User.has_permanent_pro`: `tier == "pro"` và `tier_expires_at is None`.
+  - `POST /payments/create-order` trả 409 "Tài khoản của bạn đã có PRO vĩnh viễn.".
+  - `approve_payment_order` không đổi tier và hạn của user PRO vĩnh viễn; đơn vẫn chuyển `completed`.
+### P22. Dọn AI task kẹt khi worker bị kill — sửa BUG-31 — ✅ Đã xử lý
+- **Đã chốt:** `max_tries = 2` cho job AI task; lần chạy lại không gọi AI mà ghi lỗi và hoàn quota.
+- **Kết quả:**
+  - `worker.py`: `AI_TASK_JOB_MAX_TRIES = 2` cho `run_ai_task_job`. Arq chạy lại job khi worker bị kill (sau khi key in-progress hết hạn, khoảng 910 giây) hoặc khi job bị hủy lúc dừng worker.
+  - `run_ai_task`: task `succeeded`/`failed` thì bỏ qua; task còn `running` thì ghi lỗi `AI_TASK_INTERRUPTED_MESSAGE`, hoàn quota và gọi `handler.release`, không chạy lại handler.
+  - Timeout của job (`TimeoutError`) không được arq chạy lại, xử lý như cũ.
+### P23. Chỉ xóa `active_room_code` khi phòng thực sự không còn — sửa BUG-32 — ✅ Đã xử lý
+- **Đã chốt:** lỗi tạm thời thì giữ key và tự thử lại với backoff 2 → 4 → 8 → tối đa 15 giây, không thêm UI. Lỗi khác (403/404/410 và 4xx còn lại) xóa key như cũ.
+- **Kết quả:**
+  - `lib/httpErrors.ts`: `isTransientRequestError` (mất mạng, timeout, 429, 5xx), dùng chung cho `waitForAITask` và khôi phục phòng.
+  - `features/rooms/constants/restore.ts`: `ROOM_RESTORE_RETRY_BASE_MS`, `ROOM_RESTORE_RETRY_MAX_MS`.
+  - `App.tsx`: effect khôi phục phòng thử lại khi gặp lỗi tạm thời; cleanup hủy timer và bỏ qua response muộn khi user vào phòng khác hoặc đăng xuất.
+### P24. Giữ task nhận xét bản nháp khi lỗi tạm thời — sửa BUG-33 — ✅ Đã xử lý
+- **Đã chốt:** chỉ xóa key khi có kết quả cuối: task `succeeded`, task `failed`, hoặc lỗi API không tạm thời (404 task hết hạn, 403...). Giữ key khi lỗi tạm thời hoặc hết 11 phút chờ.
+- **Kết quả:** `features/learn-writing/draftFeedbackTask.ts`:
+  - `isFinalTaskError`: `AITaskFailedError` có `statusCode` (task lỗi) là kết quả cuối; `statusCode = null` (hết giờ chờ) và `isTransientRequestError` thì không.
+  - `awaitDraftFeedbackTask` và `resumeDraftFeedbackTask` bỏ `finally` xóa key; xóa khi thành công hoặc khi `isFinalTaskError`.
+### P25. Tự nộp mock writing khi tab bị ẩn — sửa BUG-34 — ✅ Đã xử lý
+- **Đã chốt:** chỉ sửa frontend; giữ grace 30 giây.
+- **Kết quả:** `MockWritingWorkspacePage.tsx`:
+  - Thêm một `setTimeout` bắn đúng lúc deadline (cạnh `setInterval` 1 giây đang có).
+  - Kiểm tra lại deadline khi tab hiện lại (`visibilitychange`) hoặc cửa sổ được focus.
+  - Lần tự nộp gặp lỗi tạm thời (`isTransientRequestError`) được thử lại với backoff 2 → 4 → 8 → tối đa 15 giây, tới khi thành công hoặc server trả lỗi không tạm thời (409 khi quá grace). Timer thử lại bị hủy khi unmount.
+  - Hằng số `MOCK_WRITING_AUTO_SUBMIT_RETRY_BASE_MS`, `MOCK_WRITING_AUTO_SUBMIT_RETRY_MAX_MS`.
+- **Còn lại:** tab bị đóng băng hoàn toàn (mobile) quá grace vẫn thành `expired`; ghi ở mục ghi nhận mức nhẹ.
+
+Mỗi mục chốt thiết kế trước khi làm.

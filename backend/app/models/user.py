@@ -109,6 +109,11 @@ class User(Base, TimestampMixin):
         return self.role == "admin"
 
     @property
+    def has_permanent_pro(self) -> bool:
+        """Whether the user holds the PRO tier without an expiry date."""
+        return self.tier == "pro" and self.tier_expires_at is None
+
+    @property
     def is_pro(self) -> bool:
         if self.is_admin:
             return True

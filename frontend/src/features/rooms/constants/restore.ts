@@ -1,0 +1,2 @@
+export const ROOM_RESTORE_RETRY_BASE_MS = 2000;
+export const ROOM_RESTORE_RETRY_MAX_MS = 15000;

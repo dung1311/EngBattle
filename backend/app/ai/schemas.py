@@ -1,6 +1,8 @@
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, create_model
 
+from app.core.constants import EXAM_TOPIC_MAX_LENGTH
+
 from .call_log import AIActionType
 
 AIThinkingLevel = Literal["minimal", "low", "medium", "high"]
@@ -51,7 +53,7 @@ class ExamGenerationAIResponse(BaseModel):
     topic_allowed: bool = Field(..., description="Whether the requested topic is acceptable")
     rejection_reason: Optional[str] = Field(None, description="Short Vietnamese reason when the topic is rejected")
     title: str = Field(..., description="Engaging title of the exam")
-    topic: str = Field(..., description="Topic of the exam")
+    topic: str = Field(..., max_length=EXAM_TOPIC_MAX_LENGTH, description="Short topic label of the exam")
     sentences: list[GeneratedSentenceSchema] = Field(
         ..., description="Sentences of the Vietnamese context passage, in passage order"
     )

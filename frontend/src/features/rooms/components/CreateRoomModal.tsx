@@ -329,6 +329,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             setError(getErrorMessage(err));
             if (isAiTopicMode) {
                 loadQuotas();
+                onQuotasChanged?.();
             }
         } finally {
             setIsLoading(false);

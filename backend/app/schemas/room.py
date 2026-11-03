@@ -1,7 +1,7 @@
 import uuid
 import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from app.core.constants import EXAM_DIFFICULTIES, ROOM_MAX_PLAYERS_CAP, ROOM_MIN_PLAYERS
+from app.core.constants import EXAM_DIFFICULTIES, ROOM_MAX_PLAYERS_CAP, ROOM_MIN_PLAYERS, ROOM_TOPIC_MAX_LENGTH
 from app.schemas.exam import ExamSummary
 
 def _validate_room_password_bytes(v: str | None) -> str | None:
@@ -45,7 +45,7 @@ def _validate_room_topic(v: str | None) -> str | None:
 class CreateRoomRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100, description="Tên phòng đấu")
     exam_id: uuid.UUID | None = Field(default=None, description="Chọn bài văn cụ thể (nếu có)")
-    topic: str | None = Field(default=None, description="Chủ đề nếu random")
+    topic: str | None = Field(default=None, max_length=ROOM_TOPIC_MAX_LENGTH, description="Chủ đề nếu random")
     difficulty: str = Field(description="Độ khó bài thi (easy, medium, hard); quyết định số câu khi AI tạo đề")
     password: str | None = Field(default=None, max_length=50, description="Mật khẩu phòng (tùy chọn)")
     max_players: int = Field(

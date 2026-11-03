@@ -18,6 +18,8 @@ import { PageLoadingSpinner } from "./components/ui/PageLoadingSpinner";
 import { SESSION_EXPIRED_MESSAGE, SESSION_EXPIRED_NOTICE_DISMISS_MS } from "./constants/notice";
 import { useAutoDismissNotice } from "./hooks/useAutoDismissNotice";
 import { AUTH_EXPIRED_EVENT } from "./lib/apiClient";
+import { isTransientRequestError } from "./lib/httpErrors";
+import { ROOM_RESTORE_RETRY_BASE_MS, ROOM_RESTORE_RETRY_MAX_MS } from "./features/rooms/constants/restore";
 import {
     profileApi,
     ProfileDropdownModal,
@@ -130,25 +132,42 @@ export default function App() {
         window.history.pushState({}, "", ROOT_PATH);
     };
 
-    // Restore active room from session storage on mount or login
+    // Restore active room from session storage on mount or login, retrying transient errors with backoff
     const currentUserId = currentUser?.id ?? null;
     const hasCurrentRoom = currentRoom !== null;
     useEffect(() => {
         const savedRoomCode = sessionStorage.getItem("active_room_code");
-        if (savedRoomCode && currentUserId && !hasCurrentRoom) {
+        if (!savedRoomCode || !currentUserId || hasCurrentRoom) return;
+        let isCancelled = false;
+        let retryTimer: number | undefined;
+        const restoreRoom = (attempt: number) => {
             roomApi
                 .getRoomDetail(savedRoomCode)
                 .then((res) => {
+                    if (isCancelled) return;
                     if (["waiting", "in_progress", "evaluating", "pending_evaluation", "finished"].includes(res.status)) {
                         setCurrentRoom(res);
                     } else {
                         sessionStorage.removeItem("active_room_code");
                     }
                 })
-                .catch(() => {
-                    sessionStorage.removeItem("active_room_code");
+                .catch((err) => {
+                    if (isCancelled) return;
+                    if (!isTransientRequestError(err)) {
+                        sessionStorage.removeItem("active_room_code");
+                        return;
+                    }
+                    retryTimer = window.setTimeout(
+                        () => restoreRoom(attempt + 1),
+                        Math.min(ROOM_RESTORE_RETRY_MAX_MS, ROOM_RESTORE_RETRY_BASE_MS * 2 ** attempt)
+                    );
                 });
-        }
+        };
+        restoreRoom(0);
+        return () => {
+            isCancelled = true;
+            window.clearTimeout(retryTimer);
+        };
     }, [currentUserId, hasCurrentRoom]);
 
     const handleQuotasChanged = () => {

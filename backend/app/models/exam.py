@@ -3,6 +3,7 @@ from uuid6 import uuid7
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy import String, Boolean, Integer, Text, ForeignKey, UniqueConstraint, CheckConstraint
+from app.core.constants import EXAM_TOPIC_MAX_LENGTH
 from .base import Base, TimestampMixin
 
 class Exam(Base, TimestampMixin):
@@ -32,7 +33,7 @@ class Exam(Base, TimestampMixin):
     )
 
     topic: Mapped[str] = mapped_column(
-        String(50),
+        String(EXAM_TOPIC_MAX_LENGTH),
         nullable=False,
         index=True
     )
