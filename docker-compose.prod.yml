@@ -1,8 +1,28 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: engbattle_prod_postgres
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+    mem_limit: 512m
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-engbattle}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
@@ -21,6 +41,9 @@ services:
     image: redis:7-alpine
     container_name: engbattle_prod_redis
     restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 192m
+    logging: *default-logging
     volumes:
       - engbattle_prod_redis_data:/data
     healthcheck:
@@ -38,6 +61,8 @@ services:
       dockerfile: Dockerfile
     container_name: engbattle_prod_backend
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     env_file:
       - path: .env
         required: false
@@ -69,6 +94,8 @@ services:
       dockerfile: Dockerfile
     container_name: engbattle_prod_worker
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     env_file:
       - path: .env
         required: false
@@ -95,7 +122,9 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL:-/api}
     container_name: engbattle_prod_frontend
+    profiles: ["vps-build"]
     restart: "no"
+    logging: *default-logging
     volumes:
       - ./frontend/dist:/dist_output
     networks:
