@@ -117,14 +117,24 @@ def _build_tier_comparison(plan: PlanSettings) -> list[TierComparisonRow]:
             pro=str(plan.writing_mock_pro_daily_limit),
         ),
         TierComparisonRow(
-            key="writing_draft_feedback",
-            label="Gợi ý khi đang viết",
-            free=f"{plan.writing_draft_feedback_free_limit}/bài · {plan.writing_draft_feedback_free_daily_limit}/ngày",
-            pro=f"{plan.writing_draft_feedback_pro_limit}/bài · {plan.writing_draft_feedback_pro_daily_limit}/ngày",
+            key="writing_draft_feedback_per_answer",
+            label="Số lần gợi ý khi viết trong một bài",
+            free=str(plan.writing_draft_feedback_free_limit),
+            pro=str(plan.writing_draft_feedback_pro_limit),
         ),
-        TierComparisonRow(key="writing_rewrite", label="Bài viết lại theo ý của bạn", free=None, pro="Có"),
-        TierComparisonRow(key="writing_cloud_draft", label="Lưu bản nháp Writing", free="Trên thiết bị", pro="Trên tài khoản"),
-        TierComparisonRow(key="pro_badge", label="Huy hiệu PRO", free=None, pro="Có"),
+        TierComparisonRow(
+            key="writing_draft_feedback_daily",
+            label="Số lần gợi ý khi viết trong một ngày",
+            free=str(plan.writing_draft_feedback_free_daily_limit),
+            pro=str(plan.writing_draft_feedback_pro_daily_limit),
+        ),
+        TierComparisonRow(key="writing_rewrite", label="Triển khai bài dựa trên ý tưởng của bạn", free=None, pro="Có"),
+        TierComparisonRow(
+            key="writing_cloud_draft",
+            label="Lưu bài đang làm dở trên hệ thống (không lo mất bài khi đổi thiết bị)",
+            free=None,
+            pro="Có",
+        ),
     ]
 
 

@@ -232,12 +232,9 @@ const UpgradeProModalDialog: React.FC<UpgradeProModalDialogProps> = ({
                             <div>
                                 <h2 className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-2 text-amber-950">
                                     <span>Nâng Cấp Gói EngBattle PRO</span>
-                                    <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-amber-950/15 border border-amber-950/20">
-                                        VIP
-                                    </span>
                                 </h2>
                                 <p className="text-xs font-semibold text-amber-900/90">
-                                    Mở khóa sức mạnh AI & luyện thi đấu tiếng Anh không giới hạn
+                                    Mở khóa sức mạnh AI
                                 </p>
                             </div>
                         </div>

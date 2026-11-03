@@ -131,7 +131,7 @@ export const WritingResultTabs: React.FC<WritingResultTabsProps> = ({
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-sm font-bold text-amber-800 cursor-pointer"
                     >
                         <Crown className="w-4 h-4" />
-                        Triển khai bài theo ý của tôi · PRO
+                        Triển khai bài theo ý tưởng của tôi
                     </button>
                 ) : (
                     <button
@@ -143,11 +143,11 @@ export const WritingResultTabs: React.FC<WritingResultTabsProps> = ({
                         {isLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Icon className="w-4 h-4" />}
                         {isRewrite
                             ? isLoading
-                                ? "AI đang viết lại..."
-                                : "Triển khai bài theo ý của tôi"
+                                ? "AI đang triển khai..."
+                                : "Triển khai bài theo ý tưởng của tôi"
                             : isLoading
-                              ? "Đang tải bài mẫu..."
-                              : "Xem bài mẫu"}
+                                ? "Đang tải bài mẫu..."
+                                : "Xem bài mẫu"}
                     </button>
                 )}
                 {error?.orderIndex === orderIndex && error.kind === kind && (
@@ -170,8 +170,8 @@ export const WritingResultTabs: React.FC<WritingResultTabsProps> = ({
                             aria-selected={isActive}
                             onClick={() => setTabState({ orderIndex, tab: key })}
                             className={`inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-3 -mb-px border-b-2 text-sm font-bold transition-colors cursor-pointer ${isActive
-                                    ? "border-brand-blue text-brand-blue"
-                                    : "border-transparent text-gray-500 hover:text-gray-800"
+                                ? "border-brand-blue text-brand-blue"
+                                : "border-transparent text-gray-500 hover:text-gray-800"
                                 }`}
                         >
                             <Icon className="w-4 h-4" />
